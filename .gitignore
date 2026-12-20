@@ -9,3 +9,6 @@ dist/
 *.zip
 audio-demo/preview.wav
 forest-review/*.jpg
+
+# 平衡模擬輸出
+/balance_check/
