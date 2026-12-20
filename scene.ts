@@ -185,19 +185,60 @@ pen.fillStyle='#ffe54d'
 pen.fillText('MISS!',128,68)
 const missMaterial=new T.SpriteMaterial({map:new T.CanvasTexture(label),depthTest:false,depthWrite:false})
 // Reconstruct a short trail along the same arc as the slide, including in replays.
-function driftTrail(root:T.Group){
+const smokeTexture=new T.TextureLoader().load(new URL('./art/drift-smoke.png',import.meta.url).href)
+smokeTexture.colorSpace=T.SRGBColorSpace
+function driftTrail(root:T.Group,wheels:T.Group[]){
   const marks=new T.InstancedMesh(new T.BoxGeometry(.19,.01,1.16),
     new T.MeshBasicMaterial({color:0x353e50}),32)
-  const smoke=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),
-    new T.MeshBasicMaterial({color:0xe9efff,transparent:true,opacity:.23,depthWrite:false}),16)
-  marks.frustumCulled=smoke.frustumCulled=false
-  root.add(marks,smoke)
+  marks.frustumCulled=false
+  root.add(marks)
   const stamp=new T.Object3D()
-  return (c:Race['cars'][number]|null,time:number)=>{
-    marks.visible=smoke.visible=!!c && (c.drifting || c.skidding)
-    if(!c || !marks.visible)return
-    smoke.material.opacity=c.spin?.52:c.skidding?.36:.23
-    marks.count=smoke.count=0
+  // Eight pairs cover the 0.6 second lifetime at one pair per ten ticks.
+  const puffs=Array.from({length:16},()=>{
+    const sprite=new T.Sprite(new T.SpriteMaterial({
+      map:smokeTexture,transparent:true,depthWrite:false,alphaTest:.015
+    }))
+    sprite.visible=false
+    scene.add(sprite)
+    return {sprite,origin:new V(),born:-Infinity,side:1,opacity:0}
+  })
+  let last=-Infinity, next=0
+  return (c:Race['cars'][number]|null,tick:number)=>{
+    marks.visible=!!c && (c.drifting || c.skidding)
+    if(!c || tick<last){
+      for(const puff of puffs){
+        puff.sprite.visible=false
+        puff.born=-Infinity
+      }
+      last=-Infinity
+      if(!c)return
+    }
+    if(marks.visible && tick-last>=10){
+      last=tick
+      for(const wheel of wheels){
+        if(wheel.position.z>0)continue
+        const puff=puffs[next++%puffs.length]
+        wheel.getWorldPosition(puff.origin)
+        puff.born=tick
+        puff.side=Math.sign(wheel.position.x)
+        puff.opacity=c.spin?.8:c.skidding?.64:.46
+      }
+    }
+    for(const {sprite,origin,born,side,opacity} of puffs){
+      const age=(tick-born)/(.6*hz)
+      sprite.visible=age>=0 && age<1
+      if(!sprite.visible)continue
+      const phase=born*1.73+side
+      sprite.position.copy(origin)
+      sprite.position.x+=age*.45*Math.sin(phase)
+      sprite.position.z+=age*.45*Math.cos(phase)
+      sprite.position.y+=.36+age*1.15
+      sprite.scale.setScalar(.95+age*(1.8+.35*Math.sin(phase)))
+      sprite.material.rotation=.5*Math.sin(phase)+side*age*.55
+      sprite.material.opacity=opacity*(1-age)**1.5
+    }
+    if(!marks.visible)return
+    marks.count=0
     const distance=c.curve?-runway(c.d):12
     for(const side of [-1,1]){
       for(let j=0;j<16 && j<distance;j++){
@@ -208,17 +249,9 @@ function driftTrail(root:T.Group){
         stamp.scale.set(1,1,r/radius)
         stamp.updateMatrix()
         marks.setMatrixAt(marks.count++,stamp.matrix)
-        if(j<8){
-          const phase=time*6+j*2+side
-          stamp.position.x+=.24*Math.sin(phase)
-          stamp.position.y=.3+j*.12+.12*Math.cos(phase)
-          stamp.scale.setScalar(.24+.075*j)
-          stamp.updateMatrix()
-          smoke.setMatrixAt(smoke.count++,stamp.matrix)
-        }
       }
     }
-    marks.instanceMatrix.needsUpdate=smoke.instanceMatrix.needsUpdate=true
+    marks.instanceMatrix.needsUpdate=true
   }
 }
 const cars=colors.map((color,id)=>{
@@ -257,7 +290,7 @@ const cars=colors.map((color,id)=>{
   }
   const entry=portal(),exit=portal()
   scene.add(entry.disc,exit.disc)
-  return {trail:driftTrail(root),chassis,root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
+  return {trail:driftTrail(root,wheels),chassis,root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
 })
 export function applyPaint(id:number,{model,colors:palette}:Paint){
   const car=cars[id]
@@ -286,7 +319,7 @@ export function previewPaint(model:Paint['model'],area:HTMLElement,yaw:number){
   standard.visible=model==='standard'
   agile.visible=model==='agile'
   for(const wheel of wheels)wheel.scale.setScalar(duck.visible?duckWheelScale:1)
-  cars[0].trail(null,0)
+  for(const car of cars)car.trail(null,0)
   cars[0].chassis.rotation.y=0
   body.rotation.set(0,0,0)
   root.position.set(0,0,0)
@@ -299,8 +332,13 @@ export function previewPaint(model:Paint['model'],area:HTMLElement,yaw:number){
   renderer.render(scene,studioCamera)
   renderer.setViewport(0,0,innerWidth,innerHeight)
 }
+let smokeRace:Race|undefined
 let angle=0
 export function render(race:Race,mode:number,id:number,zoom:number,dt:number,snap:boolean,orbit:{yaw:number,pitch:number},countdown=0){
+  if(smokeRace!==race){
+    for(const car of cars)car.trail(null,0)
+    smokeRace=race
+  }
   cars.forEach(({root,entry,exit},i)=>{
     root.visible=i<race.cars.length
     entry.disc.visible=exit.disc.visible=false
@@ -347,7 +385,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const yawOffset=c.skidding ? -.55*c.slip+.06*Math.sin(time*24)
       : c.drifting ? -.38 : Math.atan2(c.vx,Math.max(20,c.v))
     chassis.rotation.y=c.spin ? Math.PI*2*c.spin/hz : T.MathUtils.damp(chassis.rotation.y,yawOffset,12,dt)
-    cars[i].trail(c,time)
+    cars[i].trail(c,race.tick)
     body.position.y=.047*Math.sin(c.d*1.4+i)+.22*Math.max(0,1-(race.tick-c.wallTick)/24)+(c.model==='duck' ? .72 : .24)*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
     const roll=c.model==='duck'?-.11:-.075
     body.rotation.z=T.MathUtils.damp(body.rotation.z,isBend(c.d)?roll:0,7,dt)
