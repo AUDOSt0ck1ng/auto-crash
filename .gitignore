@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.cache/
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# 多餘素材：原始下載包、未載入的試聽檔、審查截圖
+*.zip
+audio-demo/preview.wav
+forest-review/*.jpg

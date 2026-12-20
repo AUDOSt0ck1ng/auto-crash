@@ -1,0 +1,289 @@
+{
+  "settings": {
+    "mode": "duel",
+    "warp": false,
+    "dashSpeed": 2,
+    "dashDuration": 300,
+    "seed": 42,
+    "runs": 500,
+    "prefer": null,
+    "refresh": 0
+  },
+  "rules": 6,
+  "models": {
+    "standard": {
+      "top": 39,
+      "turn": 22,
+      "accel": 12,
+      "brake": 25,
+      "lateralSpeed": 5.6,
+      "lanePenalty": 0.02,
+      "rearLoss": 0.12,
+      "sideLoss": 0.04,
+      "name": "標準型"
+    },
+    "agile": {
+      "top": 36,
+      "turn": 24,
+      "accel": 12,
+      "brake": 25,
+      "lateralSpeed": 6.2,
+      "lanePenalty": 0.015,
+      "rearLoss": 0.15,
+      "sideLoss": 0.05,
+      "name": "靈活型"
+    }
+  },
+  "parts": [
+    {
+      "name": "火箭引擎",
+      "effect": "最高速度 +20%",
+      "top": 1.2
+    },
+    {
+      "name": "彈簧輪胎",
+      "effect": "過彎速度 +30%",
+      "turn": 1.3
+    },
+    {
+      "name": "超級馬達",
+      "effect": "加速度 +40%",
+      "accel": 1.4
+    },
+    {
+      "name": "香蕉皮輪胎",
+      "effect": "極速 +40% · 過彎 −30%",
+      "top": 1.4,
+      "turn": 0.7
+    },
+    {
+      "name": "渦輪增壓",
+      "effect": "每 5 秒提速 30% 持續 1 秒",
+      "boost": 1.3
+    }
+  ],
+  "dashRules": {
+    "cap": 100,
+    "regen": 6,
+    "light": 10,
+    "heavy": 20,
+    "cooldown": 120,
+    "duration": 300,
+    "runway": 80,
+    "speed": 2,
+    "accel": 5,
+    "loss": 0.2
+  },
+  "hz": 120,
+  "races": 6000,
+  "rows": [
+    {
+      "group": "總計",
+      "skill": "暴走衝鋒",
+      "n": 12000,
+      "wins": 4372,
+      "winPct": 36.43333333333333,
+      "rank": 2.162916666666667,
+      "seconds": 40.11182047645201,
+      "casts": 2.0454166666666667,
+      "activationPct": 100,
+      "dashSeconds": 1.9269229985740475,
+      "tirePct": 62.94474989002651
+    },
+    {
+      "group": "標準型",
+      "skill": "暴走衝鋒",
+      "n": 6000,
+      "wins": 2261,
+      "winPct": 37.68333333333333,
+      "rank": 2.1228333333333333,
+      "seconds": 39.93017919185657,
+      "casts": 2.038666666666667,
+      "activationPct": 100,
+      "dashSeconds": 1.90104234793983,
+      "tirePct": 62.95550065695232
+    },
+    {
+      "group": "火箭引擎",
+      "skill": "暴走衝鋒",
+      "n": 2310,
+      "wins": 1270,
+      "winPct": 54.97835497835498,
+      "rank": 1.774891774891775,
+      "seconds": 39.05629613232135,
+      "casts": 1.9965367965367966,
+      "activationPct": 100,
+      "dashSeconds": 1.846104365423533,
+      "tirePct": 63.695995701248904
+    },
+    {
+      "group": "彈簧輪胎",
+      "skill": "暴走衝鋒",
+      "n": 2556,
+      "wins": 1270,
+      "winPct": 49.68701095461659,
+      "rank": 1.754303599374022,
+      "seconds": 39.117977942319044,
+      "casts": 2.05320813771518,
+      "activationPct": 100,
+      "dashSeconds": 1.8997999237804877,
+      "tirePct": 65.13188540930612
+    },
+    {
+      "group": "總計",
+      "skill": "亞空間跳躍",
+      "n": 12000,
+      "wins": 1628,
+      "winPct": 13.566666666666666,
+      "rank": 2.837083333333333,
+      "seconds": 42.06382468736564,
+      "casts": 1,
+      "activationPct": 100,
+      "dashSeconds": null,
+      "tirePct": 76.93453478008685
+    },
+    {
+      "group": "標準型",
+      "skill": "亞空間跳躍",
+      "n": 6000,
+      "wins": 739,
+      "winPct": 12.316666666666666,
+      "rank": 2.8771666666666667,
+      "seconds": 42.14100352108253,
+      "casts": 1,
+      "activationPct": 100,
+      "dashSeconds": null,
+      "tirePct": 76.60230670035482
+    },
+    {
+      "group": "火箭引擎",
+      "skill": "亞空間跳躍",
+      "n": 2310,
+      "wins": 571,
+      "winPct": 24.71861471861472,
+      "rank": 2.207359307359307,
+      "seconds": 40.258461235191184,
+      "casts": 1,
+      "activationPct": 100,
+      "dashSeconds": null,
+      "tirePct": 78.08089195619802
+    },
+    {
+      "group": "香蕉皮輪胎",
+      "skill": "亞空間跳躍",
+      "n": 2520,
+      "wins": 52,
+      "winPct": 2.0634920634920637,
+      "rank": 3.6115079365079366,
+      "seconds": 45.1180748178459,
+      "casts": 1,
+      "activationPct": 100,
+      "dashSeconds": null,
+      "tirePct": 72.95699475792787
+    },
+    {
+      "group": "彈簧輪胎",
+      "skill": "亞空間跳躍",
+      "n": 2556,
+      "wins": 835,
+      "winPct": 32.66823161189358,
+      "rank": 2.037949921752739,
+      "seconds": 39.669370251100716,
+      "casts": 1,
+      "activationPct": 100,
+      "dashSeconds": null,
+      "tirePct": 81.77588717136433
+    },
+    {
+      "group": "香蕉皮輪胎",
+      "skill": "暴走衝鋒",
+      "n": 2520,
+      "wins": 947,
+      "winPct": 37.57936507936508,
+      "rank": 2.2813492063492062,
+      "seconds": 40.52837701534846,
+      "casts": 2.049206349206349,
+      "activationPct": 100,
+      "dashSeconds": 1.8452911179963853,
+      "tirePct": 61.98749826991529
+    },
+    {
+      "group": "靈活型",
+      "skill": "暴走衝鋒",
+      "n": 6000,
+      "wins": 2111,
+      "winPct": 35.18333333333333,
+      "rank": 2.203,
+      "seconds": 40.29346176104779,
+      "casts": 2.0521666666666665,
+      "activationPct": 100,
+      "dashSeconds": 1.9526333955981485,
+      "tirePct": 62.933999123101316
+    },
+    {
+      "group": "靈活型",
+      "skill": "亞空間跳躍",
+      "n": 6000,
+      "wins": 889,
+      "winPct": 14.816666666666666,
+      "rank": 2.797,
+      "seconds": 41.986645853648916,
+      "casts": 1,
+      "activationPct": 100,
+      "dashSeconds": null,
+      "tirePct": 77.26676285981821
+    },
+    {
+      "group": "超級馬達",
+      "skill": "暴走衝鋒",
+      "n": 2394,
+      "wins": 409,
+      "winPct": 17.0843776106934,
+      "rank": 2.5710108604845447,
+      "seconds": 41.131320556529815,
+      "casts": 2.0476190476190474,
+      "activationPct": 100,
+      "dashSeconds": 2.01906534747722,
+      "tirePct": 62.10695582398169
+    },
+    {
+      "group": "超級馬達",
+      "skill": "亞空間跳躍",
+      "n": 2394,
+      "wins": 68,
+      "winPct": 2.8404344193817876,
+      "rank": 3.1979949874686717,
+      "seconds": 42.885286054400765,
+      "casts": 1,
+      "activationPct": 100,
+      "dashSeconds": null,
+      "tirePct": 74.08077873021527
+    },
+    {
+      "group": "渦輪增壓",
+      "skill": "亞空間跳躍",
+      "n": 2220,
+      "wins": 102,
+      "winPct": 4.594594594594595,
+      "rank": 3.144144144144144,
+      "seconds": 42.346404089223405,
+      "casts": 1,
+      "activationPct": 100,
+      "dashSeconds": null,
+      "tirePct": 77.76008029824382
+    },
+    {
+      "group": "渦輪增壓",
+      "skill": "暴走衝鋒",
+      "n": 2220,
+      "wins": 476,
+      "winPct": 21.44144144144144,
+      "rank": 2.4626126126126127,
+      "seconds": 40.78214348656959,
+      "casts": 2.0806306306306306,
+      "activationPct": 100,
+      "dashSeconds": 2.031911669192466,
+      "tirePct": 61.63495568533749
+    }
+  ]
+}

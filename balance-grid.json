@@ -1,0 +1,292 @@
+{
+  "settings": {
+    "mode": "grid"
+  },
+  "rules": 4,
+  "models": {
+    "standard": {
+      "top": 39,
+      "turn": 22,
+      "accel": 12,
+      "brake": 25,
+      "lateralSpeed": 5.6,
+      "lanePenalty": 0.02,
+      "rearLoss": 0.12,
+      "sideLoss": 0.04,
+      "name": "標準型"
+    },
+    "agile": {
+      "top": 36,
+      "turn": 24,
+      "accel": 12,
+      "brake": 25,
+      "lateralSpeed": 6.2,
+      "lanePenalty": 0.015,
+      "rearLoss": 0.15,
+      "sideLoss": 0.05,
+      "name": "靈活型"
+    }
+  },
+  "parts": [
+    {
+      "name": "火箭引擎",
+      "effect": "最高速度 +20%",
+      "top": 1.2
+    },
+    {
+      "name": "彈簧輪胎",
+      "effect": "過彎速度 +30%",
+      "turn": 1.3
+    },
+    {
+      "name": "超級馬達",
+      "effect": "加速度 +40%",
+      "accel": 1.4
+    },
+    {
+      "name": "香蕉皮輪胎",
+      "effect": "極速 +40% · 過彎 −30%",
+      "top": 1.4,
+      "turn": 0.7
+    },
+    {
+      "name": "渦輪增壓",
+      "effect": "每 5 秒提速 30% 持續 1 秒",
+      "boost": 1.3
+    }
+  ],
+  "races": 5000,
+  "rows": [
+    {
+      "group": "搭配",
+      "label": "標準型 × 彈簧輪胎",
+      "n": 500,
+      "wins": 337,
+      "winPct": 67.4,
+      "rank": 1.42,
+      "seconds": 43.72436316682342,
+      "hits": 5.118,
+      "passes": 4.102
+    },
+    {
+      "group": "搭配",
+      "label": "靈活型 × 彈簧輪胎",
+      "n": 500,
+      "wins": 302,
+      "winPct": 60.4,
+      "rank": 1.454,
+      "seconds": 43.70135768568371,
+      "hits": 6.972,
+      "passes": 5.464
+    },
+    {
+      "group": "搭配",
+      "label": "靈活型 × 火箭引擎",
+      "n": 500,
+      "wins": 203,
+      "winPct": 40.6,
+      "rank": 1.882,
+      "seconds": 45.4175171057172,
+      "hits": 4.972,
+      "passes": 3.558
+    },
+    {
+      "group": "搭配",
+      "label": "標準型 × 火箭引擎",
+      "n": 500,
+      "wins": 197,
+      "winPct": 39.4,
+      "rank": 1.98,
+      "seconds": 45.64515074956694,
+      "hits": 6.56,
+      "passes": 3.606
+    },
+    {
+      "group": "搭配",
+      "label": "標準型 × 渦輪增壓",
+      "n": 500,
+      "wins": 45,
+      "winPct": 9,
+      "rank": 2.698,
+      "seconds": 46.956653768076166,
+      "hits": 6.434,
+      "passes": 3.632
+    },
+    {
+      "group": "搭配",
+      "label": "標準型 × 超級馬達",
+      "n": 500,
+      "wins": 44,
+      "winPct": 8.8,
+      "rank": 2.732,
+      "seconds": 47.295332354168366,
+      "hits": 8.42,
+      "passes": 2.17
+    },
+    {
+      "group": "搭配",
+      "label": "靈活型 × 渦輪增壓",
+      "n": 500,
+      "wins": 34,
+      "winPct": 6.8,
+      "rank": 2.59,
+      "seconds": 46.5229809082452,
+      "hits": 6.8,
+      "passes": 4.382
+    },
+    {
+      "group": "搭配",
+      "label": "靈活型 × 超級馬達",
+      "n": 500,
+      "wins": 19,
+      "winPct": 3.8,
+      "rank": 2.816,
+      "seconds": 47.194088293846576,
+      "hits": 7.01,
+      "passes": 2.932
+    },
+    {
+      "group": "搭配",
+      "label": "靈活型 × 香蕉皮輪胎",
+      "n": 500,
+      "wins": 3,
+      "winPct": 0.6,
+      "rank": 3.59,
+      "seconds": 49.73056459229563,
+      "hits": 5.612,
+      "passes": 2.5
+    },
+    {
+      "group": "搭配",
+      "label": "標準型 × 香蕉皮輪胎",
+      "n": 500,
+      "wins": 2,
+      "winPct": 0.4,
+      "rank": 3.67,
+      "seconds": 49.806965176715025,
+      "hits": 5.596,
+      "passes": 1.814
+    },
+    {
+      "group": "起跑位",
+      "label": "4",
+      "n": 1250,
+      "wins": 364,
+      "winPct": 29.12,
+      "rank": 2.3296,
+      "seconds": 46.50157520630716,
+      "hits": 7.5992,
+      "passes": 3.384
+    },
+    {
+      "group": "起跑位",
+      "label": "3",
+      "n": 1250,
+      "wins": 341,
+      "winPct": 27.28,
+      "rank": 2.4112,
+      "seconds": 46.5250922701263,
+      "hits": 7.1432,
+      "passes": 3.5144
+    },
+    {
+      "group": "起跑位",
+      "label": "2",
+      "n": 1250,
+      "wins": 258,
+      "winPct": 20.64,
+      "rank": 2.5456,
+      "seconds": 46.6320334967676,
+      "hits": 5.956,
+      "passes": 3.5136
+    },
+    {
+      "group": "起跑位",
+      "label": "1",
+      "n": 1250,
+      "wins": 223,
+      "winPct": 17.84,
+      "rank": 2.6464,
+      "seconds": 46.73928854725421,
+      "hits": 4.6992,
+      "passes": 3.252
+    },
+    {
+      "group": "車款",
+      "label": "標準型",
+      "n": 2500,
+      "wins": 625,
+      "winPct": 25,
+      "rank": 2.5,
+      "seconds": 46.685693043069904,
+      "hits": 6.4256,
+      "passes": 3.0648
+    },
+    {
+      "group": "車款",
+      "label": "靈活型",
+      "n": 2500,
+      "wins": 561,
+      "winPct": 22.44,
+      "rank": 2.4664,
+      "seconds": 46.51330171715764,
+      "hits": 6.2732,
+      "passes": 3.7672
+    },
+    {
+      "group": "零件",
+      "label": "彈簧輪胎",
+      "n": 1000,
+      "wins": 639,
+      "winPct": 63.9,
+      "rank": 1.437,
+      "seconds": 43.7128604262535,
+      "hits": 6.045,
+      "passes": 4.783
+    },
+    {
+      "group": "零件",
+      "label": "火箭引擎",
+      "n": 1000,
+      "wins": 400,
+      "winPct": 40,
+      "rank": 1.931,
+      "seconds": 45.53133392764211,
+      "hits": 5.766,
+      "passes": 3.582
+    },
+    {
+      "group": "零件",
+      "label": "渦輪增壓",
+      "n": 1000,
+      "wins": 79,
+      "winPct": 7.9,
+      "rank": 2.644,
+      "seconds": 46.739817338160655,
+      "hits": 6.617,
+      "passes": 4.007
+    },
+    {
+      "group": "零件",
+      "label": "超級馬達",
+      "n": 1000,
+      "wins": 63,
+      "winPct": 6.3,
+      "rank": 2.774,
+      "seconds": 47.244710324007464,
+      "hits": 7.715,
+      "passes": 2.551
+    },
+    {
+      "group": "零件",
+      "label": "香蕉皮輪胎",
+      "n": 1000,
+      "wins": 5,
+      "winPct": 0.5,
+      "rank": 3.63,
+      "seconds": 49.76876488450529,
+      "hits": 5.604,
+      "passes": 2.157
+    }
+  ]
+}

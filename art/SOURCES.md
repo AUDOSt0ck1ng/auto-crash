@@ -1,0 +1,24 @@
+# 三寶森林素材
+
+[Kenney Racing Kit 2.0](https://kenney.nl/assets/racing-kit) 由使用者提供 kenney_racing-kit.zip，原包標記日期 07-11-2018，採 [CC0](racing-kit/License.txt)。保留 ZIP 與 Models/GLTF format 中 112 個同名 GLB。模型未改寫，按實際包圍盒置中、貼地、等比縮放。遊戲只引用下表五種，其他模型供 [開發預覽](http://localhost:5173/kit.html) 使用。既有 duck.blend、duck.glb 為專案原有素材，不屬於此包。
+
+| GLB 原名 | 目標尺寸 |
+|---|---|
+| grandStandCovered.glb | 寬 9 m |
+| tent.glb | 寬 6 m |
+| treeLarge.glb | 高 5–10 m |
+| flagCheckers.glb | 高 4 m |
+| lightPostModern.glb | 高 7 m |
+
+## 道路模組尺寸
+
+以實際 road 材質索引頂點量測，原生直線寬約 0.69，路面高度 0.01，模型上軸 +Y。下表以入口為原點、前進 +Z、左轉出口方向 −X 表示，距離為原始模型單位。
+
+| 名稱 | 出口 X,Z | 半徑 | 中線長 | 等比放到 15 m 寬的半徑 |
+|---|---|---|---|---|
+| roadStraight | 0,1 | — | 1 | — |
+| roadCornerSmall | −0.5,0.5 | 0.5 | π/4 | 10.87 m |
+| roadCornerLarge | −1.5,1.5 | 1.5 | 3π/4 | 32.61 m |
+| roadCornerLarger | −2.5,2.5 | 2.5 | 5π/4 | 54.35 m |
+
+原場 132 m 直線、36 m 半徑、15 m 鋪面。按寬度放大約 21.74 倍無法同時對齊彎道。若未來使用原生 Large 模組搭建新圖，可考慮 24 倍，半徑 36 m、路寬約 16.56 m，需重新設計路緣和接縫。本圖保留程序生成道路、紅白路緣、格線、護欄與山景。維修區改用遊戲標準型車身、統一藍色的開放維修棚與工具櫃。自製品牌拱門、燈號、路牌、輪胎牆、灌木及石頭。沒有使用 Nature Kit 或 Starter Kit。

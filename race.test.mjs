@@ -1,0 +1,539 @@
+import test from 'node:test'
+import {rollPart} from './vehicles.ts'
+import {equipmentSeed} from './race.ts'
+import assert from 'node:assert/strict'
+import {duckSize,nextLeak,warpSeconds,Race,solo,draw,parts,hz,length,laps,half} from './race.ts'
+test('preview matches mounted parts for players and opponents',()=>{
+  for(let seed=0;seed<100;seed++){
+    const cfg=solo(seed,seed%parts.length)
+    const race=new Race(JSON.parse(JSON.stringify(cfg)))
+    for(const c of race.cars){
+      const p=rollPart(c.part,equipmentSeed(seed,c.id))
+      assert.deepEqual(c.spec.equipment,p)
+      const stat=parts[c.part].stat
+      assert.equal(c.spec[stat],({top:39,turn:22,accel:12,boost:1})[stat]*(1+p.bonus/100))
+      if(p.penalty)assert.equal(c.spec.turn,22*(1-p.penalty/100))
+    }
+  }
+})
+test('all integer bonuses and independent banana tradeoffs are reachable',()=>{
+  const ranges=[[15,25],[24,36],[30,50],[30,50],[24,36]]
+  ranges.forEach(([min,max],index)=>{
+    const values=new Set()
+    for(let seed=0;seed<20000;seed++){
+      const p=rollPart(index,seed)
+      assert.ok(p.bonus>=min && p.bonus<=max)
+      if(index===3)assert.ok(p.penalty>=25 && p.penalty<=35)
+      if(index===0)assert.equal(p.grade,[18,21,23,25,26].findIndex(v=>p.bonus<v))
+      values.add(p.bonus+'/'+p.penalty)
+    }
+    assert.equal(values.size,(max-min+1)*(index===3?11:1))
+  })
+})
+test('seeded drafts and replay after JSON transport',()=>{
+  for(let seed=1;seed<=20;seed++){
+    assert.equal(new Set(draw(seed)).size,3)
+    const config=solo(seed,seed%5)
+    const a=new Race(config),b=new Race(JSON.parse(JSON.stringify(config)))
+    while(!a.done && a.tick<120*hz){
+      a.step()
+      b.step()
+    }
+    assert.ok(a.done)
+    assert.deepEqual(a.order,b.order)
+    assert.ok(a.order.every(c=>c.d===length*laps))
+    assert.deepEqual(a.order.map(c=>c.time),a.cars.map(c=>c.time).sort((x,y)=>x-y))
+  }
+})
+test('all parts affect finish times and turbo lasts one second',()=>{
+  const times=parts.map((_,i)=>{
+    const r=new Race(solo(11,i))
+    while(!r.done){
+      const t=r.tick
+      r.step()
+      if(i===4 && t<7*hz)assert.equal(r.cars[0].boost,t>=5*hz && t<6*hz)
+    }
+    return r.cars[0].time
+  })
+  assert.equal(new Set(times).size,5)
+})
+function pair(part=0){
+  const config=solo(1,part)
+  config.cars[1].part=part
+  const r=new Race(config)
+  r.cars.length=2
+  return r
+}
+test('equal cars close a 15 m gap and carry draft through a lane change',()=>{
+  const r=pair(1),[rear,front]=r.cars
+  for(const c of r.cars)Object.assign(c,{d:15*c.id,v:39,x:1.6,aim:1.6})
+  for(let i=0;i<2*hz;i++)r.step()
+  assert.equal(front.draft,0)
+  assert.ok(rear.draft>0 && rear.v>front.v)
+  assert.ok(front.d-rear.d<10 && Math.abs(front.x-rear.x)>2.8)
+  r.cars.pop()
+  for(let i=0;i<3*hz;i++)r.step()
+  assert.equal(rear.draft,0)
+})
+test('draft requires a fast enough car ahead in range and aligned',()=>{
+  for(const [d,x,v] of [[15,1.6,39],[33,4.8,39],[12,4.8,14],[-12,4.8,39]]){
+    const r=pair()
+    Object.assign(r.cars[1],{d,x,v})
+    r.step()
+    assert.equal(r.cars[0].draft,0)
+  }
+})
+test('changing lanes reduces cruising speed slightly and recovers after settling',()=>{
+  const r=pair(1),[car]=r.cars
+  r.cars.length=1
+  Object.assign(car,{v:39})
+  for(let i=0;i<hz/4;i++)r.step()
+  assert.ok(car.x<4.8)
+  assert.equal(car.v,39*.98)
+  for(let i=0;i<hz;i++)r.step()
+  assert.ok(car.v>38.99 && car.v<=39)
+})
+test('clear inside lane gives more corner progress at equal speed',()=>{
+  const r=pair(),[outer,inner]=r.cars
+  r.tick=1 // Compare fixed lanes between steering decisions.
+  for(const c of r.cars)Object.assign(c,{d:150,v:20})
+  r.step()
+  assert.equal(outer.v,inner.v)
+  assert.ok(inner.d>outer.d)
+  while(r.tick<=30)r.step()
+  assert.ok(inner.aim<inner.x)
+})
+test('faster car moves around a slower leader',()=>{
+  const r=pair(),[rear,front]=r.cars
+  Object.assign(rear,{x:1.6,aim:1.6,v:38})
+  Object.assign(front,{d:10,v:26})
+  for(let i=0;i<hz*2;i++)r.step()
+  assert.ok(rear.d>front.d)
+  assert.equal(rear.hits,0)
+})
+test('rear impact across lap boundary slows trailing car',()=>{
+  const r=pair(),[rear,front]=r.cars
+  Object.assign(rear,{x:1.6,aim:1.6,v:40,d:length-2})
+  Object.assign(front,{d:2.15,v:22})
+  r.step()
+  assert.equal(rear.hits,1)
+  assert.ok(rear.v<front.v)
+  assert.ok(front.d+length-rear.d>=4.099)
+})
+test('side contact separates cars and costs speed',()=>{
+  const r=pair(),[a,b]=r.cars
+  Object.assign(a,{x:2.56,aim:-1.6,v:25})
+  Object.assign(b,{x:0,aim:1.6,v:25})
+  r.step()
+  assert.ok(a.x-b.x>=2.549)
+  assert.ok(a.v<25 && b.v<25)
+  assert.equal(a.hits,1)
+})
+
+test('chassis and tuning apply per car, including side impact loss',()=>{
+  const config=solo(1,0)
+  config.cars[0].tuning={protection:2,handling:2}
+  config.cars[1]={model:'agile',part:0,tuning:{}}
+  const r=new Race(JSON.parse(JSON.stringify(config)))
+  const [a,b]=r.cars
+  assert.ok(a.spec.top>b.spec.top && a.spec.turn<b.spec.turn)
+  assert.ok(a.spec.lanePenalty<.02)
+  Object.assign(a,{x:2.56,aim:-1.6,v:25})
+  Object.assign(b,{x:0,aim:1.6,v:25})
+  r.cars.length=2
+  r.step()
+  assert.equal(a.hits,1)
+  assert.ok(a.v>b.v)
+})
+test('reject unknown models, invalid parts and out-of-budget tuning',()=>{
+  for(const override of [{model:'unknown'},{part:99},{tuning:{engine:3}},
+    {tuning:{engine:2,grip:2,handling:1}},{tuning:{engine:-1}},
+    {tuning:{protection:1.5}},{tuning:{top:100}}]){
+    const config=solo(1,0)
+    Object.assign(config.cars[0],override)
+    assert.throws(()=>new Race(config),RangeError)
+  }
+})
+
+test('delayed starter stays still until the specified tick',()=>{
+  const r=pair()
+  const c=r.cars[1]
+  c.startTick=15
+  for(let i=0;i<15;i++)r.step()
+  assert.equal(c.d,0)
+  assert.equal(c.v,0)
+  r.step()
+  assert.ok(c.d>0 && c.d<r.cars[0].d)
+})
+
+function warpPair(){
+  const cfg=solo(9,1)
+  cfg.cars[0].skill='warp'
+  const r=new Race(cfg)
+  r.cars.length=2
+  r.cars[0].d=length+5
+  r.cars[1].d=length+85
+  return r
+}
+test('warp charges for two seconds and uses release speed only once',()=>{
+  const r=warpPair(), c=r.cars[0]
+  for(let i=0;i<2*hz-1;i++)r.step()
+  assert.equal(c.charge,1)
+  assert.equal(c.jumpTick,-1)
+  r.step()
+  assert.equal(c.jumpTick,2*hz)
+  assert.ok(Math.abs(c.d-c.entryD-c.jumpSeconds*c.v)<1e-7)
+  while(!r.done)r.step()
+  assert.equal(c.jumpTick,2*hz)
+})
+test('leader cannot charge or release warp',()=>{
+  const r=warpPair(), [c,b]=r.cars
+  r.step()
+  assert.ok(c.charge)
+  b.d=c.d-20
+  r.step()
+  assert.equal(c.charge,0)
+  r.step()
+  assert.equal(c.charge,0)
+  assert.equal(c.jumpTick,-1)
+})
+test('warp curves away from an occupied destination',()=>{
+  const r=warpPair(), [c,b]=r.cars
+  r.tick=1
+  Object.assign(c,{v:20,charge:1})
+  Object.assign(b,{d:c.d+20.1*warpSeconds(r.seed,c.id),x:c.x,aim:c.x,v:20})
+  r.step()
+  assert.equal(c.jumpTick,2)
+  assert.ok(Math.abs(c.x-b.x)>=3)
+  assert.ok(c.d<c.entryD+c.v*c.jumpSeconds && c.d>c.entryD+c.v*c.jumpSeconds-1)
+})
+test('ramming a charging car costs no speed',()=>{
+  const r=warpPair(),[c,b]=r.cars
+  r.tick=1
+  r.cars.push(new Race(solo(1,1)).cars[2])
+  Object.assign(r.cars[2],{d:c.d-4.11,v:32,x:c.x,aim:c.x})
+  r.step()
+  assert.ok(c.charge && b.d>c.d)
+  assert.ok(r.cars[2].v>=32)
+})
+test('warp can finish at the release tick and does not add extra laps',()=>{
+  const r=warpPair(),[c,b]=r.cars
+  r.tick=1
+  Object.assign(c,{d:length*laps-50,v:22,charge:1})
+  b.d=c.d+25
+  r.step()
+  assert.equal(c.time,2/hz)
+  assert.equal(c.d,length*laps)
+})
+test('warp rolls are repeatable with 50/35/15 weights',()=>{
+  const counts=[0,0,0]
+  for(let seed=0;seed<10000;seed++){
+    const seconds=warpSeconds(seed,0)
+    assert.equal(seconds,warpSeconds(seed,0))
+    counts[seconds-3]++
+  }
+  for(const [i,n] of [5000,3500,1500].entries())assert.ok(Math.abs(counts[i]-n)<100)
+})
+test('dash banks energy in bends, launches on straight and stops at next turn',()=>{
+  const config=solo(42,1)
+  config.cars[0].skill='dash'
+  const r=new Race(config),c=r.cars[0]
+  r.cars.length=1
+  Object.assign(c,{energy:100,d:165,v:25})
+  r.step()
+  assert.equal(c.dashCount,0)
+  c.d=length/2+52
+  r.step()
+  assert.equal(c.dashCount,1)
+  assert.equal(c.energy,0)
+  assert.equal(c.target,78)
+  assert.ok(Math.abs(c.acceleration-60)<1e-6)
+  while(!c.curve)r.step()
+  assert.equal(c.dashLeft,0)
+  assert.ok(c.dashTicks<2.5*hz)
+})
+test('dash collision income has a separate one second cooldown',()=>{
+  const config=solo(42,1)
+  config.cars[0].skill='dash'
+  const r=new Race(config),[c,b]=r.cars
+  r.cars.length=2
+  function crash(){
+    Object.assign(c,{d:0,v:40,x:1.6,aim:1.6,impact:0})
+    Object.assign(b,{d:4.15,v:20,impact:0})
+    r.step()
+  }
+  crash()
+  assert.ok(Math.abs(c.energy-20.05)<1e-6)
+  crash()
+  assert.ok(Math.abs(c.energy-20.1)<1e-6)
+})
+
+function listen(race,...types){
+  const log=[]
+  for(const type of types)race.events.on(type,e=>log.push(e))
+  return log
+}
+test('event order replays and passive listeners preserve results',()=>{
+  const cfg=solo(42,3)
+  cfg.cars[0].skill='warp'
+  cfg.cars[1].skill='dash'
+  const types=['OnRaceStart','OnCollision','OnOvertake','OnEnterSlipstream','OnSkillCharge','OnSkillActivate','OnSkillEnd','OnFinalLap']
+  const a=new Race(cfg),b=new Race(cfg),plain=new Race(cfg)
+  const log=listen(a,...types), replay=listen(b,...types)
+  const off=a.events.on('OnFinalLap',()=>assert.fail('listener removed'))
+  off()
+  for(const r of [a,b,plain])while(!r.done)r.step()
+  assert.deepEqual(log,replay)
+  assert.deepEqual(a.order,plain.order)
+  assert.deepEqual(log[0],{type:'OnRaceStart',tick:0,seed:42})
+  assert.equal(log.filter(e=>e.type==='OnRaceStart').length,1)
+  assert.equal(log.filter(e=>e.type==='OnFinalLap').length,4)
+  assert.ok(log.every(Object.isFrozen))
+  assert.equal(log.filter(e=>e.type==='OnCollision').length,a.cars.reduce((n,c)=>n+c.hits,0)/2)
+  assert.equal(log.filter(e=>e.type==='OnSkillActivate'&&e.skill==='dash').length,a.cars[1].dashCount)
+})
+test('warp activation and cancellation have distinct lifecycles',()=>{
+  for(const cancel of [true,false]){
+    const r=warpPair()
+    const log=listen(r,'OnSkillCharge','OnSkillActivate','OnSkillEnd')
+    r.step()
+    if(cancel)r.cars[1].d=length-1
+    while(r.cars[0].charge)r.step()
+    assert.deepEqual(log.map(e=>e.type),cancel?['OnSkillCharge','OnSkillEnd']:['OnSkillCharge','OnSkillActivate','OnSkillEnd'])
+    assert.equal(log.at(-1).reason,cancel?'cancelled':'completed')
+  }
+})
+test('draft entry and overtake fire once per transition',()=>{
+  const r=pair()
+  const [rear,front]=r.cars
+  Object.assign(rear,{x:1.6,aim:1.6,v:38})
+  Object.assign(front,{d:10,v:26})
+  const log=listen(r,'OnEnterSlipstream','OnOvertake')
+  for(let i=0;i<2*hz;i++)r.step()
+  assert.equal(log.filter(e=>e.type==='OnEnterSlipstream'&&e.carId===0).length,1)
+  assert.equal(log.filter(e=>e.type==='OnOvertake'&&e.carId===0&&e.otherId===1).length,1)
+})
+test('one to four entrants preserve the grid and all finish',()=>{
+  const full=solo(101,3)
+  for(const count of [1,2,3,4]){
+    const cfg=solo(101,3,count)
+    assert.deepEqual(cfg.cars,full.cars.slice(0,count))
+    cfg.cars[0].skill='warp'
+    const race=new Race(cfg)
+    while(!race.done && race.tick<120*hz)race.step()
+    assert.equal(race.order.length,count)
+    assert.ok(race.done)
+    if(count===1)assert.equal(race.cars[0].jumpTick,-1)
+  }
+  for(const count of [0,5,1.5])assert.throws(()=>solo(0,0,count),RangeError)
+  assert.throws(()=>new Race({...full,cars:[]}),RangeError)
+})
+
+test('dash consumes extra rubber only on active steps, new races reset tires',()=>{
+  const config=solo(2,1,1)
+  config.cars[0].skill='dash'
+  const r=new Race(config),c=r.cars[0]
+  r.tick=1
+  c.x=c.aim=1.6 // Stay in a central lane to isolate dash wear.
+  c.energy=100
+  r.dashDuration=hz
+  for(let i=0;i<hz;i++)r.step()
+  assert.ok(Math.abs(c.tire-96.9)<1e-7)
+  assert.equal(c.dashLeft,0)
+  assert.equal(new Race(config).cars[0].tire,100)
+})
+test('worn tires reduce acceleration, braking, corner and lateral speed but retain straight target',()=>{
+  function run(tire,d,v,aim=4.8){
+    const r=new Race(solo(4,1,1)),c=r.cars[0]
+    r.tick=1
+    Object.assign(c,{tire,d,v,aim})
+    r.step()
+    return c
+  }
+  assert.ok(run(40,0,0).v<run(100,0,0).v)
+  assert.equal(run(40,0,0).target,run(100,0,0).target)
+  assert.ok(run(40,150,48).v>run(100,150,48).v)
+  assert.ok(run(40,150,48).target<run(100,150,48).target)
+  assert.ok(run(40,0,0,1.6).x>run(100,0,0,1.6).x)
+  assert.equal(run(0,150,30).tire,0)
+})
+test('rear impact wears both sets once, finish freezes tire state',()=>{
+  const r=pair(),[a,b]=r.cars
+  r.tick=1
+  Object.assign(a,{x:b.x,aim:b.x,v:40})
+  Object.assign(b,{d:4.15,v:20})
+  r.step()
+  for(const c of r.cars)assert.ok(c.tire<99 && c.tire>98.99)
+  while(!r.done)r.step()
+  const final=a.tire
+  r.step()
+  assert.equal(a.tire,final)
+})
+test('duck bounces sideways without impact speed loss and deflates on hit three',()=>{
+  const cfg=solo(2,1,2)
+  cfg.cars[0].model='duck'
+  const r=new Race(cfg),[a,b]=r.cars
+  r.tick=1
+  Object.assign(a,{d:0,x:2.56,aim:-1.6,v:25,hits:2})
+  Object.assign(b,{d:0,x:0,aim:1.6,v:25})
+  r.step()
+  assert.equal(a.size,.85)
+  assert.ok(a.v>25 && b.v<25)
+  const x=a.x
+  for(let i=0;i<15;i++)r.step()
+  assert.ok(a.x>x+.6)
+  assert.equal(a.hits,3)
+})
+test('duck rolls once per encounter and MISS skips impact wear and dash charge',()=>{
+  for(const seed of [3,1,3]){
+    const cfg=solo(seed,1,2)
+    Object.assign(cfg.cars[0],{model:'duck',skill:'dash'})
+    const r=new Race(cfg),[a,b]=r.cars
+    r.tick=1
+    Object.assign(a,{hits:9,size:.4,d:0,v:40,x:1.6,aim:1.6})
+    Object.assign(b,{d:4.11,v:20,x:1.6,aim:1.6})
+    for(let i=0;i<15;i++)r.step()
+    assert.equal(r.encounters[1],1)
+    assert.equal(a.misses,seed===3?1:0)
+    assert.equal(b.hits,1-a.misses)
+    assert.equal(a.hits,9+b.hits)
+    assert.ok(a.v>35)
+    assert.equal(a.energy<1 && a.tire>99,seed===3)
+  }
+})
+test('deflation limits target speed on straights and bends, including dash',()=>{
+  for(const d of [0,half-10])for(const dash of [false,true]){
+    const targets=[1,.85,.7,.55,.4].map(size=>{
+      const cfg=solo(7,1,1)
+      Object.assign(cfg.cars[0],{model:'duck',skill:'dash'})
+      const r=new Race(cfg)
+      r.tick=1
+      Object.assign(r.cars[0],{d,size,dashLeft:dash?100:0})
+      r.step()
+      return r.cars[0].target
+    })
+    targets.forEach((v,i)=>assert.ok(Math.abs(v/targets[0]-(1-i*.03))<1e-8))
+  }
+})
+
+test('custom laps round trip and emit one final lap per car',()=>{
+  for(const count of [1,7,30]){
+    const cfg=solo(42,1,4,count)
+    cfg.cars[0].skill='warp'
+    cfg.cars[2].model='duck'
+    cfg.cars[2].skill='dash'
+    const race=new Race(JSON.parse(JSON.stringify(cfg)))
+    let final=0
+    race.events.on('OnFinalLap',()=>final++)
+    while(!race.done && race.tick<60*count*hz)race.step()
+    assert.ok(race.done)
+    assert.equal(final,4)
+    assert.ok(race.cars.every(c=>c.d===count*length))
+    if(count===1)assert.ok(race.cars[0].jumpTick<0)
+  }
+  for(const n of [0,31,1.5])assert.throws(()=>new Race(solo(1,1,4,n)),RangeError)
+})
+test('duck leak thresholds depend on the starting field and match telemetry',()=>{
+  for(const [count,limits] of [[1,[]],[2,[3,5,7,9]],[3,[4,6,9,11]],[4,[5,8,11,14]]]){
+    for(let hits=0;hits<=16;hits++){
+      const stage=limits.filter(n=>hits>=n).length
+      assert.equal(duckSize(hits,count),[1,.85,.70,.55,.40][stage])
+      assert.equal(nextLeak(hits,count),limits[stage])
+    }
+  }
+})
+test('warp refills on laps 2, 5, 8 and rolls by successful cast',()=>{
+  const cfg=solo(42,1,2,10)
+  cfg.cars[0].skill='warp'
+  const r=new Race(cfg),[a,b]=r.cars
+  for(const [index,lap] of [2,5,8].entries()){
+    assert.equal(a.nextWarpLap,lap)
+    a.d=(lap-1)*length-1
+    b.d=a.d+190
+    r.step()
+    assert.equal(a.charge,0)
+    a.d=(lap-1)*length
+    for(let i=0;i<2*hz;i++)r.step()
+    assert.equal(a.jumpCount,index+1)
+    assert.equal(a.jumpSeconds,warpSeconds(cfg.seed,0,index))
+  }
+  while(!r.done && r.tick<300*hz)r.step()
+  assert.ok(r.done)
+  assert.equal(a.jumpCount,3)
+})
+test('opening a portal spends the charge even when the car takes the lead',()=>{
+  const cfg=solo(9,1,2,9)
+  cfg.cars[0].skill='warp'
+  const r=new Race(cfg),[a,b]=r.cars
+  a.d=length
+  b.d=a.d+100
+  r.step()
+  assert.ok(a.charge)
+  b.d=a.d-100
+  r.step()
+  assert.equal(a.charge,0)
+  assert.equal(a.jumpCount,0)
+  assert.equal(a.warpUses,1)
+  assert.equal(a.nextWarpLap,5)
+  b.d=a.d+200
+  for(let i=0;i<4*hz;i++)r.step()
+  assert.equal(a.charge,0)
+  assert.equal(a.jumpCount,0)
+  a.d=length*4
+  b.d=a.d+200
+  for(let i=0;i<2*hz;i++)r.step()
+  assert.equal(a.nextWarpLap,8)
+  assert.equal(a.jumpCount,1)
+  r.step()
+  assert.equal(a.charge,0)
+})
+test('two separate rams interrupt the wormhole and consume the lap 2 charge',()=>{
+  const cfg=solo(42,1,3,6)
+  cfg.cars[0].skill='warp'
+  const r=new Race(cfg),[a,leader,ram]=r.cars
+  const log=listen(r,'OnSkillCharge','OnSkillActivate','OnSkillEnd')
+  r.tick=1
+  Object.assign(a,{d:length+10,v:20})
+  leader.d=a.d+200
+  function hit(){
+    Object.assign(ram,{d:a.d-4.11,v:32,x:a.x,aim:a.x})
+    r.step()
+    assert.ok(ram.v>=32)
+  }
+  hit()
+  assert.equal(a.warpUses,1)
+  assert.equal(a.nextWarpLap,5)
+  for(let i=0;i<12;i++)r.step()
+  assert.equal(a.warpHits,1)
+  assert.ok(a.charge)
+  ram.d=a.d-20
+  r.step()
+  hit()
+  assert.equal(a.charge,0)
+  assert.equal(a.warpHits,2)
+  assert.equal(log.at(-1).reason,'interrupted')
+  for(let i=0;i<4*hz;i++)r.step()
+  assert.equal(a.jumpCount,0)
+  assert.equal(a.charge,0)
+  assert.equal(log.length,2)
+  a.d=4*length
+  leader.d=a.d+200
+  ram.d=a.d-150
+  for(let i=0;i<2*hz;i++)r.step()
+  assert.equal(a.warpHits,0)
+  assert.equal(a.warpUses,2)
+  assert.equal(a.jumpCount,1)
+  assert.equal(log.at(-1).reason,'completed')
+})
+test('a duck MISS does not interrupt a charging portal',()=>{
+  const cfg=solo(3,1,2)
+  Object.assign(cfg.cars[0],{model:'duck',skill:'warp'})
+  const r=new Race(cfg),[a,b]=r.cars
+  r.tick=1
+  Object.assign(a,{hits:9,size:.4,d:length,v:40,x:1.6,aim:1.6})
+  Object.assign(b,{d:length+4.11,v:20,x:1.6,aim:1.6})
+  r.step()
+  assert.equal(a.misses,1)
+  assert.equal(a.warpHits,0)
+  assert.ok(a.charge)
+})

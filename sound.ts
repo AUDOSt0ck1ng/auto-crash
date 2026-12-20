@@ -1,0 +1,160 @@
+import {length,type Race} from './race'
+import menuUrl from './bgm/menu.mp3?url'
+
+const clips=import.meta.glob<string>(['./audio-demo/*.wav','!./audio-demo/preview.wav'],
+  {query:'?url',import:'default',eager:true})
+const buffers=new Map<string,AudioBuffer>()
+let ctx:AudioContext, master:GainNode
+let muted=false
+const menuMusic=new Audio(menuUrl)
+menuMusic.loop=true
+menuMusic.volume=.3
+let inGarage=false
+let playing=false
+function updateButton(){
+  const waiting=inGarage && !muted && !playing
+  soundButton.textContent=muted?'聲音 關':waiting?'點擊開啟聲音':'聲音 開'
+  soundButton.setAttribute('aria-pressed',String(!muted && !waiting))
+}
+function syncMusic(){
+  if(!inGarage || muted || document.hidden){
+    menuMusic.pause()
+    playing=false
+  }else if(menuMusic.paused){
+    playing=false
+    void menuMusic.play().then(()=>{
+      playing=!menuMusic.paused
+      updateButton()
+    }).catch(error=>{
+      if(error.name!=='AbortError' && error.name!=='NotAllowedError')console.warn('Menu music',error)
+    })
+  }
+  updateButton()
+}
+export function enterGarage(){
+  inGarage=true
+  syncMusic()
+}
+export const soundButton=document.createElement('button')
+soundButton.id='sound'
+soundButton.title='音樂與音效開關 (M)'
+function volume(){
+  syncMusic()
+  if(ctx)master.gain.setTargetAtTime(muted||document.hidden?0:.62,ctx.currentTime,.015)
+}
+volume()
+document.addEventListener('visibilitychange',volume)
+function unlock(){
+  if(!window.AudioContext)return
+  if(!ctx){
+    ctx=new AudioContext()
+    master=ctx.createGain()
+    master.connect(ctx.destination)
+    master.gain.value=muted||document.hidden?0:.62
+    for(const [file,url] of Object.entries(clips)){
+      const name=file.split('/').pop()!.slice(0,-4)
+      fetch(url).then(r=>r.arrayBuffer()).then(data=>ctx.decodeAudioData(data))
+        .then(buffer=>buffers.set(name,buffer)).catch(err=>console.warn(file,err))
+    }
+  }
+  if(ctx.state==='suspended')void ctx.resume()
+}
+soundButton.onclick=()=>{
+  muted=!muted && (!inGarage || playing)
+  volume()
+  play('ui_click',.25)
+}
+window.addEventListener('pointerdown',e=>{
+  unlock()
+  if(e.target!==soundButton)syncMusic()
+},true)
+window.addEventListener('keydown',e=>{
+  unlock()
+  if(e.code==='KeyM'){
+    if(!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)soundButton.click()
+  }else if(e.target!==soundButton)syncMusic()
+},true)
+window.addEventListener('click',e=>{
+  if(e.target!==soundButton)syncMusic()
+  if(e.target instanceof Element && e.target.closest('button') && e.target!==soundButton)play('ui_click',.2)
+},true)
+
+function source(name:string,level:number,loop=false){
+  const buffer=buffers.get(name)
+  if(!buffer)return
+  const node=ctx.createBufferSource(), gain=ctx.createGain()
+  node.buffer=buffer
+  node.loop=loop
+  gain.gain.value=level
+  node.connect(gain).connect(master)
+  node.start()
+  return {node,gain}
+}
+function play(name:string,level:number){
+  if(!muted && !document.hidden)source(name,level)
+}
+const loops=new Map<string,NonNullable<ReturnType<typeof source>>>()
+function mix(name:string,level:number,rate=1){
+  const track=loops.get(name)??source(name,0,true)
+  if(!track)return
+  loops.set(name,track)
+  track.gain.gain.setTargetAtTime(level,ctx.currentTime,.06)
+  track.node.playbackRate.setTargetAtTime(rate,ctx.currentTime,.09)
+}
+
+let previous:Pick<Race['cars'][number],'d'|'size'|'hits'|'boost'|'time'>[]=[]
+let lastPass=0
+let count=4
+export function beginSound(){
+  inGarage=false
+  syncMusic()
+  menuMusic.currentTime=0
+  count=4
+  lastPass=0
+  previous=[]
+}
+export function raceSound(race:Race,id:number,overview:boolean,remaining:number){
+  if(remaining!==count){
+    count=remaining
+    play(count?'countdown':'race_start',.44)
+  }
+  const car=race.cars[id]
+  const speed=Math.min(1,car.v/50)
+  const level=overview ? .42 : 1
+  mix('engine_idle',count ? .3 : 0)
+  mix('engine_running',count||isFinite(car.time)?0:level*(.15+.14*speed),.65+speed*1.1)
+  mix('wind_speed',level*.26*speed**2)
+  mix('slipstream',level*.24*car.draft)
+  mix('tire_skid',car.curve && car.acceleration<-5?level*.19:0,.8+speed*.4)
+  const old=previous[id]
+  if(old){
+    if(car.hits>old.hits)play(car.rearImpact?'collision_heavy':'collision_light',.55*level)
+    if(car.boost&&!old.boost)play('turbo_boost',.42*level)
+    const passed=race.cars.some(c=>c!==car && (old.d-previous[c.id].d)*(car.d-c.d)<0)
+    if(passed && race.tick-lastPass>90){
+      play('overtake_whoosh',.38*level)
+      lastPass=race.tick
+    }
+    const lap=Math.floor(race.cars[0].d/length)
+    if(isFinite(race.cars[0].time) && !isFinite(previous[0].time))play('finish',.48)
+    else if(lap>Math.floor(previous[0].d/length))
+      play(lap===race.laps-1?'final_lap':'lap_complete',.48)
+  }
+  if(!muted && !document.hidden && race.cars.some((c,i)=>c.size<previous[i]?.size)){
+    const hiss=source('wind_speed',.42)
+    if(hiss){
+      hiss.node.playbackRate.value=3
+      hiss.gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.45)
+      hiss.node.stop(ctx.currentTime+.46)
+    }
+  }
+  previous=race.cars.map(({d,size,hits,boost,time})=>({d,size,hits,boost,time}))
+  if(race.done)stopRaceSound()
+}
+export function stopRaceSound(){
+  for(const {node,gain} of loops.values()){
+    gain.gain.setTargetAtTime(0,ctx.currentTime,.025)
+    node.stop(ctx.currentTime+.15)
+  }
+  loops.clear()
+}
