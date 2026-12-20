@@ -8,6 +8,7 @@ import {chargeTicks} from './race'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {random,hz,type Race} from './race'
+import {looks} from './vehicles'
 import {straight,radius,length,forest,gridPosition,sample,isBend,runway} from './track'
 import {buildForest} from './forest'
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff']
@@ -292,8 +293,8 @@ const cars=colors.map((color,id)=>{
   scene.add(entry.disc,exit.disc)
   return {trail:driftTrail(root,wheels),chassis,root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
 })
-export function applyPaint(id:number,{model,colors:palette}:Paint){
-  const car=cars[id]
+export function applyPaint(id:number,{model:kind,colors:palette}:Paint){
+  const car=cars[id], model=looks[kind]
   colors[id]=palette.body
   if(model!=='duck')car[model].repaint(palette)
   car.root.traverse(node=>{
@@ -310,7 +311,8 @@ export function applyPaint(id:number,{model,colors:palette}:Paint){
   })
 }
 const studioCamera=new T.PerspectiveCamera(36,1,.1,150)
-export function previewPaint(model:Paint['model'],area:HTMLElement,yaw:number){
+export function previewPaint(kind:Paint['model'],area:HTMLElement,yaw:number){
+  const model=looks[kind]
   const {left,top,width,height}=area.getBoundingClientRect()
   if(!width||!height)return
   cars.forEach(({root},i)=>root.visible=i===0)
@@ -363,7 +365,8 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
         if(c.id===id && c.jumpTick>race.tick-dt*hz-1)snap=true
       }
     }
-    cars[i].duck.visible=c.model==='duck'
+    const look=looks[c.model]
+    cars[i].duck.visible=look==='duck'
     const {miss,inflatable}=cars[i]
     const age=(race.tick-c.missTick)/hz
     miss.visible=age>=0 && age<.7
@@ -371,12 +374,13 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     if(c.model==='duck'){
       const q=Math.max(0,1-(race.tick-c.leakTick)/(.42*hz))
       const loss=Math.max(0,(1-c.size-.15*q*q)/.6)
-      const wobble=.09*q*Math.sin(q*18)
+      // Gusts shake the deflated body in step with the acceleration they take away.
+      const wobble=.09*q*Math.sin(q*18)+.05*c.gust*Math.sin(time*31+i)
       inflatable(loss,c.v,c.dashLeft>0,time,dt,wobble,T.MathUtils.clamp(-c.acceleration/25,0,1),c.curve?1:c.vx/6)
     }
     for(const wheel of cars[i].wheels)wheel.scale.setScalar(c.model==='duck'?duckWheelScale:1)
-    cars[i].standard.visible=c.model==='standard'
-    cars[i].agile.visible=c.model==='agile'
+    cars[i].standard.visible=look==='standard'
+    cars[i].agile.visible=look==='agile'
     const coast=Math.min(1,Math.max(0,race.tick/hz-c.time)/1.5)
     const {pos,yaw}=pose(gridPosition(c.d)+18*coast*(2-coast),T.MathUtils.lerp(c.x,4.8-i*3.2,coast))
     root.position.copy(pos)

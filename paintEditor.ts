@@ -1,6 +1,6 @@
 import {defaultPaint,labels,parsePaint,zones,type Model,type Paint} from './paint'
 import {applyPaint,previewPaint} from './scene'
-import {models} from './vehicles'
+import {models,looks} from './vehicles'
 
 const presets=[
   ['草莓牛奶','#ff83aa','#fff5e6'],
@@ -88,7 +88,7 @@ export function editPaint(model:Model,onClose:()=>void){
       draft=defaultPaint(model)
       for(const zone of zones(model)){
         if(zone==='glass')continue
-        draft.colors[zone]=zone==='body'||(zone==='roof'&&model==='standard')?base:accent
+        draft.colors[zone]=zone==='body'||(zone==='roof'&&looks[model]==='standard')?base:accent
       }
       update()
     }

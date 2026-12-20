@@ -2,7 +2,7 @@ import test from 'node:test'
 import {rollPart} from './vehicles.ts'
 import {equipmentSeed} from './race.ts'
 import assert from 'node:assert/strict'
-import {duckSize,nextLeak,warpSeconds,Race,solo,draw,parts,hz,length,laps,half,straight,isFinalBend} from './race.ts'
+import {duckSize,nextLeak,warpSeconds,Race,solo,draw,parts,hz,length,laps,half,straight,isFinalBend,gust,gustTicks,chargeTicks,warpRules} from './race.ts'
 test('preview matches mounted parts for players and opponents',()=>{
   for(let seed=0;seed<100;seed++){
     const cfg=solo(seed,seed%parts.length)
@@ -644,4 +644,119 @@ test('the first starter does not steer into a car still waiting on the staggered
     while(old.tick<2*hz)old.step()
     assert.ok(old.cars[0].hits>0,`ruleset 15 replay changed at seed ${seed}`)
   }
+})
+
+function weighed(models,version){
+  const config=solo(1,0)
+  if(version)config.version=version
+  models.forEach((model,i)=>{config.cars[i].model=model})
+  const r=staged(config)
+  r.cars.length=models.length
+  return r
+}
+// Overlap the cars without lateral motion, past the tick-0 steering decision.
+function sideHit(models,version,setup=()=>{}){
+  const r=weighed(models,version),[a,b]=r.cars
+  r.tick=1
+  Object.assign(a,{x:2,aim:2,v:25})
+  Object.assign(b,{x:0,aim:0,v:25})
+  setup(r.cars)
+  r.step()
+  return r.cars
+}
+test('equal masses keep ruleset 16 races identical',()=>{
+  for(let seed=0;seed<10;seed++){
+    const now=new Race(solo(seed,seed%parts.length)), old=solo(seed,seed%parts.length)
+    old.version=16
+    const before=new Race(old)
+    while(!now.done)now.step()
+    while(!before.done)before.step()
+    assert.deepEqual(now.cars.map(c=>[c.time,c.hits,c.x]),before.cars.map(c=>[c.time,c.hits,c.x]),`seed ${seed}`)
+  }
+})
+test('older rulesets ignore mass and power, and reject the jeep',()=>{
+  const r=weighed(['agile','standard'],16),[agile,standard]=r.cars
+  r.step()
+  assert.equal(agile.v,standard.v)
+  const config=solo(1,0)
+  config.version=16
+  config.cars[0].model='jeep'
+  assert.throws(()=>new Race(config),RangeError)
+})
+test('a heavier car gives up less of a side overlap and bleeds less speed',()=>{
+  const [jeep,light]=sideHit(['jeep','standard'])
+  assert.ok(jeep.x-light.x>=2.549)
+  assert.ok(Math.abs(jeep.x-2)<Math.abs(light.x))
+  assert.ok(jeep.v>light.v && light.v<25)
+  const [a,b]=sideHit(['standard','standard'])
+  assert.ok(Math.abs(Math.abs(a.x-2)-Math.abs(b.x))<1e-9)
+  assert.ok(light.v<b.v)
+})
+test('a heavier car keeps more speed in a rear impact and shoves the car ahead',()=>{
+  function rearHit(model){
+    const r=weighed([model,'standard']),[rear,front]=r.cars
+    Object.assign(rear,{x:1.6,aim:1.6,v:40,d:10})
+    Object.assign(front,{x:1.6,aim:1.6,d:14.2,v:22})
+    r.step()
+    return r.cars
+  }
+  const [jeep,pushed]=rearHit('jeep'), [standard,front]=rearHit('standard')
+  assert.equal(jeep.hits,1)
+  assert.ok(jeep.v>standard.v)
+  assert.ok(pushed.v>front.v)
+})
+test('all-wheel drive never drifts, skids or spins',()=>{
+  for(let seed=0;seed<10;seed++){
+    const config=solo(seed,seed%parts.length)
+    config.cars[0].model='jeep'
+    const r=new Race(config)
+    while(!r.done)r.step()
+    const [jeep]=r.cars
+    assert.deepEqual([jeep.drifts,jeep.slips,jeep.spins],[0,0,0],`seed ${seed}`)
+  }
+})
+test('a deflated duck is lighter and is flung further by a heavy car',()=>{
+  const [,full]=sideHit(['jeep','duck'])
+  const [,duck]=sideHit(['jeep','duck'],undefined,([,d])=>{d.hits=99})
+  assert.ok(duck.size<1)
+  assert.ok(Math.abs(duck.kick)>Math.abs(full.kick) && Math.abs(full.kick)>1)
+})
+test('unsteady airflow on a deflated duck averages out its lighter body',()=>{
+  assert.equal(gust(42,0,0,1),0)
+  for(const size of [.85,.7,.55,.4]){
+    const mass=.5+.5*size
+    let sum=0,low=Infinity,high=0
+    for(let w=0;w<4000;w++){
+      const g=gust(42,2,w*gustTicks,size)
+      assert.equal(g,gust(42,2,w*gustTicks+gustTicks-1,size))
+      sum+=(1-g)/mass; low=Math.min(low,g); high=Math.max(high,g)
+    }
+    assert.ok(Math.abs(sum/4000-1)<.02,`size ${size}`)
+    assert.ok(low<.05*(1-mass) && high>1.9*(1-mass) && high<2*(1-mass))
+  }
+  assert.notEqual(gust(42,2,0,.4),gust(43,2,0,.4))
+  assert.notEqual(gust(42,2,0,.4),gust(42,3,0,.4))
+})
+test('AI steers into a rival charging a portal from ruleset 17',()=>{
+  function chase(version){
+    const r=weighed(['standard','standard'],version),[hunter,target]=r.cars
+    Object.assign(hunter,{d:100,x:-4.8,aim:-4.8,v:38})
+    Object.assign(target,{d:112,x:-1.6,aim:-1.6,v:30,charge:chargeTicks})
+    r.tick=30
+    r.step()
+    return hunter.aim
+  }
+  assert.equal(chase(),-1.6)
+  assert.equal(chase(16),-4.8)
+})
+test('charging a portal drains speed from ruleset 17',()=>{
+  function charge(version){
+    const r=weighed(['standard'],version),[car]=r.cars
+    Object.assign(car,{d:100,v:39,charge:chargeTicks})
+    r.tick=1
+    r.step()
+    return car.target
+  }
+  assert.ok(Math.abs(charge()/charge(16)-(1-warpRules.slow))<1e-9)
+  assert.equal(warpRules.slow,.15)
 })

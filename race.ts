@@ -6,8 +6,8 @@ import {radius,half,length,forest,lanes,gap,runway,isBend,progressScale} from '.
 export {straight,radius,half,length} from './track.ts'
 export const hz = 120, laps = forest.defaultLaps, maxLaps = 30
 const wake={range:32, width:2.8, speed:.10, acceleration:.20, hold:1.4, fade:1}
-export const ruleset=16
-export type RaceConfig = {version:13|14|15|typeof ruleset, laps:number, seed:number, cars:CarConfig[]}
+export const ruleset=17
+export type RaceConfig = {version:13|14|15|16|typeof ruleset, laps:number, seed:number, cars:CarConfig[]}
 export function random(seed:number){
   return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
@@ -27,6 +27,8 @@ export function solo(seed:number, choice:number,count=maxCars,lapCount=laps):Rac
 }
 const width=2.55, clearance=4.1, edge=forest.edge
 export const chargeTicks=2*hz, warpHitLimit=2
+// From ruleset 17, opening a portal drains speed: the target drops by this share while charging.
+export const warpRules={slow:.15}
 export const warpInterval=3
 export function warpLimit(laps:number){return Math.round(laps/warpInterval)}
 // Inner lanes cover less ground in the bends, so each lane inward waits a little longer.
@@ -39,7 +41,7 @@ function vehicle(config:CarConfig,id:number){
     skidding:false,slip:0,sideSpeed:0,spin:0,recovery:0,wallTick:-hz,slips:0,slipTicks:0,spins:0,walls:0,emptyLap:0,
     demand:0,capacity:0,earlyBrake:false,
     startTick:Math.round(id*startDelay*hz),rearImpact:false,tire:100,
-    size:1,misses:0,missTick:-hz,leakTick:-hz,kick:0,
+    size:1,misses:0,missTick:-hz,leakTick:-hz,kick:0,gust:0,
     dash:config.skill==='dash',energy:0,dashLeft:0,dashCount:0,dashTicks:0,hitCooldown:0,
     warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
     x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
@@ -152,6 +154,8 @@ function updateGrip(c:Car,race:Race,grip:number,braking:boolean,lateral:number){
   if(c.spin){
     c.spin--
     if(!c.spin){c.recovery=hz;c.slip=0;c.skidding=false}
+  }else if(c.spec.awd){
+    c.slip=0
   }else if(!c.recovery){
     c.slip=Math.max(0,Math.min(1,c.slip+(overload>0?overload*2:-.85)/hz))
     if(c.skidding && c.slip<.04){
@@ -195,6 +199,7 @@ function updateGrip(c:Car,race:Race,grip:number,braking:boolean,lateral:number){
   }
 }
 function chooseDrift(c:Car,field:Car[],race:Race){
+  if(c.spec.awd)return false
   const finalBend=isFinalBend(c.d,race.laps)
   if(c.impact || (!finalBend && c.tire<35) || c.x+slide>edge || Math.abs(c.aim-c.x)>.35)return false
   if(race.version>=15){
@@ -212,7 +217,7 @@ function chooseDrift(c:Car,field:Car[],race:Race){
   return !field.some(o=>o!==c && o.x>c.x-width && o.x<c.x+slide+width &&
     Math.abs(gap(o.d-c.d))<9+Math.abs(o.v-c.v)*.6)
 }
-function steer(c:Car,field:Car[]){
+function steer(c:Car,field:Car[],race:Race){
   if(c.drifting || c.skidding)return
   if(c.impact>0 || Math.abs(c.x-c.aim)>.35)return
   let best=Infinity
@@ -224,8 +229,13 @@ function steer(c:Car,field:Car[]){
     for(const other of field){
       if(other===c || Math.abs(other.x-lane)>=width+.35)continue
       const ahead=gap(other.d-c.d)
+      // Ram a rival charging a portal while it can still be reached before the jump.
+      // Hitting a charging car costs the rammer nothing.
+      if(race.version>=17 && other.charge && !c.charge && ahead>-clearance &&
+        ahead<clearance+Math.max(0,c.v-other.v)*other.charge/hz){cost-=25;continue}
       if(Math.abs(ahead)<5.5 && move>1)cost+=100
-      else if(ahead>0 && ahead<10+Math.max(0,c.v-other.v)*.75)cost+=15
+      // Heavier cars are less put off by lighter traffic ahead.
+      else if(ahead>0 && ahead<10+Math.max(0,c.v-other.v)*.75)cost+=15*mass(other,race)/mass(c,race)
       else if(!inside && ahead>=12 && ahead<wake.range && other.v>=15 && Math.abs(other.x-lane)<1.5)cost-=3
       else if(ahead<0 && ahead>-10 && other.v>c.v && move>1)cost+=8
     }
@@ -243,13 +253,29 @@ export function duckSize(hits:number,count:number){
   const stage=leakThresholds[count].filter(limit=>hits>=limit).length
   return [1,.85,.70,.55,.40][stage]
 }
+// Before ruleset 17 every car weighs the same.
+function mass(c:Car,race:Race){
+  if(race.version<17)return 1
+  return c.spec.mass*duckMass(c.model==='duck'?c.size:1)
+}
+function duckMass(size:number){return .5+.5*size}
+export const gustTicks=hz/2
+// Unsteady airflow on a deflated duck. Each window draws its own share of the
+// acceleration to lose, averaging out the gain from the lighter body.
+export function gust(seed:number,id:number,tick:number,size:number){
+  if(size>=1)return 0
+  const key=seed^Math.imul(id+1,0x2c1b3c6d)^Math.imul(Math.floor(tick/gustTicks)+1,0x297a2d39)
+  return 2*(1-duckMass(size))*random(Math.imul(key^(key>>>16),0x27d4eb2d))()
+}
 function bounce(c:Car,other:Car,race:Race){
   if(c.model!=='duck')return
   const size=duckSize(c.hits,race.cars.length)
   if(size<c.size)c.leakTick=race.tick
   c.size=size
   const side=Math.sign(c.x-other.x)|| (c.id<other.id?1:-1)
-  c.kick=Math.abs(c.x+side)>edge ? -side : side
+  // A heavier hit flings the duck further, a lighter one barely moves it.
+  const force=race.version>=17?Math.min(2,mass(other,race)/mass(c,race)):1
+  c.kick=(Math.abs(c.x+side)>edge ? -side : side)*force
 }
 function contact(a:Car,b:Car,race:Race){
   const distance=gap(b.d-a.d)
@@ -291,15 +317,25 @@ function contact(a:Car,b:Car,race:Race){
   }else if(rearImpact){
     const [rear,front]=distance>0?[a,b]:[b,a]
     rear.d-=clearance-Math.abs(distance)
-    if(rear.model!=='duck')rear.v=Math.min(rear.v,front.v)*(fresh ? 1-rear.spec.rearLoss*(rear.dashLeft?dashRules.loss:1) : 1)
+    if(race.version>=17){
+      // A heavier car keeps part of its closing speed and shoves the lighter one ahead.
+      const mr=mass(rear,race), mf=mass(front,race)
+      const shove=Math.max(0,rear.v-front.v)*Math.max(0,(mr-mf)/(mr+mf))
+      if(rear.model!=='duck')rear.v=Math.min(rear.v,front.v+shove)*(fresh ? 1-rear.spec.rearLoss*(2*mf/(mr+mf))*(rear.dashLeft?dashRules.loss:1) : 1)
+      front.v+=shove
+    }else if(rear.model!=='duck')rear.v=Math.min(rear.v,front.v)*(fresh ? 1-rear.spec.rearLoss*(rear.dashLeft?dashRules.loss:1) : 1)
   }else{
     const [inner,outer]=a.x<b.x?[a,b]:[b,a]
-    inner.x=Math.max(-edge,Math.min(edge-width,(inner.x+outer.x-width)/2))
+    // The lighter car gives up more of the overlap, and the heavier one bleeds less speed.
+    const mi=mass(inner,race), mo=mass(outer,race)
+    const sideI=2*mo/(mi+mo), sideO=2*mi/(mi+mo)
+    // Equal masses reduce exactly to the midpoint used before ruleset 17.
+    inner.x=Math.max(-edge,Math.min(edge-width,(mi*inner.x+mo*outer.x-mo*width)/(mi+mo)))
     outer.x=inner.x+width
     inner.vx=outer.vx=0
     if(fresh){
-      if(!outer.charge)inner.v*=1-inner.spec.sideLoss*(inner.dashLeft?dashRules.loss:1)
-      if(!inner.charge)outer.v*=1-outer.spec.sideLoss*(outer.dashLeft?dashRules.loss:1)
+      if(!outer.charge)inner.v*=1-inner.spec.sideLoss*sideI*(inner.dashLeft?dashRules.loss:1)
+      if(!inner.charge)outer.v*=1-outer.spec.sideLoss*sideO*(outer.dashLeft?dashRules.loss:1)
       inner.aim=[...lanes].reverse().find(x=>x<=inner.x+.1)??lanes[0]
       outer.aim=lanes.find(x=>x>=outer.x-.1)??lanes[3]
     }
@@ -349,7 +385,8 @@ export class Race {
   readonly version:RaceConfig["version"]
   constructor(config:RaceConfig){
     this.version=config.version
-    if(config.version!==13 && config.version!==14 && config.version!==15 && config.version!==ruleset)throw new RangeError('Incompatible race config')
+    if(config.version!==13 && config.version!==14 && config.version!==15 && config.version!==16 && config.version!==ruleset)throw new RangeError('Incompatible race config')
+    if(config.version<17 && config.cars.some(c=>c.model==='jeep'))throw new RangeError('Jeep requires ruleset 17')
     if(!Number.isInteger(config.laps)||config.laps<1||config.laps>maxLaps)throw new RangeError('Invalid lap count')
     this.laps=config.laps
     checkCount(config.cars.length)
@@ -392,7 +429,7 @@ export class Race {
     if(this.tick%30===0){
       // Cars still waiting on the staggered grid occupy their lanes too.
       const traffic=this.version>=16?this.cars.filter(c=>!isFinite(c.time)):field
-      for(const c of field)steer(c,traffic)
+      for(const c of field)steer(c,traffic,this)
     }
     for(const c of field){
       c.oldD=c.d
@@ -413,8 +450,9 @@ export class Race {
       const drive=c.dashLeft?1:1-base.lanePenalty*Math.abs(c.vx)/lateral
       // Loss of control limits sustainable speed, without an instant impact penalty.
       const control=controlFactor(c.size,this.leakStep)
-      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top)*control*(c.boost?base.boost:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)
-      const acceleration=base.accel*tire.grip*drive*(1+wake.acceleration*c.draft)*(c.dashLeft?dashRules.accel:1)
+      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top)*control*(c.boost?base.boost:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)*(this.version>=17 && c.charge?1-warpRules.slow:1)
+      if(this.version>=17 && c.model==='duck')c.gust=gust(this.seed,c.id,this.tick,c.size)
+      const acceleration=(this.version>=17?base.power/mass(c,this)*(1-c.gust):base.accel)*tire.grip*drive*(1+wake.acceleration*c.draft)*(c.dashLeft?dashRules.accel:1)
       const brake=base.brake*tire.brake
       if(this.version>=15){
         c.earlyBrake=false

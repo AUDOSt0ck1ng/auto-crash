@@ -8,7 +8,8 @@ const common={body:'#ff492f',rim:'#fffbea'}
 const defaults={
   standard:{...common,roof:common.body,stripe:'#fffaf0',glass:'#19334e'},
   agile:{...common,roof:'#172338',wing:'#182035',glass:'#19334e'},
-  duck:{body:'#ffcc08',rim:common.rim,bill:'#ff5519'}
+  duck:{body:'#ffcc08',rim:common.rim,bill:'#ff5519'},
+  jeep:{...common,body:'#5e6b3a',roof:'#5e6b3a',stripe:'#d9cfa8',glass:'#19334e'}
 }
 export function defaultPaint(model:Model):Paint{
   return {version:1,model,colors:{...defaults[model]}}

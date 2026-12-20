@@ -33,15 +33,21 @@ export function rollPart(index:number,seed:number){
 type Tuning = Partial<Record<'engine'|'grip'|'handling'|'protection',number>>
 export type CarConfig = {model:keyof typeof models, tuning:Tuning, part:number,partSeed?:number,skill?:'warp'|'dash'}
 
+// Rulesets before 17 accelerate at accel. From 17 on, acceleration is power/mass.
 const standard={
   top:39, turn:22, accel:12, brake:25, lateralSpeed:5.6,
-  lanePenalty:.02, rearLoss:.12, sideLoss:.04
+  lanePenalty:.02, rearLoss:.12, sideLoss:.04, power:12, mass:1, awd:false
 }
 export const models={
   standard:{...standard,name:'標準型'},
+  // Deflating sheds mass down to half of the base at the smallest size.
   duck:{...standard,name:'橡皮鴨',rearLoss:0,sideLoss:0},
-  agile:{...standard,name:'靈活型',top:36,turn:24,lateralSpeed:6.2,lanePenalty:.015,rearLoss:.15,sideLoss:.05}
+  agile:{...standard,name:'靈活型',top:36,turn:24,lateralSpeed:6.2,lanePenalty:.015,rearLoss:.15,sideLoss:.05,power:10.5,mass:.85},
+  // All-wheel drive never drifts, skids or spins.
+  jeep:{...standard,name:'越野吉普',power:16.5,turn:23,lateralSpeed:5,mass:1.5,awd:true}
 }
+// The model each car borrows its body from until it gets its own.
+export const looks={standard:'standard',duck:'duck',agile:'agile',jeep:'standard'} as const
 export const tuningRules={budget:4,limit:2}
 export function resolveCar(config:CarConfig){
   const {model,tuning,part}=config
@@ -61,12 +67,14 @@ export function resolveCar(config:CarConfig){
     equipment:p,
     top:base.top*(1+.02*engine)*p.top,
     accel:base.accel*(1+.03*engine)*p.accel,
+    power:base.power*(1+.03*engine)*p.accel,
     turn:base.turn*(1+.02*grip)*p.turn,
     brake:base.brake*(1+.03*grip),
     lateralSpeed:base.lateralSpeed*(1+.04*handling),
     lanePenalty:base.lanePenalty*(1-.1*handling),
     rearLoss:base.rearLoss*(1-.1*protection),
     sideLoss:base.sideLoss*(1-.1*protection),
+    mass:base.mass,awd:base.awd,
     boost:p.boost
   })
 }
