@@ -632,3 +632,16 @@ test('worn cars brake earlier when defending a clear lead than when chasing',()=
   assert.ok(approach(-20).earlyBrake)
   assert.ok(approach(-20).target<approach(8).target)
 })
+
+test('the first starter does not steer into a car still waiting on the staggered grid',()=>{
+  for(let seed=0;seed<20;seed++){
+    const race=new Race(solo(seed,0))
+    while(race.tick<2*hz)race.step()
+    assert.deepEqual(race.cars.map(c=>c.hits),[0,0,0,0],`seed ${seed}`)
+    const legacy=solo(seed,0)
+    legacy.version=15
+    const old=new Race(legacy)
+    while(old.tick<2*hz)old.step()
+    assert.ok(old.cars[0].hits>0,`ruleset 15 replay changed at seed ${seed}`)
+  }
+})

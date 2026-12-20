@@ -6,8 +6,8 @@ import {radius,half,length,forest,lanes,gap,runway,isBend,progressScale} from '.
 export {straight,radius,half,length} from './track.ts'
 export const hz = 120, laps = forest.defaultLaps, maxLaps = 30
 const wake={range:32, width:2.8, speed:.10, acceleration:.20, hold:1.4, fade:1}
-export const ruleset=15
-export type RaceConfig = {version:13|14|typeof ruleset, laps:number, seed:number, cars:CarConfig[]}
+export const ruleset=16
+export type RaceConfig = {version:13|14|15|typeof ruleset, laps:number, seed:number, cars:CarConfig[]}
 export function random(seed:number){
   return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
@@ -349,7 +349,7 @@ export class Race {
   readonly version:RaceConfig["version"]
   constructor(config:RaceConfig){
     this.version=config.version
-    if(config.version!==13 && config.version!==14 && config.version!==ruleset)throw new RangeError('Incompatible race config')
+    if(config.version!==13 && config.version!==14 && config.version!==15 && config.version!==ruleset)throw new RangeError('Incompatible race config')
     if(!Number.isInteger(config.laps)||config.laps<1||config.laps>maxLaps)throw new RangeError('Invalid lap count')
     this.laps=config.laps
     checkCount(config.cars.length)
@@ -389,7 +389,11 @@ export class Race {
       }
       if(c.drifting)c.aim=c.slideStart-slide*runway(c.d)/(Math.PI*radius)
     }
-    if(this.tick%30===0)for(const c of field)steer(c,field)
+    if(this.tick%30===0){
+      // Cars still waiting on the staggered grid occupy their lanes too.
+      const traffic=this.version>=16?this.cars.filter(c=>!isFinite(c.time)):field
+      for(const c of field)steer(c,traffic)
+    }
     for(const c of field){
       c.oldD=c.d
       c.oldV=c.v

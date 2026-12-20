@@ -17,7 +17,7 @@ export function parseRecord(value:unknown):RaceRecord{
   if(version!==1)throw Error('不支援的紀錄版本')
   if(typeof savedAt!=='string' || isNaN(Date.parse(savedAt)))throw Error('紀錄時間無效')
   if(!config || typeof config!=='object')throw Error('缺少比賽設定')
-  if(config.version!==13 && config.version!==14 && config.version!==ruleset)throw Error(`規則版本 ${config.version} 與目前版本 ${ruleset} 不符，無法重播`)
+  if(config.version!==13 && config.version!==14 && config.version!==15 && config.version!==ruleset)throw Error(`規則版本 ${config.version} 與目前版本 ${ruleset} 不符，無法重播`)
   if(!Number.isInteger(config.seed) || config.seed<0 || config.seed>0xffffffff)throw Error('Seed 必須是 0 至 4294967295 的整數')
   try{new Race(config)}catch(error){throw Error('比賽設定無效：'+(error as Error).message)}
   if(!Array.isArray(results))throw Error('缺少比賽結果')
