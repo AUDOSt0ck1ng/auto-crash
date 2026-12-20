@@ -102,7 +102,7 @@ function mix(name:string,level:number,rate=1){
   track.node.playbackRate.setTargetAtTime(rate,ctx.currentTime,.09)
 }
 
-let previous:Pick<Race['cars'][number],'d'|'size'|'hits'|'boost'|'time'>[]=[]
+let previous:Pick<Race['cars'][number],'d'|'size'|'hits'|'walls'|'boost'|'time'>[]=[]
 let lastPass=0
 let count=4
 export function beginSound(){
@@ -125,9 +125,10 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
   mix('engine_running',count||isFinite(car.time)?0:level*(.15+.14*speed),.65+speed*1.1)
   mix('wind_speed',level*.26*speed**2)
   mix('slipstream',level*.24*car.draft)
-  mix('tire_skid',car.curve && car.acceleration<-5?level*.19:0,.8+speed*.4)
+  mix('tire_skid',car.skidding?level*.48:car.drifting?level*.32:car.curve && car.acceleration<-5?level*.19:0,.8+speed*.4)
   const old=previous[id]
   if(old){
+    if(car.walls>old.walls)play('collision_heavy',.65*level)
     if(car.hits>old.hits)play(car.rearImpact?'collision_heavy':'collision_light',.55*level)
     if(car.boost&&!old.boost)play('turbo_boost',.42*level)
     const passed=race.cars.some(c=>c!==car && (old.d-previous[c.id].d)*(car.d-c.d)<0)
@@ -148,7 +149,7 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
       hiss.node.stop(ctx.currentTime+.46)
     }
   }
-  previous=race.cars.map(({d,size,hits,boost,time})=>({d,size,hits,boost,time}))
+  previous=race.cars.map(({d,size,hits,walls,boost,time})=>({d,size,hits,walls,boost,time}))
   if(race.done)stopRaceSound()
 }
 export function stopRaceSound(){

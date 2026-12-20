@@ -8,7 +8,7 @@ import {chargeTicks} from './race'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {random,hz,type Race} from './race'
-import {straight,radius,length,forest,gridPosition,sample,isBend} from './track'
+import {straight,radius,length,forest,gridPosition,sample,isBend,runway} from './track'
 import {buildForest} from './forest'
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff']
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,antialias:true})
@@ -184,10 +184,49 @@ pen.strokeText('MISS!',128,68)
 pen.fillStyle='#ffe54d'
 pen.fillText('MISS!',128,68)
 const missMaterial=new T.SpriteMaterial({map:new T.CanvasTexture(label),depthTest:false,depthWrite:false})
+// Reconstruct a short trail along the same arc as the slide, including in replays.
+function driftTrail(root:T.Group){
+  const marks=new T.InstancedMesh(new T.BoxGeometry(.19,.01,1.16),
+    new T.MeshBasicMaterial({color:0x353e50}),32)
+  const smoke=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),
+    new T.MeshBasicMaterial({color:0xe9efff,transparent:true,opacity:.23,depthWrite:false}),16)
+  marks.frustumCulled=smoke.frustumCulled=false
+  root.add(marks,smoke)
+  const stamp=new T.Object3D()
+  return (c:Race['cars'][number]|null,time:number)=>{
+    marks.visible=smoke.visible=!!c && (c.drifting || c.skidding)
+    if(!c || !marks.visible)return
+    smoke.material.opacity=c.spin?.52:c.skidding?.36:.23
+    marks.count=smoke.count=0
+    const distance=c.curve?-runway(c.d):12
+    for(const side of [-1,1]){
+      for(let j=0;j<16 && j<distance;j++){
+        const a=c.curve?(j+1)/radius:0
+        const r=radius+c.x+side-(c.drifting?.03:c.sideSpeed/Math.max(10,c.v))*j
+        stamp.position.set(r*Math.cos(a)-radius-c.x,.08,c.curve?-r*Math.sin(a):-j-1)
+        stamp.rotation.y=a+.03
+        stamp.scale.set(1,1,r/radius)
+        stamp.updateMatrix()
+        marks.setMatrixAt(marks.count++,stamp.matrix)
+        if(j<8){
+          const phase=time*6+j*2+side
+          stamp.position.x+=.24*Math.sin(phase)
+          stamp.position.y=.3+j*.12+.12*Math.cos(phase)
+          stamp.scale.setScalar(.24+.075*j)
+          stamp.updateMatrix()
+          smoke.setMatrixAt(smoke.count++,stamp.matrix)
+        }
+      }
+    }
+    marks.instanceMatrix.needsUpdate=smoke.instanceMatrix.needsUpdate=true
+  }
+}
 const cars=colors.map((color,id)=>{
   const root=new T.Group(), body=new T.Group()
   scene.add(root)
-  root.add(body)
+  const chassis=new T.Group()
+  root.add(chassis)
+  chassis.add(body)
   const shadow=mesh(root,new T.CircleGeometry(1,24),0x30354c,0,.093,0)
   shadow.rotation.x=-Math.PI/2
   shadow.scale.set(1.43,2,1)
@@ -207,7 +246,7 @@ const cars=colors.map((color,id)=>{
     for(const z of [-1.03,1.03]){
       const wheel=new T.Group()
       wheel.position.set(s,.1,z)
-      root.add(wheel)
+      chassis.add(wheel)
       wheels.push(wheel)
       for(const [x,r,c] of [[0,wheelRadius,dark],[.235,.32,white],[.26,.17,0x42495c]]){
         const disc=mesh(wheel,new T.CylinderGeometry(r,r,x===0?.46:.055,16),c,s*x,wheelRadius,0)
@@ -218,7 +257,7 @@ const cars=colors.map((color,id)=>{
   }
   const entry=portal(),exit=portal()
   scene.add(entry.disc,exit.disc)
-  return {root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
+  return {trail:driftTrail(root),chassis,root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
 })
 export function applyPaint(id:number,{model,colors:palette}:Paint){
   const car=cars[id]
@@ -247,6 +286,8 @@ export function previewPaint(model:Paint['model'],area:HTMLElement,yaw:number){
   standard.visible=model==='standard'
   agile.visible=model==='agile'
   for(const wheel of wheels)wheel.scale.setScalar(duck.visible?duckWheelScale:1)
+  cars[0].trail(null,0)
+  cars[0].chassis.rotation.y=0
   body.rotation.set(0,0,0)
   root.position.set(0,0,0)
   root.rotation.y=yaw
@@ -302,8 +343,12 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const {pos,yaw}=pose(gridPosition(c.d)+18*coast*(2-coast),T.MathUtils.lerp(c.x,4.8-i*3.2,coast))
     root.position.copy(pos)
     root.rotation.y=yaw
-    body.rotation.y=Math.atan2(c.vx,Math.max(20,c.v))
-    body.position.y=.047*Math.sin(c.d*1.4+i)+(c.model==='duck' ? .72 : .24)*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
+    const chassis=cars[i].chassis
+    const yawOffset=c.skidding ? -.55*c.slip+.06*Math.sin(time*24)
+      : c.drifting ? -.38 : Math.atan2(c.vx,Math.max(20,c.v))
+    chassis.rotation.y=c.spin ? Math.PI*2*c.spin/hz : T.MathUtils.damp(chassis.rotation.y,yawOffset,12,dt)
+    cars[i].trail(c,time)
+    body.position.y=.047*Math.sin(c.d*1.4+i)+.22*Math.max(0,1-(race.tick-c.wallTick)/24)+(c.model==='duck' ? .72 : .24)*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
     const roll=c.model==='duck'?-.11:-.075
     body.rotation.z=T.MathUtils.damp(body.rotation.z,isBend(c.d)?roll:0,7,dt)
     body.rotation.x=c.boost?-.06:0

@@ -2,12 +2,12 @@ import {parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {wear,tireFactors} from './tires.ts'
 export {parts}
-import {length,forest,lanes,gap,runway,isBend,progressScale} from './track.ts'
+import {radius,half,length,forest,lanes,gap,runway,isBend,progressScale} from './track.ts'
 export {straight,radius,half,length} from './track.ts'
 export const hz = 120, laps = forest.defaultLaps, maxLaps = 30
 const wake={range:32, width:2.8, speed:.10, acceleration:.20, hold:1.4, fade:1}
-export const ruleset=13
-export type RaceConfig = {version:typeof ruleset, laps:number, seed:number, cars:CarConfig[]}
+export const ruleset=15
+export type RaceConfig = {version:13|14|typeof ruleset, laps:number, seed:number, cars:CarConfig[]}
 export function random(seed:number){
   return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
@@ -35,7 +35,9 @@ export const dashRules={cap:100,regen:6,light:10,heavy:20,cooldown:hz,duration:2
   runway:80,speed:2,accel:5,loss:.2}
 function vehicle(config:CarConfig,id:number){
   const x=lanes[3-id]
-  return {model:config.model,part:config.part,spec:resolveCar(config),id,d:0,v:0,time:Infinity,boost:false,target:0,acceleration:0,curve:false,
+  return {model:config.model,part:config.part,spec:resolveCar(config),id,d:0,v:0,time:Infinity,boost:false,target:0,acceleration:0,curve:false,drifting:false,drifts:0,slideStart:0,
+    skidding:false,slip:0,sideSpeed:0,spin:0,recovery:0,wallTick:-hz,slips:0,slipTicks:0,spins:0,walls:0,emptyLap:0,
+    demand:0,capacity:0,earlyBrake:false,
     startTick:Math.round(id*startDelay*hz),rearImpact:false,tire:100,
     size:1,misses:0,missTick:-hz,leakTick:-hz,kick:0,
     dash:config.skill==='dash',energy:0,dashLeft:0,dashCount:0,dashTicks:0,hitCooldown:0,
@@ -89,6 +91,7 @@ function jump(c:Car,field:Car[],tick:number,seed:number,laps:number){
       // One ready charge at a time. A jump crossing a refill point cannot chain.
       c.jumpCount++
       while((c.nextWarpLap-1)*length<=d)c.nextWarpLap+=warpInterval
+      resetSlide(c)
       c.jumpTick=tick
       c.jumpSeconds=seconds
       c.exitD=c.d=d
@@ -116,7 +119,101 @@ function updateDraft(c:Car,field:Car[],race:Race){
   }else if(c.hold>0)c.hold--
   else c.draft=Math.max(strength,c.draft-1/(wake.fade*hz))
 }
+const slide=lanes[1]-lanes[0]
+function slideSpeed(c:Car){return Math.min(25.3,c.spec.turn*1.15)}
+export function isFinalBend(d:number,lapCount:number){
+  const finish=length*lapCount
+  return d>=finish-half && d<finish && isBend(d)
+}
+// Peak lateral acceleration in m/s². Allow short transients above steady corner speed.
+function gripCapacity(c:Car,grip:number){
+  return (47**2/radius)*grip**3*(c.spec.turn/22)**.65*(c.spec.lateralSpeed/5.6)
+}
+function risk(c:Car,race:Race){
+  if(c.d<length*race.laps-half)return .35
+  const order=race.order, rank=order.indexOf(c)
+  if(!rank)return order.length===1 || c.d-order[1].d>12 ? 0 : .45
+  if(rank===order.length-1)return 1
+  return order[rank-1].d-c.d<16 ? .85 : .55
+}
+function resetSlide(c:Car){
+  c.skidding=false
+  c.slip=c.sideSpeed=c.spin=c.recovery=0
+  c.drifting=false
+}
+function updateGrip(c:Car,race:Race,grip:number,braking:boolean,lateral:number){
+  c.capacity=gripCapacity(c,grip)
+  const corner=c.curve?c.v**2/(radius+c.x):0
+  const steering=Math.abs(c.vx)/lateral
+  c.demand=corner*(c.drifting?1.12:1)+(braking?4:0)+steering*Math.min(6,c.v*.16)
+  const overload=c.demand/c.capacity-1
+  if(c.recovery)c.recovery--
+  // Integrate sustained overload. Recovery prevents immediate repeated spins.
+  if(c.spin){
+    c.spin--
+    if(!c.spin){c.recovery=hz;c.slip=0;c.skidding=false}
+  }else if(!c.recovery){
+    c.slip=Math.max(0,Math.min(1,c.slip+(overload>0?overload*2:-.85)/hz))
+    if(c.skidding && c.slip<.04){
+      c.skidding=false
+      c.recovery=hz/3
+    }
+    if(!c.skidding && c.slip>=.15){
+      c.skidding=true
+      c.slips++
+      c.drifting=false
+      c.aim=c.x
+    }
+    if(c.slip===1){
+      c.spin=hz
+      c.spins++
+      c.v*=.55
+    }
+  }
+  if(c.skidding){
+    c.slipTicks++
+    c.target=Math.min(c.target,c.spin?5:Math.sqrt(c.capacity*(radius+c.x))*.65)
+    const direction=c.curve?1:Math.sign(c.sideSpeed || c.vx || 1)
+    c.sideSpeed+=direction*18*c.slip/hz
+  }
+  c.sideSpeed*=1-(c.skidding?2:6)/hz
+  c.x+=c.sideSpeed/hz
+  if(Math.abs(c.x)>edge){
+    const side=Math.sign(c.x)
+    c.x=side*edge
+    if(c.sideSpeed*side>0 && race.tick-c.wallTick>hz/2){
+      const impact=Math.abs(c.sideSpeed)
+      c.walls++
+      c.wallTick=race.tick
+      c.v*=1-Math.min(.38,.04+.045*impact)
+      c.tire=Math.max(0,c.tire-impact*.35)
+      c.sideSpeed*=-.55
+      c.aim=side*lanes[3]
+      c.drifting=false
+      if(!c.spin){c.slip=0;c.skidding=false;c.recovery=hz/2}
+    }
+  }
+}
+function chooseDrift(c:Car,field:Car[],race:Race){
+  const finalBend=isFinalBend(c.d,race.laps)
+  if(c.impact || (!finalBend && c.tire<35) || c.x+slide>edge || Math.abs(c.aim-c.x)>.35)return false
+  if(race.version>=15){
+    if(c.skidding || c.recovery)return false
+    const load=c.v**2/(radius+c.x)/gripCapacity(c,tireFactors(c.tire).grip)
+    if(load>1.12+risk(c,race)*.55)return false
+  }
+  const turn=finalBend?tireFactors(c.tire).turn:1
+  const grip=c.spec.turn*turn, speed=Math.min(c.v,slideSpeed(c)*turn)
+  if(speed<=grip)return false
+  const saved=Math.PI*((radius+c.x)/grip-(radius+c.x+slide/2)/speed)
+  const chasing=c.d>=length*(race.laps-1) && field.some(o=>o.d>c.d)
+  const reserve=finalBend ? 0 : (chasing?.04:.1)+Math.max(0,80-c.tire)*.007
+  if(saved<=reserve)return false
+  return !field.some(o=>o!==c && o.x>c.x-width && o.x<c.x+slide+width &&
+    Math.abs(gap(o.d-c.d))<9+Math.abs(o.v-c.v)*.6)
+}
 function steer(c:Car,field:Car[]){
+  if(c.drifting || c.skidding)return
   if(c.impact>0 || Math.abs(c.x-c.aim)>.35)return
   let best=Infinity
   const inside=runway(c.d)<58
@@ -249,8 +346,10 @@ export class Race {
   tick=0
   cars: Car[]
   readonly laps:number
+  readonly version:RaceConfig["version"]
   constructor(config:RaceConfig){
-    if(config.version!==ruleset)throw new RangeError('Incompatible race config')
+    this.version=config.version
+    if(config.version!==13 && config.version!==14 && config.version!==ruleset)throw new RangeError('Incompatible race config')
     if(!Number.isInteger(config.laps)||config.laps<1||config.laps>maxLaps)throw new RangeError('Invalid lap count')
     this.laps=config.laps
     checkCount(config.cars.length)
@@ -280,6 +379,16 @@ export class Race {
       }
     }
     for(const c of field)updateDraft(c,field,this)
+    if(this.version>=14)for(const c of field){
+      const bend=isBend(c.d)
+      if(!bend || c.impact)c.drifting=false
+      else if(!c.curve && chooseDrift(c,field,this)){
+        c.drifting=true
+        c.drifts++
+        c.slideStart=c.x
+      }
+      if(c.drifting)c.aim=c.slideStart-slide*runway(c.d)/(Math.PI*radius)
+    }
     if(this.tick%30===0)for(const c of field)steer(c,field)
     for(const c of field){
       c.oldD=c.d
@@ -287,7 +396,7 @@ export class Race {
       if(c.impact)c.impact--
       const base=c.spec
       const tire=tireFactors(c.tire)
-      const lateral=base.lateralSpeed*tire.grip
+      const lateral=base.lateralSpeed*tire.grip*(c.spin ? .05 : c.skidding ? .35-.2*c.slip : c.drifting ? .4 : 1)
       c.vx=Math.max(-lateral,Math.min(lateral,(c.aim-c.x)*7))
       if(c.kick && c.impact>hz/4){
         c.x=Math.max(-edge,Math.min(edge,c.x+c.kick*6/hz))
@@ -300,13 +409,24 @@ export class Race {
       const drive=c.dashLeft?1:1-base.lanePenalty*Math.abs(c.vx)/lateral
       // Loss of control limits sustainable speed, without an instant impact penalty.
       const control=controlFactor(c.size,this.leakStep)
-      c.target=(c.curve?base.turn*tire.turn:base.top)*control*(c.boost?base.boost:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)
+      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top)*control*(c.boost?base.boost:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)
       const acceleration=base.accel*tire.grip*drive*(1+wake.acceleration*c.draft)*(c.dashLeft?dashRules.accel:1)
       const brake=base.brake*tire.brake
+      if(this.version>=15){
+        c.earlyBrake=false
+        if(!c.curve && !c.dashLeft && c.tire<55 && runway(c.d)<75){
+          const limit=Math.sqrt(gripCapacity(c,tire.grip)*(radius+c.x))
+          const entry=limit*(.76+.46*risk(c,this))
+          const approach=Math.sqrt(entry**2+2*brake*runway(c.d))
+          c.earlyBrake=c.v>approach
+          c.target=Math.min(c.target,approach)
+        }
+        updateGrip(c,this,tire.grip,c.v-c.target>=brake/hz,lateral)
+      }
       const hardBrake=c.v-c.target>=brake/hz
       c.v+=Math.max(-brake/hz,Math.min(c.target-c.v,acceleration/hz))
       // Charge only actual lateral travel, not the number of AI steering decisions.
-      const rate=(c.curve?wear.curve:wear.straight)+(hardBrake?wear.braking:0)
+      const rate=(c.curve?wear.curve*(c.drifting?2:1):wear.straight)+(hardBrake?wear.braking:0)
         +(c.dashLeft?wear.dash:0)+wear.lane*Math.abs(c.vx)/(lanes[1]-lanes[0])
       c.tire=Math.max(0,c.tire-rate/hz)
       // Convert actual travel into centerline progress on concentric arcs.
@@ -323,6 +443,7 @@ export class Race {
       if(!adjusted)break
     }
     for(const c of field){
+      if(!c.tire && !c.emptyLap)c.emptyLap=Math.min(laps,1+Math.floor(c.oldD/length))
       c.acceleration=(c.v-c.oldV)*hz
       if(c.dashLeft && --c.dashLeft===0)
         this.events.emit('OnSkillEnd',this.tick,{carId:c.id,skill:'dash',reason:'completed'})
@@ -347,6 +468,7 @@ export class Race {
         c.time=c.jumpTick===this.tick+1?(this.tick+1)/hz:(this.tick+(length*laps-c.oldD)/(c.d-c.oldD))/hz
         c.d=length*laps
         c.v=0
+        resetSlide(c)
         c.impact=c.vx=0
         c.draft=c.hold=0
         c.target=c.acceleration=0

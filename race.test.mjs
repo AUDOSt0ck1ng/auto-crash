@@ -2,7 +2,7 @@ import test from 'node:test'
 import {rollPart} from './vehicles.ts'
 import {equipmentSeed} from './race.ts'
 import assert from 'node:assert/strict'
-import {duckSize,nextLeak,warpSeconds,Race,solo,draw,parts,hz,length,laps,half} from './race.ts'
+import {duckSize,nextLeak,warpSeconds,Race,solo,draw,parts,hz,length,laps,half,straight,isFinalBend} from './race.ts'
 test('preview matches mounted parts for players and opponents',()=>{
   for(let seed=0;seed<100;seed++){
     const cfg=solo(seed,seed%parts.length)
@@ -542,4 +542,93 @@ test('a duck MISS does not interrupt a charging portal',()=>{
   assert.equal(a.misses,1)
   assert.equal(a.warpHits,0)
   assert.ok(a.charge)
+})
+
+test('drift choice respects actual corner speed, tire reserve, traffic and replay version',()=>{
+  function enter({model='standard',part=0,tuning={},tire=100,blocked=false,legacy=false,v=35,d=straight}={}){
+    const config=solo(42,part)
+    if(legacy)config.version=13
+    Object.assign(config.cars[0],{model,tuning})
+    const race=new Race(config)
+    const [car,other]=race.cars
+    Object.assign(car,{d,x:-4.8,aim:-4.8,tire,v})
+    if(blocked)Object.assign(other,{startTick:0,d:d+1,x:-1.6,aim:-1.6,v})
+    race.step()
+    return {race,car}
+  }
+  for(const options of [{model:'agile'},{part:1},{tire:30},{blocked:true},{legacy:true},{v:20}]){
+    assert.equal(enter(options).car.drifting,false,JSON.stringify(options))
+  }
+  const last={d:length*laps-half+straight+.1,tire:8,v:19}
+  assert.equal(enter({...last,d:last.d-half}).car.drifting,false)
+  assert.equal(enter(last).car.drifting,true)
+  for(const option of [{blocked:true},{part:1},{v:14}]){
+    assert.equal(enter({...last,...option}).car.drifting,false)
+  }
+  const {race,car}=enter()
+  const old=enter({legacy:true})
+  assert.equal(car.drifting,true)
+  assert.ok(car.target>old.car.target)
+  for(let i=0;i<hz;i++){race.step();old.race.step()}
+  assert.ok(car.x>-4.8 && car.x<-1.6)
+  assert.ok(car.tire<old.car.tire)
+  while(car.curve && race.tick<10*hz)race.step()
+  assert.equal(car.drifting,false)
+  assert.equal(car.drifts,1)
+})
+
+test('final bend excludes earlier bends, the last straight and finished cars',()=>{
+  for(const count of [1,3,10,30]){
+    const finish=length*count
+    assert.equal(isFinalBend(finish-half-1,count),false)
+    assert.equal(isFinalBend(finish-half+1,count),false)
+    assert.equal(isFinalBend(finish-1,count),true)
+    assert.equal(isFinalBend(finish,count),false)
+  }
+})
+
+test('worn tires can hold a slow bend, lose grip at speed and recover from a spin',()=>{
+  function corner(v,version=15){
+    const race=new Race({...solo(42,0,1,1),version})
+    const c=race.cars[0]
+    Object.assign(c,{d:straight+.1,x:0,aim:0,v,tire:0})
+    for(let i=0;i<hz/3;i++)race.step()
+    return {race,c}
+  }
+  assert.equal(corner(9).c.slips,0)
+  assert.equal(corner(45,14).c.slips,0)
+  const {race,c}=corner(45)
+  assert.ok(c.skidding && c.spin && c.sideSpeed>0 && !c.drifting)
+  assert.equal(c.slips,1)
+  assert.equal(c.emptyLap,1)
+  for(let i=0;i<60*hz && !race.done;i++){
+    race.step()
+    assert.ok(Math.abs(c.x)<=5.65 && c.v>=0)
+  }
+  assert.ok(race.done && !c.skidding && !c.spin)
+  assert.ok(c.slipTicks>=hz && c.spins>=1)
+})
+
+test('wall impact reverses slide, wears tires and counts once',()=>{
+  const r=new Race(solo(42,0,1)), c=r.cars[0]
+  r.tick=1
+  Object.assign(c,{x:5.64,aim:5.64,sideSpeed:5,v:20,tire:25})
+  r.step()
+  assert.ok(c.v<20 && c.sideSpeed<0 && c.tire<24)
+  r.step()
+  assert.equal(c.walls,1)
+  assert.ok(c.x<5.65)
+})
+
+test('worn cars brake earlier when defending a clear lead than when chasing',()=>{
+  function approach(gap){
+    const race=new Race(solo(42,0,2,1))
+    const [c,other]=race.cars
+    Object.assign(c,{d:half+straight-10,v:27,tire:0})
+    Object.assign(other,{d:c.d+gap,startTick:0,v:27})
+    race.step()
+    return c
+  }
+  assert.ok(approach(-20).earlyBrake)
+  assert.ok(approach(-20).target<approach(8).target)
 })

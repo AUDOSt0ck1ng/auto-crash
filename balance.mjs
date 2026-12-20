@@ -68,6 +68,17 @@ export function* scenarios(o){
   }
 }
 
+function gripTotals(){
+  return {drifts:0,slips:0,slipTicks:0,spins:0,walls:0,emptyLap:0,empty:0}
+}
+function addGrip(t,c){
+  for(const k of ['drifts','slips','slipTicks','spins','walls','emptyLap'])t[k]+=c[k]
+  if(c.emptyLap)t.empty++
+}
+function gripReport(t){
+  return {drifts:t.drifts/t.n,slips:t.slips/t.n,slipSeconds:t.slipTicks/hz/t.n,
+    spins:t.spins/t.n,walls:t.walls/t.n,emptyPct:100*t.empty/t.n,emptyLap:t.empty?t.emptyLap/t.empty:null}
+}
 function run(cfg,slot,model,o){
   const cars=cfg.cars.slice()
   const player={...cars.shift(),model}
@@ -93,7 +104,7 @@ function run(cfg,slot,model,o){
       ahead[other.id]=car.d>other.d
     }
   }
-  return {rank:race.order.indexOf(car)+1,time:car.time,hits:car.hits,tire:car.tire,passes,rolls,warpUses:car.warpUses}
+  return {rank:race.order.indexOf(car)+1,time:car.time,hits:car.hits,tire:car.tire,passes,car,rolls,warpUses:car.warpUses}
 }
 
 function duel(o){
@@ -126,10 +137,11 @@ function duel(o){
           const groups=o.duckMatch?[models[model].name,models[model].name+' × '+parts[c.part].name]:['總計',models[model].name,parts[c.part].name]
           for(const group of groups){
             const key=group+skill
-            if(!totals.has(key))totals.set(key,{group,skill,n:0,wins:0,rank:0,time:0,casts:0,portals:0,used:0,ticks:0,tire:0,hits:0,misses:0,leaks:0})
+            if(!totals.has(key))totals.set(key,{group,skill,n:0,wins:0,rank:0,time:0,casts:0,portals:0,used:0,ticks:0,tire:0,hits:0,misses:0,leaks:0,...gripTotals()})
             const t=totals.get(key)
             t.n++
             t.wins+=Number(i===0)
+            addGrip(t,c)
             t.rank+=i+1
             t.time+=c.time
             t.tire+=c.tire
@@ -147,7 +159,7 @@ function duel(o){
     }
   }
   const rows=[...totals.values()].map(t=>({
-    group:t.group,skill:t.skill,n:t.n,wins:t.wins,winPct:100*t.wins/t.n,rank:t.rank/t.n,
+    ...gripReport(t),group:t.group,skill:t.skill,n:t.n,wins:t.wins,winPct:100*t.wins/t.n,rank:t.rank/t.n,
     seconds:t.time/t.n,casts:t.casts/t.n,portals:t.portals/t.n,activationPct:100*t.used/t.n,
     dashSeconds:t.ticks?t.ticks/hz/t.casts:null,tirePct:t.tire/t.n,
     hits:t.hits/t.n,misses:t.misses/t.n,leakPct:100*t.leaks/t.n
@@ -160,10 +172,11 @@ export function simulate(o){
   const totals=new Map()
   function record(group,label,r){
     const key=group+'/'+label
-    if(!totals.has(key))totals.set(key,{group,label,n:0,wins:0,rank:0,time:0,hits:0,passes:0,tire:0})
+    if(!totals.has(key))totals.set(key,{group,label,n:0,wins:0,rank:0,time:0,hits:0,passes:0,...gripTotals(),tire:0})
     const t=totals.get(key)
     t.n++
     t.wins+=Number(r.rank===1)
+    addGrip(t,r.car)
     for(const k of ['rank','time','hits','passes','tire'])t[k]+=r[k]
   }
   let races=0
@@ -187,7 +200,7 @@ export function simulate(o){
   }
   const rows=Array.from(totals.values(),t=>({
     group:t.group,label:t.label,n:t.n,wins:t.wins,winPct:100*t.wins/t.n,
-    rank:t.rank/t.n,seconds:t.time/t.n,hits:t.hits/t.n,passes:t.passes/t.n,tirePct:t.tire/t.n
+    rank:t.rank/t.n,seconds:t.time/t.n,hits:t.hits/t.n,passes:t.passes/t.n,...gripReport(t),tirePct:t.tire/t.n
   })).sort((a,b)=>a.group===b.group?b.winPct-a.winPct:a.group<b.group?-1:1)
   const {out,...settings}=o
   return {settings,rules:solo(0,0).version,models,parts,races,rows}
@@ -222,7 +235,7 @@ npm run balance -- --mode grid [--out grid.json] [--delay 0,0.05,0.1,0.15] [--le
       console.log(o.mode==='grid'?'完整枚舉，輪換四個起跑位':'第一格起跑，三選一，未抽到偏好時刷新至上限再任選')
       console.table(result.rows.map(r=>({
         分組:r.group,項目:r.label,場次:r.n,'勝率%':r.winPct.toFixed(2),平均名次:r.rank.toFixed(2),
-        平均秒數:r.seconds.toFixed(3),平均碰撞:r.hits.toFixed(2),平均超車:r.passes.toFixed(2),剩餘胎量:r.tirePct.toFixed(2)
+        平均秒數:r.seconds.toFixed(3),平均碰撞:r.hits.toFixed(2),打滑:r.slips.toFixed(2),滑行秒數:r.slipSeconds.toFixed(2),打轉:r.spins.toFixed(2),撞牆:r.walls.toFixed(2),歸零圈:r.emptyLap?.toFixed(1)??"-",平均甩尾:r.drifts.toFixed(2),平均超車:r.passes.toFixed(2),剩餘胎量:r.tirePct.toFixed(2)
       })))
       }
       if(o.out)writeFileSync(o.out,JSON.stringify(result,null,2)+'\n',{flag:'wx'})
