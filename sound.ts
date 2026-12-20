@@ -1,7 +1,7 @@
 import {length,type Race} from './race'
-import menuUrl from './bgm/menu.mp3?url'
+import menuUrl from './audio/music/menu.mp3?url'
 
-const clips=import.meta.glob<string>(['./audio-demo/*.wav','!./audio-demo/preview.wav'],
+const clips=import.meta.glob<string>('./audio/sfx/*.wav',
   {query:'?url',import:'default',eager:true})
 const buffers=new Map<string,AudioBuffer>()
 let ctx:AudioContext, master:GainNode
