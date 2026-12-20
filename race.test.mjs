@@ -57,10 +57,16 @@ test('all parts affect finish times and turbo lasts one second',()=>{
   })
   assert.equal(new Set(times).size,5)
 })
+// Hand-placed scenarios start every car together, ignoring the lane stagger.
+function staged(config){
+  const r=new Race(config)
+  for(const c of r.cars)c.startTick=0
+  return r
+}
 function pair(part=0){
   const config=solo(1,part)
   config.cars[1].part=part
-  const r=new Race(config)
+  const r=staged(config)
   r.cars.length=2
   return r
 }
@@ -134,7 +140,7 @@ test('chassis and tuning apply per car, including side impact loss',()=>{
   const config=solo(1,0)
   config.cars[0].tuning={protection:2,handling:2}
   config.cars[1]={model:'agile',part:0,tuning:{}}
-  const r=new Race(JSON.parse(JSON.stringify(config)))
+  const r=staged(JSON.parse(JSON.stringify(config)))
   const [a,b]=r.cars
   assert.ok(a.spec.top>b.spec.top && a.spec.turn<b.spec.turn)
   assert.ok(a.spec.lanePenalty<.02)
@@ -255,7 +261,7 @@ test('dash banks energy in bends, launches on straight and stops at next turn',(
 test('dash collision income has a separate one second cooldown',()=>{
   const config=solo(42,1)
   config.cars[0].skill='dash'
-  const r=new Race(config),[c,b]=r.cars
+  const r=staged(config),[c,b]=r.cars
   r.cars.length=2
   function crash(){
     Object.assign(c,{d:0,v:40,x:1.6,aim:1.6,impact:0})
@@ -372,7 +378,7 @@ test('rear impact wears both sets once, finish freezes tire state',()=>{
 test('duck bounces sideways without impact speed loss and deflates on hit three',()=>{
   const cfg=solo(2,1,2)
   cfg.cars[0].model='duck'
-  const r=new Race(cfg),[a,b]=r.cars
+  const r=staged(cfg),[a,b]=r.cars
   r.tick=1
   Object.assign(a,{d:0,x:2.56,aim:-1.6,v:25,hits:2})
   Object.assign(b,{d:0,x:0,aim:1.6,v:25})
@@ -490,7 +496,7 @@ test('opening a portal spends the charge even when the car takes the lead',()=>{
 test('two separate rams interrupt the wormhole and consume the lap 2 charge',()=>{
   const cfg=solo(42,1,3,6)
   cfg.cars[0].skill='warp'
-  const r=new Race(cfg),[a,leader,ram]=r.cars
+  const r=staged(cfg),[a,leader,ram]=r.cars
   const log=listen(r,'OnSkillCharge','OnSkillActivate','OnSkillEnd')
   r.tick=1
   Object.assign(a,{d:length+10,v:20})
@@ -528,7 +534,7 @@ test('two separate rams interrupt the wormhole and consume the lap 2 charge',()=
 test('a duck MISS does not interrupt a charging portal',()=>{
   const cfg=solo(3,1,2)
   Object.assign(cfg.cars[0],{model:'duck',skill:'warp'})
-  const r=new Race(cfg),[a,b]=r.cars
+  const r=staged(cfg),[a,b]=r.cars
   r.tick=1
   Object.assign(a,{hits:9,size:.4,d:length,v:40,x:1.6,aim:1.6})
   Object.assign(b,{d:length+4.11,v:20,x:1.6,aim:1.6})

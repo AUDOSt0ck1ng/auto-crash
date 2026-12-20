@@ -6,7 +6,8 @@ import {length,forest,lanes,gap,runway,isBend,progressScale} from './track.ts'
 export {straight,radius,half,length} from './track.ts'
 export const hz = 120, laps = forest.defaultLaps, maxLaps = 30
 const wake={range:32, width:2.8, speed:.10, acceleration:.20, hold:1.4, fade:1}
-export type RaceConfig = {version:12, laps:number, seed:number, cars:CarConfig[]}
+export const ruleset=13
+export type RaceConfig = {version:typeof ruleset, laps:number, seed:number, cars:CarConfig[]}
 export function random(seed:number){
   return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
@@ -22,18 +23,20 @@ export function equipmentSeed(seed:number,id:number){return (seed^Math.imul(id+1
 export function solo(seed:number, choice:number,count=maxCars,lapCount=laps):RaceConfig {
   checkCount(count)
   const rng=random(seed)
-  return {version:12,laps:lapCount,seed,cars:Array.from({length:count},(_,i)=>({model:'standard',tuning:{},partSeed:equipmentSeed(seed,i),part:i?Math.floor(rng()*parts.length):choice}))}
+  return {version:ruleset,laps:lapCount,seed,cars:Array.from({length:count},(_,i)=>({model:'standard',tuning:{},partSeed:equipmentSeed(seed,i),part:i?Math.floor(rng()*parts.length):choice}))}
 }
 const width=2.55, clearance=4.1, edge=forest.edge
 export const chargeTicks=2*hz, warpHitLimit=2
 export const warpInterval=3
 export function warpLimit(laps:number){return Math.round(laps/warpInterval)}
+// Inner lanes cover less ground in the bends, so each lane inward waits a little longer.
+export const startDelay=.1
 export const dashRules={cap:100,regen:6,light:10,heavy:20,cooldown:hz,duration:2.5*hz,
   runway:80,speed:2,accel:5,loss:.2}
 function vehicle(config:CarConfig,id:number){
   const x=lanes[3-id]
   return {model:config.model,part:config.part,spec:resolveCar(config),id,d:0,v:0,time:Infinity,boost:false,target:0,acceleration:0,curve:false,
-    startTick:0,rearImpact:false,tire:100,
+    startTick:Math.round(id*startDelay*hz),rearImpact:false,tire:100,
     size:1,misses:0,missTick:-hz,leakTick:-hz,kick:0,
     dash:config.skill==='dash',energy:0,dashLeft:0,dashCount:0,dashTicks:0,hitCooldown:0,
     warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
@@ -247,7 +250,7 @@ export class Race {
   cars: Car[]
   readonly laps:number
   constructor(config:RaceConfig){
-    if(config.version!==12)throw new RangeError('Incompatible race config')
+    if(config.version!==ruleset)throw new RangeError('Incompatible race config')
     if(!Number.isInteger(config.laps)||config.laps<1||config.laps>maxLaps)throw new RangeError('Invalid lap count')
     this.laps=config.laps
     checkCount(config.cars.length)

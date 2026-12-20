@@ -1,12 +1,12 @@
 import definition from './tracks/forest-circuit.json' with {type:'json'}
 
-// Ruleset 12 has exactly one homologated circuit. Do not silently change old replays.
+// Ruleset 13 has exactly one homologated circuit. Do not silently change old replays.
 export function validateOval(value:unknown){
   const t=value as typeof definition
   if(t?.id!=='forest-circuit'||t.version!==1||t.defaultLaps!==3||
     !Number.isSafeInteger(t.decorationSeed)||!Array.isArray(t.segments)||t.segments.length!==4||
     !t.segments.every((s,i)=>i%2?s?.type==='curve'&&s.radius===36&&s.angle===180:s?.type==='straight'&&s.length===132))
-    throw new RangeError('Incompatible ruleset 12 oval')
+    throw new RangeError('Incompatible ruleset 13 oval')
   return t
 }
 const oval=validateOval(definition)

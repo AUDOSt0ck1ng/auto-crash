@@ -75,7 +75,7 @@ function run(cfg,slot,model,o){
   cars.splice(slot,0,player)
   const race=new Race({...cfg,cars}), car=race.cars[slot]
   for(const c of race.cars){
-    c.startTick=Math.round((o.delay?.[c.id]??0)*hz)
+    if(o.delay)c.startTick=Math.round(o.delay[c.id]*hz)
     c.d=o.lead?.[c.id]??0
   }
   const rolls=[]

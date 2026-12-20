@@ -5,7 +5,7 @@ import definition from './tracks/forest-circuit.json' with {type:'json'}
 import {record} from './forest-review/replay.mjs'
 import original from './forest-review/replay.json' with {type:'json'}
 
-test('ruleset 12 seed 42 keeps exact rankings, finish times, impacts and skill events',()=>{
+test('ruleset 13 seed 42 keeps exact rankings, finish times, impacts and skill events',()=>{
   assert.deepEqual(record,original)
 })
 test('straight, bend and next straight meet at both curbs and timing line',()=>{
