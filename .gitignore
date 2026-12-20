@@ -11,3 +11,6 @@ forest-review/*.jpg
 
 # 平衡模擬輸出
 /balance_check/
+
+# 素材原始檔，只留本機
+/origin/
