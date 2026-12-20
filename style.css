@@ -130,8 +130,21 @@ main:has(#debug[open]) aside{visibility:hidden}
 [data-grade="4"]{--quality:#ffc065}
 [data-grade] b{color:var(--quality);font-size:.8em}
 .cards [data-grade] svg{stroke:var(--quality)}
-#paint{background:#101b33ed;color:#d5ff46;padding:8px 14px}
-#paint:hover{border-color:currentColor}
+#paint,#records{background:#101b33ed;color:#d5ff46;padding:8px 14px}
+#paint:hover,#records:hover{border-color:currentColor}
+#history ol{list-style:none;margin:16px 0 8px;padding:0;display:grid;gap:8px;max-height:56vh;overflow:auto}
+#history li{display:flex;align-items:center;gap:8px;background:#18264a;border-radius:12px;padding:10px 12px}
+#history li div{margin-right:auto;display:grid;gap:3px;font-size:14px;min-width:0}
+#history li b{font-style:normal;font-weight:700;font-size:14px;font-family:inherit;color:white}
+#history li small{color:#a9b8d6}
+#history li button{flex:none;white-space:nowrap;padding:6px 12px;font-size:13px}
+#history .empty{justify-content:center;color:#a9b8d6;font-size:14px}
+#history .status{display:block;min-height:1.2em;color:#ff8974}
+.historyActions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.historyActions button{white-space:nowrap}
+.historyActions .go{width:auto;padding:10px 28px}
+.results .seed{display:block;margin-top:10px;color:#a9b8d6}
+.resultActions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .garageTrack{display:flex;align-items:center;gap:8px}
 .garageTrack span{background:#101b33ed;border-radius:12px;font-size:14px;padding:10px 12px}
 main:has(#countdown) aside{visibility:hidden}

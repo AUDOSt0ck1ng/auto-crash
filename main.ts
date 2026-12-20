@@ -1,6 +1,7 @@
 import {forest} from './track'
 import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars,dashRules,controlFactor,nextLeak,warpHitLimit,warpLimit,warpInterval} from './race'
-import {chargeTicks} from './race'
+import {chargeTicks,type RaceConfig} from './race'
+import {createRecord,loadHistory,parseRecord,pushRecord,recordFileName,saveHistory,type RaceRecord} from './history'
 import type {CarConfig} from './vehicles'
 import {render,colors,applyPaint} from './scene'
 import {editPaint,playerPaint,renderEditor} from './paintEditor'
@@ -25,13 +26,65 @@ const carModels:CarConfig['model'][]=['standard','standard','duck','standard']
 let carCount=maxCars,lapCount=defaultLaps
 const skills:CarConfig['skill'][]=['warp']
 const choices=[undefined,'warp','dash'] as const
-function configuredRace(seed:number,part:number){
+function configured(seed:number,part:number){
   const config=solo(seed,part,carCount,lapCount)
   config.cars.forEach((car,i)=>{
     car.model=carModels[i]
     car.skill=skills[i]
   })
-  return new Race(config)
+  return config
+}
+// The config of the race on screen, kept untouched so the finish can be saved for replay.
+let current:RaceConfig|undefined
+function download(record:RaceRecord){
+  const link=document.createElement('a')
+  link.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(record,null,2))
+  link.download=recordFileName(record)
+  link.click()
+}
+function summary(record:RaceRecord){
+  const {config,results}=record
+  const winner=results[0],place=results.findIndex(r=>r.id===0)+1
+  return `${config.cars.length} 台 · ${config.laps} 圈 · 冠軍 ${names[winner.id]} ${winner.time.toFixed(3)} s${place?` · 你第 ${place} 名`:''}`
+}
+function when(savedAt:string){
+  return new Date(savedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
+}
+function historyDialog(){
+  const dialog=document.createElement('dialog')
+  dialog.id='history'
+  dialog.setAttribute('aria-labelledby','historyTitle')
+  dialog.innerHTML=`<strong id="historyTitle">比賽紀錄 · 最近 10 場</strong>
+    <ol></ol>
+    <small class="status" role="status"></small>
+    <div class="historyActions"><button id="loadRecord">讀取 JSON</button><button id="closeHistory" class="go">關閉</button></div>
+    <input type="file" accept=".json,application/json" hidden>`
+  const list=dialog.querySelector('ol')!,status=dialog.querySelector('.status')!
+  const file=dialog.querySelector<HTMLInputElement>('input[type=file]')!
+  const replay=(record:RaceRecord)=>{dialog.close();start(record.config)}
+  const records=loadHistory()
+  if(!records.length)list.innerHTML='<li class="empty">還沒有完成的比賽</li>'
+  else list.replaceChildren(...records.map(record=>{
+    const item=document.createElement('li')
+    item.innerHTML=`<div><b>${when(record.savedAt)} · Seed ${record.config.seed}</b><small>${summary(record)}</small></div>
+      <button>重播</button><button>匯出</button>`
+    const [again,save]=item.querySelectorAll('button')
+    again.onclick=()=>replay(record)
+    save.onclick=()=>download(record)
+    return item
+  }))
+  dialog.querySelector<HTMLButtonElement>('#loadRecord')!.onclick=()=>file.click()
+  file.onchange=async()=>{
+    const selected=file.files?.[0]
+    file.value=''
+    if(!selected)return
+    try{replay(parseRecord(JSON.parse(await selected.text())))}
+    catch(error){status.textContent=error instanceof SyntaxError?'JSON 格式錯誤':(error as Error).message}
+  }
+  dialog.querySelector<HTMLButtonElement>('#closeHistory')!.onclick=()=>dialog.close()
+  dialog.onclose=()=>dialog.remove()
+  main.append(dialog)
+  dialog.showModal()
 }
 function carPickers(){
   const picker=main.querySelector('#skills')!
@@ -102,7 +155,7 @@ function garage(){
   <header><i></i> AUTO CRASH <small>全自動肇事 · 自走車</small></header>
   <div id="modelPicker"><div><button aria-label="上一款車">▲</button><button aria-label="下一款車">▼</button></div>
   <div id="modelInfo" aria-live="polite"></div></div>
-  <div class="garageTrack"><button id="paint" aria-haspopup="dialog">車輛塗裝</button><span>${forest.name} · ${Math.round(length)} m</span></div></div>
+  <div class="garageTrack"><button id="paint" aria-haspopup="dialog">車輛塗裝</button><button id="records" aria-haspopup="dialog">比賽紀錄</button><span>${forest.name} · ${Math.round(length)} m</span></div></div>
   <button id="preview">預覽鏡頭</button>
   <dialog aria-labelledby="teamTitle">
   <strong id="teamTitle">車隊設定</strong>
@@ -130,6 +183,7 @@ function garage(){
     lapCount=Number(picker.value)
     updateGrid()
   }
+  main.querySelector<HTMLButtonElement>('#records')!.onclick=historyDialog
   main.querySelector<HTMLButtonElement>('#team')!.onclick=()=>dialog.showModal()
   main.querySelector<HTMLButtonElement>('#done')!.onclick=()=>dialog.close()
   main.querySelectorAll<HTMLButtonElement>('#gridSize button').forEach((button,i)=>{
@@ -155,7 +209,7 @@ function garage(){
         cards.querySelector('.selected')?.classList.remove('selected')
         button.classList.add('selected')
         go.disabled=false
-        go.onclick=()=>start(index,raceSeed)
+        go.onclick=()=>start(configured(raceSeed,index))
       }
       return button
     }))
@@ -165,9 +219,11 @@ function garage(){
   main.querySelector<HTMLButtonElement>('#preview')!.onclick=()=>change(1)
   refresh()
 }
-function start(part:number,raceSeed:number){
+function start(config:RaceConfig){
   closePreview()
-  race=configuredRace(raceSeed,part)
+  current=structuredClone(config)
+  race=new Race(structuredClone(config))
+  applyPaint(0,playerPaint(config.cars[0].model))
   active=snap=true
   mode=1
   last=performance.now()+3000
@@ -347,8 +403,15 @@ function frame(now:number){
     if(race.done){
       canvas.classList.remove('orbit')
       active=false
-      main.innerHTML=`<section class="results"><strong>最終排名</strong>${board(true)}<button class="go">重新開始</button></section>`
-      main.querySelector('button')!.onclick=garage
+      const record=createRecord(current!,race)
+      const saved=saveHistory(pushRecord(loadHistory(),record))
+      main.innerHTML=`<section class="results"><strong>最終排名</strong>${board(true)}
+        <small class="seed">Seed ${record.config.seed} · ${record.config.cars.length} 台 · ${record.config.laps} 圈${saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
+        <div class="resultActions"><button id="replay">重播此場</button><button id="exportRecord">匯出 JSON</button></div>
+        <button class="go">重新開始</button></section>`
+      main.querySelector<HTMLButtonElement>('#replay')!.onclick=()=>start(record.config)
+      main.querySelector<HTMLButtonElement>('#exportRecord')!.onclick=()=>download(record)
+      main.querySelector<HTMLButtonElement>('.results .go')!.onclick=garage
       main.querySelector('.results')!.append(soundButton)
     }else if(Math.floor(old/6)!==Math.floor(tick/6)){
       standings()
