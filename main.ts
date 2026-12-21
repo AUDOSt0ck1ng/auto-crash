@@ -1,6 +1,6 @@
 import {forest} from './track'
 import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars,dashRules,controlFactor,nextLeak,warpHitLimit,warpLimit,warpInterval} from './race'
-import {chargeTicks,type RaceConfig} from './race'
+import {duckDashRegen,duckPowerPct,skillLocked,chargeTicks,type RaceConfig} from './race'
 import {createRecord,loadHistory,parseRecord,pushRecord,recordFileName,saveHistory,type RaceRecord} from './history'
 import type {CarConfig} from './vehicles'
 import {render,colors,applyPaint} from './scene'
@@ -120,7 +120,7 @@ function updateGrid(){
   main.querySelector('#modelInfo')!.innerHTML=`<strong>赤焰 · ${spec.name}</strong>
     <small>極速 ${(spec.top*3.6).toFixed(1)} · 彎速 ${(spec.turn*3.6).toFixed(1)} km/h</small>
     <small>變道損失 ${spec.lanePenalty*100}% · 側擦損失 ${spec.sideLoss*100}%</small>
-    <small>馬力 ${spec.power} · 重量 ${spec.mass}${carModels[0]==='duck'?'（洩氣時降至 '+spec.mass*.7+'）':''}${spec.awd?' · 四驅：不甩尾、不打滑':''}</small>`
+    <small>馬力 ${spec.power} · 重量 ${spec.mass}${carModels[0]==='duck'?'（洩氣時降至 '+spec.mass*.7+'）· 氣飽飽：滿氣動力 +3%，85% 時 +2%，70% 時 +1%，55% 以下無加成且不能發動技能。暴走衝鋒每秒回充 '+duckDashRegen+' 點，衝刺不額外耗胎':''}${spec.awd?' · 四驅：不甩尾、不打滑':''}</small>`
   main.querySelectorAll('#gridSize button').forEach((button,i)=>{
     button.setAttribute('aria-pressed',String(i+1===carCount))
   })
@@ -251,6 +251,7 @@ function skillStatus(c:Race['cars'][number]){
     const bar=ratio===undefined?'':`<progress aria-label="${name}進度" max="1" value="${ratio}"></progress>`
     return `<small class="skill${c.dash?' dash':''}"><span>${name}</span><span>${state}</span>${bar}</small>`
   }
+  if(!finished && !c.dashLeft && !c.charge && skillLocked(c,race))return meter('嚴重漏氣 · 技能停用')
   const seconds=(s:number)=>(Math.ceil(s*10)/10).toFixed(1)+' 秒'
   if(c.dash){
     if(finished)return meter(`發動 ${c.dashCount} 次`)
@@ -258,7 +259,7 @@ function skillStatus(c:Race['cars'][number]){
     const remaining=dashRules.cap-c.energy
     if(remaining<1e-8)return meter('就緒 · 等直線',1)
     const fraction=c.energy/dashRules.cap
-    return meter(`${Math.floor(fraction*100)}% · 約 ${seconds(remaining/dashRules.regen)}`,fraction)
+    return meter(`${Math.floor(fraction*100)}% · 約 ${seconds(remaining/c.dashRegen)}`,fraction)
   }
   if(race.laps===1)return meter('單圈不觸發')
   if(race.cars.length===1)return meter('單車不觸發')
@@ -288,7 +289,7 @@ function telemetry(){
     const a=c.acceleration
     const action=c.impact?'碰撞':Math.abs(c.vx)>.5?(c.vx<0?'往內':'往外'):c.curve?'彎道':'直線'
     const state=isFinite(c.time)?'完賽':action+(c.boost?' ⚡':'')
-    return `<tr><th style="color:${colors[c.id]}">P${order.indexOf(c)+1} ${names[c.id]} · ${models[c.model].name}<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name}<br>${c.spec.equipment.effect}</small>${c.model==='duck'?'<small>尺寸 '+Math.round(c.size*100)+'% · 閃避 '+Math.round((1-c.size)*100)+'% ('+c.misses+' 次)</small><small>漏風減速 '+Math.round((1-controlFactor(c.size,race.leakStep))*100)+'%'+leakHint+(c.gust?' · 氣流擾動 加速 −'+Math.round(c.gust*100)+'%':'')+'</small>':''}</th>
+    return `<tr><th style="color:${colors[c.id]}">P${order.indexOf(c)+1} ${names[c.id]} · ${models[c.model].name}<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name}<br>${c.spec.equipment.effect}</small>${c.model==='duck'?'<small>'+(duckPowerPct(c,race)?'氣飽飽 · 動力 +'+duckPowerPct(c,race)+'% · ':'')+'尺寸 '+Math.round(c.size*100)+'% · 閃避 '+Math.round((1-c.size)*100)+'% ('+c.misses+' 次)</small><small>漏風減速 '+Math.round((1-controlFactor(c.size,race.leakStep))*100)+'%'+leakHint+(c.gust?' · 氣流擾動 加速 −'+Math.round(c.gust*100)+'%':'')+'</small>':''}</th>
       <td>${(c.v*3.6).toFixed(1)}</td><td>${(c.target*3.6).toFixed(1)}</td>
       <td class="${a<0?'brake':a>0?'accelerate':''}">${a>0?'+':''}${a.toFixed(1)}</td>
       <td>${c.d.toFixed(1)}</td><td>${c.x.toFixed(1)}</td><td class="accelerate">${Math.round(c.draft*100)}%</td><td>${c.hits}</td>

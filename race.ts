@@ -1,4 +1,4 @@
-import {parts,resolveCar,type CarConfig} from './vehicles.ts'
+import {turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {wear,tireFactors} from './tires.ts'
 export {parts}
@@ -6,8 +6,8 @@ import {radius,half,length,forest,lanes,gap,runway,isBend,progressScale} from '.
 export {straight,radius,half,length} from './track.ts'
 export const hz = 120, laps = forest.defaultLaps, maxLaps = 30
 const wake={range:32, width:2.8, speed:.10, acceleration:.20, hold:1.4, fade:1}
-export const ruleset=17
-export type RaceConfig = {version:13|14|15|16|typeof ruleset, laps:number, seed:number, cars:CarConfig[]}
+export const ruleset=20
+export type RaceConfig = {version:13|14|15|16|17|18|19|typeof ruleset, laps:number, seed:number, cars:CarConfig[]}
 export function random(seed:number){
   return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
@@ -35,27 +35,36 @@ export function warpLimit(laps:number){return Math.round(laps/warpInterval)}
 export const startDelay=.1
 export const dashRules={cap:100,regen:6,light:10,heavy:20,cooldown:hz,duration:2.5*hz,
   runway:80,speed:2,accel:5,loss:.2}
-function vehicle(config:CarConfig,id:number){
+export const duckDashRegen=9
+function vehicle(config:CarConfig,id:number,version:number){
   const x=lanes[3-id]
-  return {model:config.model,part:config.part,spec:resolveCar(config),id,d:0,v:0,time:Infinity,boost:false,target:0,acceleration:0,curve:false,drifting:false,drifts:0,slideStart:0,
+  const duckDash=version>=20 && config.model==='duck' && config.skill==='dash'
+  return {model:config.model,part:config.part,spec:resolveCar(config,version<18),id,d:0,v:0,time:Infinity,boost:false,boostLeft:0,target:0,acceleration:0,curve:false,drifting:false,drifts:0,slideStart:0,
     skidding:false,slip:0,sideSpeed:0,spin:0,recovery:0,wallTick:-hz,slips:0,slipTicks:0,spins:0,walls:0,emptyLap:0,
     demand:0,capacity:0,earlyBrake:false,
     startTick:Math.round(id*startDelay*hz),rearImpact:false,tire:100,
     size:1,misses:0,missTick:-hz,leakTick:-hz,kick:0,gust:0,
-    dash:config.skill==='dash',energy:0,dashLeft:0,dashCount:0,dashTicks:0,hitCooldown:0,
+    dash:config.skill==='dash',duckDash,dashRegen:duckDash?duckDashRegen:dashRules.regen,energy:0,dashLeft:0,dashCount:0,dashTicks:0,hitCooldown:0,
     warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
     x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
 type Car=ReturnType<typeof vehicle>
+export function duckPowerPct(c:Car,race:Race){
+  if(race.version<19 || c.model!=='duck')return 0
+  return c.size===1?3:c.size===.85?2:c.size===.70?1:0
+}
+export function skillLocked(c:Car,race:Race){
+  return race.version>=19 && c.model==='duck' && c.size<=.55
+}
 function updateDash(c:Car,duration:number,race:Race){
   if(c.hitCooldown)c.hitCooldown--
   if(c.curve && c.dashLeft){
     c.dashLeft=0
     race.events.emit('OnSkillEnd',race.tick,{carId:c.id,skill:'dash',reason:'curve'})
   }
-  if(!c.dashLeft){
+  if(!c.dashLeft && !skillLocked(c,race)){
     if(!c.energy)race.events.emit('OnSkillCharge',race.tick,{carId:c.id,skill:'dash'})
-    c.energy=Math.min(dashRules.cap,c.energy+dashRules.regen/hz)
+    c.energy=Math.min(dashRules.cap,c.energy+c.dashRegen/hz)
     if(c.energy>=dashRules.cap-1e-8 && runway(c.d)>=dashRules.runway){
       c.energy=0
       c.dashLeft=duration
@@ -385,13 +394,13 @@ export class Race {
   readonly version:RaceConfig["version"]
   constructor(config:RaceConfig){
     this.version=config.version
-    if(config.version!==13 && config.version!==14 && config.version!==15 && config.version!==16 && config.version!==ruleset)throw new RangeError('Incompatible race config')
+    if(config.version!==13 && config.version!==14 && config.version!==15 && config.version!==16 && config.version!==17 && config.version!==18 && config.version!==19 && config.version!==ruleset)throw new RangeError('Incompatible race config')
     if(config.version<17 && config.cars.some(c=>c.model==='jeep'))throw new RangeError('Jeep requires ruleset 17')
     if(!Number.isInteger(config.laps)||config.laps<1||config.laps>maxLaps)throw new RangeError('Invalid lap count')
     this.laps=config.laps
     checkCount(config.cars.length)
     this.seed=config.seed
-    this.cars=config.cars.map(vehicle)
+    this.cars=config.cars.map((car,id)=>vehicle(car,id,this.version))
   }
   get order(){
     return [...this.cars].sort((a,b)=>a.time-b.time || b.d-a.d || a.id-b.id)
@@ -406,7 +415,7 @@ export class Race {
       if(this.order[0]===c){
         if(c.charge)this.events.emit('OnSkillEnd',this.tick,{carId:c.id,skill:'warp',reason:'cancelled'})
         c.charge=0
-      }else if(!c.charge){
+      }else if(!c.charge && !skillLocked(c,this)){
         // Opening the portal spends the charge, regardless of how the windup ends.
         c.warpUses++
         while((c.nextWarpLap-1)*length<=c.d)c.nextWarpLap+=warpInterval
@@ -444,15 +453,24 @@ export class Race {
         c.vx=0
       }
       c.x+=c.vx/hz
+      const wasCurve=c.curve
       c.curve=isBend(c.d)
       if(c.dash)updateDash(c,this.dashDuration,this)
-      c.boost=base.boost>1 && this.tick>=5*hz && this.tick%(5*hz)<hz
+      if(this.version<18){
+        c.boost=base.boost>1 && this.tick>=5*hz && this.tick%(5*hz)<hz
+      }else if(base.boost>1){
+        if(wasCurve && !c.curve)c.boostLeft=turbo.seconds*hz
+        c.boost=c.boostLeft>0
+        if(c.boost)c.boostLeft--
+      }
+      const turboTop=this.version<18?base.boost:1+turbo.topPct/100
+      const turboPower=this.version>=18 && c.boost?base.boost:1
       const drive=c.dashLeft?1:1-base.lanePenalty*Math.abs(c.vx)/lateral
       // Loss of control limits sustainable speed, without an instant impact penalty.
       const control=controlFactor(c.size,this.leakStep)
-      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top)*control*(c.boost?base.boost:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)*(this.version>=17 && c.charge?1-warpRules.slow:1)
+      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top)*control*(c.boost?turboTop:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)*(this.version>=17 && c.charge?1-warpRules.slow:1)
       if(this.version>=17 && c.model==='duck')c.gust=gust(this.seed,c.id,this.tick,c.size)
-      const acceleration=(this.version>=17?base.power/mass(c,this)*(1-c.gust):base.accel)*tire.grip*drive*(1+wake.acceleration*c.draft)*(c.dashLeft?dashRules.accel:1)
+      const acceleration=(this.version>=17?base.power*(1+duckPowerPct(c,this)/100)/mass(c,this)*(1-c.gust):base.accel)*turboPower*tire.grip*drive*(1+wake.acceleration*c.draft)*(c.dashLeft?dashRules.accel:1)
       const brake=base.brake*tire.brake
       if(this.version>=15){
         c.earlyBrake=false
@@ -469,8 +487,8 @@ export class Race {
       c.v+=Math.max(-brake/hz,Math.min(c.target-c.v,acceleration/hz))
       // Charge only actual lateral travel, not the number of AI steering decisions.
       const rate=(c.curve?wear.curve*(c.drifting?2:1):wear.straight)+(hardBrake?wear.braking:0)
-        +(c.dashLeft?wear.dash:0)+wear.lane*Math.abs(c.vx)/(lanes[1]-lanes[0])
-      c.tire=Math.max(0,c.tire-rate/hz)
+        +(c.dashLeft && !c.duckDash?wear.dash:0)+wear.lane*Math.abs(c.vx)/(lanes[1]-lanes[0])
+      c.tire=Math.max(0,c.tire-rate*base.equipment.wearRate/hz)
       // Convert actual travel into centerline progress on concentric arcs.
       c.d+=c.v/hz*(c.curve?progressScale(c.x):1)
     }

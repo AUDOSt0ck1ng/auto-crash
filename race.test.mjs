@@ -17,17 +17,17 @@ test('preview matches mounted parts for players and opponents',()=>{
   }
 })
 test('all integer bonuses and independent banana tradeoffs are reachable',()=>{
-  const ranges=[[15,25],[24,36],[30,50],[30,50],[24,36]]
+  const ranges=[[9,17],[11,17],[80,115],[20,30],[50,80]]
   ranges.forEach(([min,max],index)=>{
     const values=new Set()
     for(let seed=0;seed<20000;seed++){
       const p=rollPart(index,seed)
       assert.ok(p.bonus>=min && p.bonus<=max)
-      if(index===3)assert.ok(p.penalty>=25 && p.penalty<=35)
-      if(index===0)assert.equal(p.grade,[18,21,23,25,26].findIndex(v=>p.bonus<v))
+      if(index===3)assert.ok(p.penalty>=8 && p.penalty<=14)
+      if(index===0)assert.equal(p.grade,[11,14,15,17,18].findIndex(v=>p.bonus<v))
       values.add(p.bonus+'/'+p.penalty)
     }
-    assert.equal(values.size,(max-min+1)*(index===3?11:1))
+    assert.equal(values.size,(max-min+1)*(index===3?7:1))
   })
 })
 test('seeded drafts and replay after JSON transport',()=>{
@@ -45,9 +45,9 @@ test('seeded drafts and replay after JSON transport',()=>{
     assert.deepEqual(a.order.map(c=>c.time),a.cars.map(c=>c.time).sort((x,y)=>x-y))
   }
 })
-test('all parts affect finish times and turbo lasts one second',()=>{
+test('legacy parts retain their finish times and periodic turbo',()=>{
   const times=parts.map((_,i)=>{
-    const r=new Race(solo(11,i))
+    const r=new Race({...solo(11,i),version:17})
     while(!r.done){
       const t=r.tick
       r.step()
@@ -56,6 +56,22 @@ test('all parts affect finish times and turbo lasts one second',()=>{
     return r.cars[0].time
   })
   assert.equal(new Set(times).size,5)
+})
+test('turbo boosts power and top speed for 2.5 seconds after exiting a bend',()=>{
+  const r=new Race(solo(11,4,2)),c=r.cars[0]
+  let ticks=0
+  while(!r.done){
+    const wasCurve=c.curve
+    r.step()
+    if(wasCurve && !c.curve && !ticks){
+      assert.ok(c.boost)
+      assert.ok(c.target>c.spec.top)
+      assert.ok(c.acceleration>c.spec.power)
+    }
+    if(c.boost)ticks++
+    else if(ticks)break
+  }
+  assert.equal(ticks,2.5*hz)
 })
 // Hand-placed scenarios start every car together, ignoring the lane stagger.
 function staged(config){
@@ -335,8 +351,17 @@ test('one to four entrants preserve the grid and all finish',()=>{
   assert.throws(()=>new Race({...full,cars:[]}),RangeError)
 })
 
+test('tire parts change driving wear only from ruleset 18',()=>{
+  for(const [part,version,rate] of [[1,18,1.4],[3,18,.75],[1,17,1],[3,17,1]]){
+    const r=new Race({...solo(2,part,1),version}),c=r.cars[0]
+    r.tick=1
+    c.x=c.aim=1.6
+    r.step()
+    assert.ok(Math.abs(c.tire-(100-.1*rate/hz))<1e-9)
+  }
+})
 test('dash consumes extra rubber only on active steps, new races reset tires',()=>{
-  const config=solo(2,1,1)
+  const config=solo(2,0,1)
   config.cars[0].skill='dash'
   const r=new Race(config),c=r.cars[0]
   r.tick=1
@@ -536,7 +561,7 @@ test('a duck MISS does not interrupt a charging portal',()=>{
   Object.assign(cfg.cars[0],{model:'duck',skill:'warp'})
   const r=staged(cfg),[a,b]=r.cars
   r.tick=1
-  Object.assign(a,{hits:9,size:.4,d:length,v:40,x:1.6,aim:1.6})
+  Object.assign(a,{charge:chargeTicks,warpUses:1,nextWarpLap:5,hits:9,size:.4,d:length,v:40,x:1.6,aim:1.6})
   Object.assign(b,{d:length+4.11,v:20,x:1.6,aim:1.6})
   r.step()
   assert.equal(a.misses,1)
@@ -666,7 +691,7 @@ function sideHit(models,version,setup=()=>{}){
 }
 test('equal masses keep ruleset 16 races identical',()=>{
   for(let seed=0;seed<10;seed++){
-    const now=new Race(solo(seed,seed%parts.length)), old=solo(seed,seed%parts.length)
+    const now=new Race({...solo(seed,seed%parts.length),version:17}), old=solo(seed,seed%parts.length)
     old.version=16
     const before=new Race(old)
     while(!now.done)now.step()
@@ -755,8 +780,60 @@ test('charging a portal drains speed from ruleset 17',()=>{
     Object.assign(car,{d:100,v:39,charge:chargeTicks})
     r.tick=1
     r.step()
-    return car.target
+    return car.target/car.spec.top
   }
   assert.ok(Math.abs(charge()/charge(16)-(1-warpRules.slow))<1e-9)
   assert.equal(warpRules.slow,.15)
+})
+
+function duckRace(size,skill,version=19){
+  const cfg=solo(42,0,2)
+  cfg.version=version
+  Object.assign(cfg.cars[0],{model:'duck',skill})
+  const r=new Race(cfg)
+  Object.assign(r.cars[0],{size,energy:100,d:length+2})
+  r.cars[1].d=length+100
+  r.tick=1
+  return r
+}
+test('duck power follows inflation without changing ruleset 18',()=>{
+  for(const [size,pct,version] of [[1,3,19],[.85,2,19],[.7,1,19],[.55,0,19],[.4,0,19],[1,0,18]]){
+    const r=duckRace(size,undefined,version),c=r.cars[0]
+    r.step()
+    const expected=c.spec.power*(1+pct/100)/(.5+.5*size)*(1-c.gust)
+    assert.ok(Math.abs(c.acceleration-expected)<1e-8)
+  }
+})
+test('severe leaks block new skills but preserve active dash and portal windup',()=>{
+  for(const skill of ['dash','warp']){
+    for(const [size,version,allowed] of [[.7,19,true],[.55,19,false],[.4,19,false],[.4,18,true]]){
+      const r=duckRace(size,skill,version),c=r.cars[0]
+      r.step()
+      assert.equal(c.dashCount+c.warpUses,Number(allowed))
+      if(!allowed)continue
+      const left=c.dashLeft+c.charge
+      assert.ok(left>1)
+      c.size=.55
+      r.step()
+      assert.equal(c.dashLeft+c.charge,left-1)
+    }
+  }
+})
+
+test('only ruleset 20 dash ducks recharge faster and skip the dash tire surcharge',()=>{
+  for(const [model,version,regen,wear] of [['duck',20,9,.1],['duck',19,6,3.1],['standard',20,6,3.1]]){
+    const cfg=solo(2,0,1)
+    cfg.version=version
+    Object.assign(cfg.cars[0],{model,skill:'dash'})
+    const r=new Race(cfg),c=r.cars[0]
+    r.tick=1
+    c.x=c.aim=1.6
+    r.step()
+    assert.equal(c.energy,regen/hz)
+    const tire=c.tire
+    c.energy=100
+    r.step()
+    assert.ok(c.dashLeft)
+    assert.ok(Math.abs(tire-c.tire-wear/hz)<1e-9)
+  }
 })
