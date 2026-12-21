@@ -1,4 +1,4 @@
-import {forest} from './track'
+import {forest,trackName} from './track'
 import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars} from './race'
 import {duckDashRegen,type RaceConfig} from './race'
 import {createRecord,loadHistory,parseRecord,checkRecord,pushRecord,recordFileName,saveHistory,historyLimit,isFavorite,newFavorite,readFavorite,type RaceRecord,type FavoriteEntry} from './history'
@@ -533,7 +533,7 @@ function garage(){
         <details><summary>詳細數據</summary><div id="modelMore"></div></details>
         <button id="paint" aria-haspopup="dialog" title="幫${names[0]}換塗裝">${ui.brush}<span>幫${names[0]}換塗裝</span></button>
       </div>
-      <div class="trackChip">${ui.pin}<span><small>賽道</small>${forest.name}<span class="value">${Math.round(length)} m</span></span></div>
+      <div class="trackChip">${ui.pin}<span><small>賽道</small>${trackName}<span class="value">${Math.round(length)} m</span></span></div>
     </div>
     <section class="tray"><div class="label"><strong>選擇一個零件</strong><button id="refresh">${ui.refresh}免費刷新</button></div>
     <div class="cards"></div>
