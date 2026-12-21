@@ -63,13 +63,17 @@ export function cleanLines(lines,duration){
     .sort((a,b)=>a.t-b.t)
 }
 
-// The whole prompt, caster persona included, lives in the prompt file, never in this program.
-// template is a string or an array of lines; {{persona}}, {{duration}} (seconds from GO to the last
-// finish), {{opening}} (the most seconds of opening before GO, as negative t), {{maxChars}} (a speech
-// budget of 3 characters a second) and {{digest}} (the race as JSON) are filled in.
+// The whole prompt, caster included, lives in the prompt file, never in this program. The caster is
+// file.host: {name, persona, gags}, so a caster's gags go with them.
+// template is a string or an array of lines; {{name}}, {{persona}}, {{gags}} (the host's gags, a
+// string or an array written one per line with a leading dash), {{duration}} (seconds from GO to the
+// last finish), {{opening}} (the most seconds of opening before GO, as negative t), {{maxChars}} (a
+// speech budget of 3 characters a second) and {{digest}} (the race as JSON) are filled in.
 export function renderPrompt(file,digest){
   const template=Array.isArray(file.template)?file.template.join('\n'):String(file.template??'')
-  const values={persona:file.persona??'',duration:digest.duration,opening,maxChars:Math.floor(digest.duration*3),digest:JSON.stringify(digest)}
+  const host=file.host??{}
+  const gags=Array.isArray(host.gags)?host.gags.map(g=>'- '+g).join('\n'):String(host.gags??'')
+  const values={name:host.name??'',persona:host.persona??'',gags,duration:digest.duration,opening,maxChars:Math.floor(digest.duration*3),digest:JSON.stringify(digest)}
   return template.replace(/\{\{(\w+)\}\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match)
 }
 

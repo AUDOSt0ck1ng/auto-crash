@@ -12,7 +12,7 @@ const agent=(...extra)=>({command:node,args:[join(import.meta.dirname,'test/fake
 const digest={laps:2,trackLength:400,duration:10,cars:[],events:[],lapOrder:[],results:[]}
 const key='0123456789abcdef'
 
-const testPrompt={persona:'測試主播',template:['人設：{{persona}}','只輸出 JSON 陣列，t 不超過 {{duration}}','{{digest}}']}
+const testPrompt={host:{persona:'測試主播'},template:['人設：{{persona}}','只輸出 JSON 陣列，t 不超過 {{duration}}','{{digest}}']}
 function setup(config={},prompt=testPrompt){
   const dir=mkdtempSync(join(tmpdir(),'commentary-'))
   const file=join(dir,'commentary.json')
@@ -45,12 +45,16 @@ test('creates default config on first read',()=>{
   assert.equal('persona' in config,false)
 })
 test('renderPrompt fills the template from the prompt file',()=>{
-  const prompt=renderPrompt({persona:'冷面吐槽',template:['人設 {{persona}}','上限 {{duration}} 秒 {{maxChars}} 字','{{digest}}']},digest)
+  const prompt=renderPrompt({host:{persona:'冷面吐槽'},template:['人設 {{persona}}','上限 {{duration}} 秒 {{maxChars}} 字','{{digest}}']},digest)
   assert.equal(prompt,'人設 冷面吐槽\n上限 10 秒 30 字\n'+JSON.stringify(digest))
   assert.equal(renderPrompt({template:'開場 -{{opening}}'},digest),'開場 -30')
 })
+test('renderPrompt fills in the host, gags listed one per line',()=>{
+  assert.equal(renderPrompt({host:{name:'阿狗',gags:['戰鬥死','巨獸']},template:'{{name}}的梗\n{{gags}}'},digest),'阿狗的梗\n- 戰鬥死\n- 巨獸')
+  assert.equal(renderPrompt({template:'梗{{gags}}'},digest),'梗')
+})
 test('renderPrompt takes a template written as one string',()=>{
-  assert.equal(renderPrompt({template:'{{duration}}|{{persona}}'},digest),'10|')
+  assert.equal(renderPrompt({template:'{{duration}}|{{name}}|{{persona}}'},digest),'10||')
 })
 test('a missing prompt file stops before the agent is asked',async()=>{
   const {store,calls}=setup({},null)
