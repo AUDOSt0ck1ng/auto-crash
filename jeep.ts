@@ -21,12 +21,23 @@ function disc(key:Finish,x:number,y:number,z:number,r:number,d:number){
 block(trim,0,.82,0,1.26,.36,3.55,.1)
 block('body',0,1.23,0,1.52,.83,3.66,.12)
 block('body',0,1.98,-.54,1.53,.94,2.43,.12)
-block('glass',0,2.04,-.54,1.55,.67,2.46,.1)
+// A continuous dark backing keeps the seals flush around all six panes.
+const pillars=[-1.68,-.65,.6],pillarWidth=.12,seal=.035
+const sill=1.74,roofBase=2.32,windowY=(sill+roofBase)/2
+const glassHeight=roofBase-sill-2*seal
+block(trim,0,windowY,-.54,1.55,roofBase-sill,2.46,.018)
+for(const s of [-1,1]){
+  block('glass',0,windowY,-.54+s*1.23,1.39-2*seal,glassHeight,.014,.006)
+  for(let i=1;i<pillars.length;i++){
+    const a=pillars[i-1],b=pillars[i]
+    block('glass',s*.775,windowY,(a+b)/2,.014,glassHeight,b-a-pillarWidth-2*seal,.006)
+  }
+}
 block('roof',0,2.41,-.54,1.7,.18,2.63,.085)
 block('body',0,1.62,1.21,1.62,.16,1.31,.07)
 for(let i=-3;i<=3;i++)block(trim,i*.135,1.36,1.83,.077,.43,.04)
 for(const s of [-1,1]){
-  for(const z of [-1.68,-.65,.6])block('body',s*.745,2.04,z,.1,.7,.12)
+  for(const z of pillars)block('body',s*.745,2.04,z,.1,.7,pillarWidth)
   block('stripe',s*.39,1.7,1.27,.13,.02,1.08)
   block('stripe',s*.763,1.48,-.34,.025,.09,2.8)
   block(trim,s*.79,1.57,-.39,.06,.06,.22)

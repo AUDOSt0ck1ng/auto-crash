@@ -173,12 +173,17 @@ function agileCar(color:string){
   return shell
 }
 const duckWheelScale=.76
-const jeepWheelScale=1.25,jeepWidthScale=1.5
+const jeepWheelScale=1.25,jeepWidthScale=1.2
+const tireWidth=.46
+// Keep the outer sidewalls and the inner face of the spare at their mounting positions.
+const jeepHalfTire=tireWidth*jeepWheelScale*jeepWidthScale/2
+const jeepHalfTrack=1.48625-jeepHalfTire
+const jeepAxle=new T.CylinderGeometry(.09,.09,2*jeepHalfTrack,12).rotateZ(Math.PI/2)
 const wheelRadius=.55
 const roadDepth=.022,jeepDepth=.065
 function treadGeometry(count:number,depth:number,width:number){
   return mergeGeometries(Array.from({length:count},(_,i)=>
-    new T.BoxGeometry(.46,depth,width).rotateY(i%2?.18:-.18)
+    new T.BoxGeometry(tireWidth,depth,width).rotateY(i%2?.18:-.18)
       .translate(0,wheelRadius,0).rotateX(i*2*Math.PI/count)))
 }
 const roadBlocks=24,jeepBlocks=16,ventCount=5
@@ -199,7 +204,7 @@ function wheelStep(radians:number,blocks:number,dt:number){
 const vents=mergeGeometries(Array.from({length:ventCount},(_,i)=>
   new T.CylinderGeometry(.052,.052,.018,8).rotateZ(Math.PI/2)
     .translate(0,.235,0).rotateX(i*2*Math.PI/ventCount)))
-const tireGeometry=new T.CylinderGeometry(wheelRadius,wheelRadius,.46,48).rotateZ(Math.PI/2)
+const tireGeometry=new T.CylinderGeometry(wheelRadius,wheelRadius,tireWidth,48).rotateZ(Math.PI/2)
 const label=document.createElement('canvas')
 label.width=256
 label.height=88
@@ -288,14 +293,16 @@ function makeWheel(s:number,pattern:T.BufferGeometry){
   const tread=new T.Mesh(pattern,treadMaterial)
   const holes=new T.Mesh(vents,rubber)
   holes.position.x=s*.263
-  rotor.add(tire,tread,holes)
+  const hub=new T.Group()
+  hub.add(holes)
+  rotor.add(tire,tread,hub)
   box(rotor,0xffb342,s*.231,.403,0,.015,.105,.048)
   for(const [x,r,c] of [[.235,.32,white],[.26,.17,0x42495c]]){
-    const disc=mesh(rotor,new T.CylinderGeometry(r,r,.055,32),c,s*x,0,0)
+    const disc=mesh(hub,new T.CylinderGeometry(r,r,.055,32),c,s*x,0,0)
     disc.rotation.z=Math.PI/2
     if(c===white)disc.name='rim'
   }
-  return {rotor,tread}
+  return {rotor,tread,hub}
 }
 
 // Sample both sides in race coordinates so the outline follows bends,
@@ -342,8 +349,11 @@ const cars=colors.map((color,id)=>{
   const spare=makeWheel(1,jeepTread).rotor
   spare.rotation.y=Math.PI/2
   spare.scale.set(jeepWheelScale*jeepWidthScale,jeepWheelScale,jeepWheelScale)
-  spare.position.set(0,1.72,-2.28)
+  spare.position.set(0,1.72,-1.84875-jeepHalfTire)
   jeep.add(spare)
+  const axles=new T.Group()
+  for(const z of [-1.17,1.17])mesh(axles,jeepAxle,dark,0,.1+(wheelRadius+jeepDepth/2)*jeepWheelScale,z)
+  chassis.add(axles)
   body.add(agile,duck,standard,jeep)
   const miss=new T.Sprite(missMaterial)
   miss.scale.set(3,1,1)
@@ -372,20 +382,23 @@ const cars=colors.map((color,id)=>{
     agile.visible=model==='agile'
     duck.visible=model==='duck'
     jeep.visible=model==='jeep'
+    axles.visible=jeep.visible
     const scale=jeep.visible?jeepWheelScale:duck.visible?duckWheelScale:1
     const radius=wheelRadius+(jeep.visible?jeepDepth:roadDepth)/2
     const travel=distance-lastDistance
     lastDistance=distance
     if(reset || !dt)wheelAngle=0
     else wheelAngle+=wheelStep(travel/(radius*scale),jeep.visible?jeepBlocks:roadBlocks,dt)
-    for(const {rotor,tread} of rolling){
+    for(const {rotor,tread,hub} of rolling){
+      // Recess the hubs so the wider stance stays inside the 3.10 collision width.
+      hub.scale.x=jeep.visible?.91:1
       tread.geometry=jeep.visible?jeepTread:roadTread
       rotor.position.y=radius
       rotor.rotation.x=wheelAngle
     }
     for(const wheel of wheels){
       wheel.scale.set(jeep.visible?scale*jeepWidthScale:scale,scale,scale)
-      wheel.position.x=Math.sign(wheel.position.x)*(jeep.visible?1.01:1)
+      wheel.position.x=Math.sign(wheel.position.x)*(jeep.visible?jeepHalfTrack:1)
       wheel.position.z=Math.sign(wheel.position.z)*(jeep.visible?1.17:1.03)
       wheel.position.y=.1
     }
