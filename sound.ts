@@ -1,5 +1,6 @@
 import {length,type Race} from './race'
-import menuUrl from './audio/music/menu.mp3?url'
+// OGG (Opus), not MP3: the browser played an MP3's encoder padding, which cut the end and broke the loop.
+import menuUrl from './audio/music/menu.ogg?url'
 
 const clips=import.meta.glob<string>('./audio/sfx/*.wav',
   {query:'?url',import:'default',eager:true})
@@ -11,10 +12,13 @@ menuMusic.loop=true
 menuMusic.volume=.3
 let inGarage=false
 let playing=false
+// Changed in place, never rebuilt: this runs on pointerdown, and replacing the element under the
+// pointer would lose the click (the button would not toggle and the menu would close).
 function updateButton(){
   const waiting=inGarage && !muted && !playing
-  soundButton.innerHTML=`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/>${muted?
-    '<path d="M16 9.5l5 5M21 9.5l-5 5"/>':'<path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/>'}</svg><span>${muted?'聲音 關':waiting?'點擊開啟聲音':'聲音 開'}</span>`
+  soundButton.querySelector('.muted')!.setAttribute('display',muted?'inline':'none')
+  soundButton.querySelector('.loud')!.setAttribute('display',muted?'none':'inline')
+  soundButton.querySelector('span')!.textContent=muted?'聲音 關':waiting?'點擊開啟聲音':'聲音 開'
   soundButton.setAttribute('aria-pressed',String(!muted && !waiting))
 }
 function syncMusic(){
@@ -39,6 +43,9 @@ export function enterGarage(){
 export const soundButton=document.createElement('button')
 soundButton.id='sound'
 soundButton.title='音樂與音效開關 (M)'
+soundButton.innerHTML=`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/>
+  <g class="muted"><path d="M16 9.5l5 5M21 9.5l-5 5"/></g>
+  <g class="loud"><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></g></svg><span></span>`
 function volume(){
   syncMusic()
   if(ctx)master.gain.setTargetAtTime(muted||document.hidden?0:.62,ctx.currentTime,.015)
@@ -74,17 +81,17 @@ soundButton.onclick=()=>{
 }
 window.addEventListener('pointerdown',e=>{
   unlock()
-  if(e.target!==soundButton)syncMusic()
+  if(!soundButton.contains(e.target as Node))syncMusic()
 },true)
 window.addEventListener('keydown',e=>{
   unlock()
   if(e.code==='KeyM'){
     if(!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)soundButton.click()
-  }else if(e.target!==soundButton)syncMusic()
+  }else if(!soundButton.contains(e.target as Node))syncMusic()
 },true)
 window.addEventListener('click',e=>{
-  if(e.target!==soundButton)syncMusic()
-  if(e.target instanceof Element && e.target.closest('button') && e.target!==soundButton)play('ui_click',.2)
+  if(!soundButton.contains(e.target as Node))syncMusic()
+  if(e.target instanceof Element && e.target.closest('button') && !soundButton.contains(e.target))play('ui_click',.2)
 },true)
 
 function source(name:string,level:number,loop=false){

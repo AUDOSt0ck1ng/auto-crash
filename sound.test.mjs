@@ -13,8 +13,13 @@ for(const blocked of [false,true])test('menu startup, autoplay blocked='+blocked
     if(!allowed)throw {name:'NotAllowedError'}
     this.paused=false
   }}
-  const button={setAttribute(){},click(){this.onclick()}}
-  const label=()=>button.innerHTML.replace(/<[^>]*>/g,'')
+  // The button's parts are kept: rebuilding them on pointerdown would swallow the click.
+  const parts=new Map()
+  let builds=0
+  const button={setAttribute(){},click(){this.onclick()},contains:node=>node===button,
+    set innerHTML(_){builds++},
+    querySelector:selector=>parts.get(selector)??parts.set(selector,{textContent:'',setAttribute(){}}).get(selector)}
+  const label=()=>button.querySelector('span').textContent
   const exports={}
   const window=new EventTarget()
   const document=Object.assign(new EventTarget(),{createElement:()=>button})
@@ -34,6 +39,8 @@ for(const blocked of [false,true])test('menu startup, autoplay blocked='+blocked
   assert.equal(audio.paused,true)
   button.click()
   assert.equal(audio.paused,false)
+  window.dispatchEvent(new Event('pointerdown'))
+  assert.equal(builds,1)
   exports.beginSound()
   assert.equal(audio.paused,true)
 })
