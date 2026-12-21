@@ -67,7 +67,7 @@ let broadcast:Broadcast|undefined
 let casterStatus:Status|null|undefined
 const casterReady=()=>{
   const {on,agent}=casterSettings()
-  return on && !!casterStatus && casterStatus.tts && !!casterStatus.agents.find(a=>a.name===agent)?.found
+  return on && !!casterStatus && casterStatus.tts && casterStatus.prompt && !!casterStatus.agents.find(a=>a.name===agent)?.found
 }
 function casterMenu(){
   const box=main.querySelector<HTMLElement>('.broadcast')
@@ -84,7 +84,7 @@ function casterMenu(){
       return option
     }))
     note.textContent=casterStatus===undefined?'檢查中…':!status?'需用 npm run dev 開啟':
-      !status.tts?'找不到語音工具 uv':`設定檔：${status.configFile}`
+      !status.tts?'找不到語音工具 uv':!status.prompt?`缺少提示詞檔：${status.promptFile}`:`設定檔：${status.configFile}`
   }
   toggle.onclick=()=>{
     const value=casterSettings()

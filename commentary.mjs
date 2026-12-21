@@ -10,6 +10,7 @@ import {schedule} from './commentary.ts'
 
 export const defaultFile='data/commentary.json'
 export const defaultRoot='data/commentary'
+export const defaultPromptFile='data/commentary-prompt.json'
 const keyPattern=/^[0-9a-f]{16}$/
 const clipPattern=/^(\d{2}|full)\.mp3$/
 const maxBody=1<<18
@@ -23,7 +24,6 @@ export const defaults={
   tts:{command:'uv',args:['run','tools/commentary_tts.py']},
   voice:'Microsoft Zhiwei',
   rate:'+40%',
-  persona:'熱血體育台主播，語氣激昂、偶爾吐槽，用台灣用語',
   timeoutSec:180
 }
 
@@ -61,18 +61,14 @@ export function cleanLines(lines,duration){
     .sort((a,b)=>a.t-b.t)
 }
 
-export function prompt(digest,persona){
-  return `你是賽車遊戲「全自動肇事」的實況主播。人設：${persona}。
-下面是一場已經跑完的比賽數據（JSON）。events 的 t 是從起跑「GO」開始的秒數，duration 是最後一台車完賽的秒數。
-請寫出這場比賽的轉播講稿，規則：
-- 只輸出一個 JSON 陣列，不要任何其他文字，格式：[{"t":秒數,"text":"台詞"}]
-- 繁體中文、台灣用語，每句 8 到 20 字
-- 主播每秒只念得完約 4 個字：一句 N 字的 t 加上 N/4 秒之後，下一句才能開始；t 不可超過 ${digest.duration}
-- 所有句子的總字數不要超過 ${Math.floor(digest.duration*3)} 字，寧可少講也不要塞滿
-- 依時間涵蓋：起跑、精彩超車、碰撞、技能發動、最後一圈、衝線，最後一句在比賽結束時總結名次
-- 只挑重要的事件講，不必每個事件都講；可以預告即將發生的事，但不要說錯結果
-比賽數據：
-${JSON.stringify(digest)}`
+// The whole prompt, caster persona included, lives in the prompt file, never in this program.
+// template is a string or an array of lines; {{persona}}, {{duration}} (seconds from GO to the last
+// finish), {{maxChars}} (a speech budget of 3 characters a second) and {{digest}} (the race as JSON)
+// are filled in.
+export function renderPrompt(file,digest){
+  const template=Array.isArray(file.template)?file.template.join('\n'):String(file.template??'')
+  const values={persona:file.persona??'',duration:digest.duration,maxChars:Math.floor(digest.duration*3),digest:JSON.stringify(digest)}
+  return template.replace(/\{\{(\w+)\}\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match)
 }
 
 const quote=arg=>/^[\w\-.:\\/=+@%]+$/.test(arg)?arg:`"${arg.replace(/"/g,'\\"')}"`
@@ -109,7 +105,7 @@ function exists(command){
   return spawnSync(process.platform==='win32'?'where':'which',[command],{windowsHide:true}).status===0
 }
 
-export function openCommentary({file=defaultFile,root=defaultRoot}={}){
+export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,root=defaultRoot}={}){
   const pending=new Map()
   function config(){
     if(!existsSync(file)){
@@ -119,6 +115,10 @@ export function openCommentary({file=defaultFile,root=defaultRoot}={}){
     const saved=JSON.parse(readFileSync(file,'utf8'))
     return {...defaults,...saved,agents:saved.agents??defaults.agents,tts:saved.tts??defaults.tts}
   }
+  function promptText(digest){
+    if(!existsSync(promptFile))throw Error('缺少提示詞檔：'+resolve(promptFile))
+    return renderPrompt(JSON.parse(readFileSync(promptFile,'utf8')),digest)
+  }
   const folder=key=>join(root,key)
   const scriptFile=key=>join(folder(key),'script.json')
   async function create(key,digest,agent){
@@ -126,7 +126,8 @@ export function openCommentary({file=defaultFile,root=defaultRoot}={}){
     const program=settings.agents[agent]
     if(!program)throw Error('未設定的主播：'+agent)
     const options={cwd:tmpdir(),timeoutSec:settings.timeoutSec}
-    const ask=()=>run(program,prompt(digest,settings.persona),options)
+    const text=promptText(digest)
+    const ask=()=>run(program,text,options)
     const read=text=>{
       const lines=cleanLines(extractLines(text),digest.duration)
       if(!lines.length)throw Error('主播沒有台詞')
@@ -155,7 +156,8 @@ export function openCommentary({file=defaultFile,root=defaultRoot}={}){
       const settings=config()
       return {enabled:true,agent:settings.agent,
         agents:Object.entries(settings.agents).map(([name,program])=>({name,found:exists(program.command)})),
-        tts:exists(settings.tts.command),configFile:resolve(file)}
+        tts:exists(settings.tts.command),configFile:resolve(file),
+        prompt:existsSync(promptFile),promptFile:resolve(promptFile)}
     },
     generate(key,digest,agent){
       if(existsSync(scriptFile(key)))return Promise.resolve(JSON.parse(readFileSync(scriptFile(key),'utf8')))

@@ -4,7 +4,7 @@ import {digest,raceKey,schedule,due,type Clip,type Slot} from './commentary.ts'
 import {loadVoice,playVoice} from './sound.ts'
 
 // The page side of live commentary: settings, asking the dev server, and playing lines on time.
-export type Status={enabled:true,agent:string,agents:{name:string,found:boolean}[],tts:boolean,configFile:string}
+export type Status={enabled:true,agent:string,agents:{name:string,found:boolean}[],tts:boolean,configFile:string,prompt:boolean,promptFile:string}
 export type Settings={on:boolean,agent:string}
 const settingsKey='auto-crash.commentary'
 
