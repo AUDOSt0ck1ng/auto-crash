@@ -1,6 +1,6 @@
 import {forest} from './track'
-import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars,dashRules,controlFactor,nextLeak,warpHitLimit,warpLimit,warpInterval} from './race'
-import {duckDashRegen,duckPowerPct,skillLocked,chargeTicks,type RaceConfig} from './race'
+import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars,dashRules,mass,warpHitLimit,warpLimit,warpInterval} from './race'
+import {duckDashRegen,skillLocked,chargeTicks,type RaceConfig} from './race'
 import {createRecord,loadHistory,parseRecord,pushRecord,recordFileName,saveHistory,type RaceRecord} from './history'
 import type {CarConfig} from './vehicles'
 import {render,colors,applyPaint} from './scene'
@@ -8,6 +8,7 @@ import {editPaint,playerPaint,renderEditor} from './paintEditor'
 import {models,rollPart} from './vehicles'
 import {tireFactors} from './tires'
 import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage} from './sound'
+import {liveStatus} from './telemetry'
 import './style.css'
 
 const main=document.querySelector('main')!
@@ -232,8 +233,9 @@ function start(config:RaceConfig){
   main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>
     <div class="raceTools"><button id="abortRace">中斷比賽</button>
     <details id="debug"><summary>Debug　[D]</summary>
+      <label><input type="checkbox" id="hitboxes"> 顯示碰撞框</label>
       <table><thead><tr><th>車輛 / 零件</th><th>速度<br>km/h</th><th>目標<br>km/h</th>
-      <th>加速度<br>m/s²</th><th>累積<br>m</th><th>橫移 m<br>內− 外+</th><th>尾流<br>強度</th><th>碰撞</th><th>胎量</th><th>抓地力</th><th>狀態</th></tr></thead><tbody></tbody></table>
+      <th>加速度<br>m/s²</th><th>累積<br>m</th><th>橫移 m<br>內− 外+</th><th>實際<br>重量</th><th>碰撞框 m<br>寬 × 長</th><th>碰撞</th><th>胎量</th><th>抓地力<br>倍率</th><th>抓地力<br>使用率</th></tr></thead><tbody></tbody></table>
     </details></div>`
   main.querySelector<HTMLButtonElement>('#abortRace')!.onclick=()=>{
     stopRaceSound()
@@ -284,17 +286,17 @@ function telemetry(){
   if(!debug?.open)return
   const order=race.order
   debug.querySelector('tbody')!.innerHTML=race.cars.map(c=>{
-    const limit=nextLeak(c.hits,race.cars.length)
-    const leakHint=limit?' · 再撞 '+(limit-c.hits)+' 次漏風':c.size<1?' · 已達上限':''
     const a=c.acceleration
-    const action=c.impact?'碰撞':Math.abs(c.vx)>.5?(c.vx<0?'往內':'往外'):c.curve?'彎道':'直線'
-    const state=isFinite(c.time)?'完賽':action+(c.boost?' ⚡':'')
-    return `<tr><th style="color:${colors[c.id]}">P${order.indexOf(c)+1} ${names[c.id]} · ${models[c.model].name}<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name}<br>${c.spec.equipment.effect}</small>${c.model==='duck'?'<small>'+(duckPowerPct(c,race)?'氣飽飽 · 動力 +'+duckPowerPct(c,race)+'% · ':'')+'尺寸 '+Math.round(c.size*100)+'% · 閃避 '+Math.round((1-c.size)*100)+'% ('+c.misses+' 次)</small><small>漏風減速 '+Math.round((1-controlFactor(c.size,race.leakStep))*100)+'%'+leakHint+(c.gust?' · 氣流擾動 加速 −'+Math.round(c.gust*100)+'%':'')+'</small>':''}</th>
+    const part=c.spec.equipment
+    const usage=c.capacity>0 && !isFinite(c.time)?c.demand/c.capacity:null
+    const tags=liveStatus(c,race).map(t=>`<span class="${t.tone}">${t.text}</span>`).join('')
+    return `<tr><th style="color:${colors[c.id]}">P${order.indexOf(c)+1} ${names[c.id]} · ${models[c.model].name}<small data-grade="${part.grade}"><b>${part.quality}</b> ${part.name}<br>${part.effect}</small></th>
       <td>${(c.v*3.6).toFixed(1)}</td><td>${(c.target*3.6).toFixed(1)}</td>
       <td class="${a<0?'brake':a>0?'accelerate':''}">${a>0?'+':''}${a.toFixed(1)}</td>
-      <td>${c.d.toFixed(1)}</td><td>${c.x.toFixed(1)}</td><td class="accelerate">${Math.round(c.draft*100)}%</td><td>${c.hits}</td>
+      <td>${c.d.toFixed(1)}</td><td>${c.x.toFixed(1)}</td><td>${mass(c,race).toFixed(2)}</td><td>${c.box.width.toFixed(2)} × ${c.box.length.toFixed(2)}</td><td>${c.hits}</td>
       <td>${c.tire.toFixed(1)}%</td><td>${(100*tireFactors(c.tire).grip).toFixed(1)}%</td>
-      <td class="${c.impact?'brake':''}">${state}</td></tr>`
+      <td class="${usage!==null && usage>1?'brake':''}">${usage===null?'—':(usage*100).toFixed(1)+'%'}</td></tr>
+      <tr class="statuses"><td colspan="12">${tags}</td></tr>`
   }).join('')
 }
 function standings(){
@@ -419,7 +421,7 @@ function frame(now:number){
       standings()
     }
   }
-  render(race,mode,id,zoom,(now-previous)/1000,snap,orbit,count)
+  render(race,mode,id,zoom,(now-previous)/1000,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'))
   snap=false
   previous=now
   requestAnimationFrame(frame)

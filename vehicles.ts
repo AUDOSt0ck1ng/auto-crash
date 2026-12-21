@@ -58,7 +58,7 @@ export const models={
   jeep:{...standard,name:'越野吉普',power:16.5,turn:23,lateralSpeed:5,mass:1.5,awd:true}
 }
 // The model each car borrows its body from until it gets its own.
-export const looks={standard:'standard',duck:'duck',agile:'agile',jeep:'standard'} as const
+export const looks={standard:'standard',duck:'duck',agile:'agile',jeep:'jeep'} as const
 export const tuningRules={budget:4,limit:2}
 export function resolveCar(config:CarConfig,legacy=false){
   const {model,tuning,part}=config

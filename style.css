@@ -91,6 +91,16 @@ dialog{padding:16px}
 #abortRace:hover{background:#893443}
 #debug{pointer-events:auto;background:#101b33f5;border:1px solid #ffffff30;border-radius:12px;max-height:72vh;overflow:auto}
 #debug summary{cursor:pointer;text-align:right;padding:9px 90px 9px 13px;color:#d5ff46;font-size:14px}
+#debug label{position:sticky;left:0;width:fit-content;display:flex;align-items:center;gap:5px;padding:0 10px 7px;font:600 13px Arial,sans-serif;cursor:pointer}
+#debug input{accent-color:#69ffae}
+#debug thead{position:sticky;top:0;background:#172542;z-index:1}
+#debug .statuses td{border:0;text-align:left;white-space:normal;padding-top:0}
+#debug .statuses span{display:inline-block;border-radius:5px;padding:3px 7px;margin:2px 4px 2px 0;background:#ffffff12;color:#deebff;font:600 12px Arial,sans-serif}
+#debug .statuses .gain{background:#134436;color:#89ffbd}
+#debug .statuses .bad{background:#562b39;color:#ffbab3}
+#debug .statuses .warn{background:#514328;color:#ffe190}
+#debug .statuses .model{background:#183f66;color:#a2deff}
+#debug .statuses .skill{background:#40326e;color:#dfc5ff}
 #debug table{border-collapse:collapse;font:600 14px monospace;text-align:right;white-space:nowrap}
 #debug th,#debug td{padding:5px 9px;border-top:1px solid #ffffff24}
 #debug th{font:700 12px Arial,sans-serif;color:#c2d1ed;text-align:right}

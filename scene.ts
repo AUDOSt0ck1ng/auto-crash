@@ -1,3 +1,4 @@
+import {jeepBody} from './jeep'
 import * as T from 'three'
 import {carShell} from './carShell'
 import type {Paint} from './paint'
@@ -172,7 +173,33 @@ function agileCar(color:string){
   return shell
 }
 const duckWheelScale=.76
+const jeepWheelScale=1.25,jeepWidthScale=1.5
 const wheelRadius=.55
+const roadDepth=.022,jeepDepth=.065
+function treadGeometry(count:number,depth:number,width:number){
+  return mergeGeometries(Array.from({length:count},(_,i)=>
+    new T.BoxGeometry(.46,depth,width).rotateY(i%2?.18:-.18)
+      .translate(0,wheelRadius,0).rotateX(i*2*Math.PI/count)))
+}
+const roadBlocks=24,jeepBlocks=16,ventCount=5
+const roadTread=treadGeometry(roadBlocks,roadDepth,.067)
+const jeepTread=treadGeometry(jeepBlocks,jeepDepth,.105)
+const rubber=new T.MeshLambertMaterial({color:dark})
+const treadMaterial=new T.MeshLambertMaterial({color:0x303848})
+
+// Keep each frame below half a tread pitch, even when a frame is dropped.
+// Match the rolling distance at low speed, then ease into the visual limit.
+function wheelStep(radians:number,blocks:number,dt:number){
+  const limit=2*Math.PI/blocks*.44*Math.min(1,60*dt)
+  if(limit<=0 || radians<=0)return 0
+  const knee=limit*.45
+  if(radians<=knee)return radians
+  return knee+(limit-knee)*(radians-knee)/(radians+limit-2*knee)
+}
+const vents=mergeGeometries(Array.from({length:ventCount},(_,i)=>
+  new T.CylinderGeometry(.052,.052,.018,8).rotateZ(Math.PI/2)
+    .translate(0,.235,0).rotateX(i*2*Math.PI/ventCount)))
+const tireGeometry=new T.CylinderGeometry(wheelRadius,wheelRadius,.46,48).rotateZ(Math.PI/2)
 const label=document.createElement('canvas')
 label.width=256
 label.height=88
@@ -255,6 +282,49 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
     marks.instanceMatrix.needsUpdate=true
   }
 }
+function makeWheel(s:number,pattern:T.BufferGeometry){
+  const rotor=new T.Group()
+  const tire=new T.Mesh(tireGeometry,rubber)
+  const tread=new T.Mesh(pattern,treadMaterial)
+  const holes=new T.Mesh(vents,rubber)
+  holes.position.x=s*.263
+  rotor.add(tire,tread,holes)
+  box(rotor,0xffb342,s*.231,.403,0,.015,.105,.048)
+  for(const [x,r,c] of [[.235,.32,white],[.26,.17,0x42495c]]){
+    const disc=mesh(rotor,new T.CylinderGeometry(r,r,.055,32),c,s*x,0,0)
+    disc.rotation.z=Math.PI/2
+    if(c===white)disc.name='rim'
+  }
+  return {rotor,tread}
+}
+
+// Sample both sides in race coordinates so the outline follows bends,
+// independently of chassis yaw, suspension and portal scaling.
+function collisionOutline(){
+  const geometry=new T.BufferGeometry()
+  const points=new T.BufferAttribute(new Float32Array(10*3),3)
+  geometry.setAttribute('position',points)
+  const line=new T.LineLoop(geometry,new T.LineBasicMaterial({depthTest:false,depthWrite:false,transparent:true}))
+  line.visible=false
+  line.frustumCulled=false
+  line.renderOrder=90
+  scene.add(line)
+  return line
+}
+function drawOutline(line:ReturnType<typeof collisionOutline>,c:Race['cars'][number]){
+  const points=line.geometry.getAttribute('position')
+  for(let i=0;i<5;i++){
+    const d=gridPosition(c.d+c.box.length*(i/4-.5))
+    for(const side of [-1,1]){
+      const {pos}=pose(d,c.x+side*c.box.width/2)
+      points.setXYZ(side<0?i:9-i,pos.x,.15,pos.z)
+    }
+  }
+  points.needsUpdate=true
+  line.material.color.set(c.impact?0xff5145:0x69ffae)
+  line.visible=true
+}
+
 const cars=colors.map((color,id)=>{
   const root=new T.Group(), body=new T.Group()
   scene.add(root)
@@ -268,30 +338,59 @@ const cars=colors.map((color,id)=>{
   const standard=carShell(color,'standard')
   // Leave clearance above the fixed wheels when the sprung body rolls.
   standard.position.y=agile.position.y=.11
-  body.add(agile,duck,standard)
+  const jeep=jeepBody(color)
+  const spare=makeWheel(1,jeepTread).rotor
+  spare.rotation.y=Math.PI/2
+  spare.scale.set(jeepWheelScale*jeepWidthScale,jeepWheelScale,jeepWheelScale)
+  spare.position.set(0,1.72,-2.28)
+  jeep.add(spare)
+  body.add(agile,duck,standard,jeep)
   const miss=new T.Sprite(missMaterial)
   miss.scale.set(3,1,1)
   miss.renderOrder=100
   root.add(miss)
   const inflatable=duckBody(duck,id===2?0xef273d:color)
   duck.position.y=wheelRadius*(duckWheelScale-1)
-  const wheels:T.Group[]=[]
+  const wheels:T.Group[]=[],rolling:ReturnType<typeof makeWheel>[]=[]
+  let wheelAngle=0,lastDistance=0
   for(const s of [-1,1]){
     for(const z of [-1.03,1.03]){
       const wheel=new T.Group()
       wheel.position.set(s,.1,z)
       chassis.add(wheel)
       wheels.push(wheel)
-      for(const [x,r,c] of [[0,wheelRadius,dark],[.235,.32,white],[.26,.17,0x42495c]]){
-        const disc=mesh(wheel,new T.CylinderGeometry(r,r,x===0?.46:.055,16),c,s*x,wheelRadius,0)
-        disc.rotation.z=Math.PI/2
-        if(c===white)disc.name='rim'
-      }
+      // Keep the smoke emitter at ground level and spin around the axle.
+      const parts=makeWheel(s,roadTread)
+      wheel.add(parts.rotor)
+      rolling.push(parts)
     }
   }
   const entry=portal(),exit=portal()
   scene.add(entry.disc,exit.disc)
-  return {trail:driftTrail(root,wheels),chassis,root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
+  function showModel(model:keyof typeof looks,distance=0,dt=0,reset=false){
+    standard.visible=model==='standard'
+    agile.visible=model==='agile'
+    duck.visible=model==='duck'
+    jeep.visible=model==='jeep'
+    const scale=jeep.visible?jeepWheelScale:duck.visible?duckWheelScale:1
+    const radius=wheelRadius+(jeep.visible?jeepDepth:roadDepth)/2
+    const travel=distance-lastDistance
+    lastDistance=distance
+    if(reset || !dt)wheelAngle=0
+    else wheelAngle+=wheelStep(travel/(radius*scale),jeep.visible?jeepBlocks:roadBlocks,dt)
+    for(const {rotor,tread} of rolling){
+      tread.geometry=jeep.visible?jeepTread:roadTread
+      rotor.position.y=radius
+      rotor.rotation.x=wheelAngle
+    }
+    for(const wheel of wheels){
+      wheel.scale.set(jeep.visible?scale*jeepWidthScale:scale,scale,scale)
+      wheel.position.x=Math.sign(wheel.position.x)*(jeep.visible?1.01:1)
+      wheel.position.z=Math.sign(wheel.position.z)*(jeep.visible?1.17:1.03)
+      wheel.position.y=.1
+    }
+  }
+  return {outline:collisionOutline(),showModel,jeep,trail:driftTrail(root,wheels),chassis,root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
 })
 export function applyPaint(id:number,{model:kind,colors:palette}:Paint){
   const car=cars[id], model=looks[kind]
@@ -316,11 +415,8 @@ export function previewPaint(kind:Paint['model'],area:HTMLElement,yaw:number){
   const {left,top,width,height}=area.getBoundingClientRect()
   if(!width||!height)return
   cars.forEach(({root},i)=>root.visible=i===0)
-  const {root,body,duck,standard,agile,wheels}=cars[0]
-  duck.visible=model==='duck'
-  standard.visible=model==='standard'
-  agile.visible=model==='agile'
-  for(const wheel of wheels)wheel.scale.setScalar(duck.visible?duckWheelScale:1)
+  const {root,body}=cars[0]
+  cars[0].showModel(model)
   for(const car of cars)car.trail(null,0)
   cars[0].chassis.rotation.y=0
   body.rotation.set(0,0,0)
@@ -336,12 +432,14 @@ export function previewPaint(kind:Paint['model'],area:HTMLElement,yaw:number){
 }
 let smokeRace:Race|undefined
 let angle=0
-export function render(race:Race,mode:number,id:number,zoom:number,dt:number,snap:boolean,orbit:{yaw:number,pitch:number},countdown=0){
-  if(smokeRace!==race){
+export function render(race:Race,mode:number,id:number,zoom:number,dt:number,snap:boolean,orbit:{yaw:number,pitch:number},countdown=0,showBoxes=false){
+  const newRace=smokeRace!==race
+  if(newRace){
     for(const car of cars)car.trail(null,0)
     smokeRace=race
   }
-  cars.forEach(({root,entry,exit},i)=>{
+  cars.forEach(({root,entry,exit,outline},i)=>{
+    outline.visible=false
     root.visible=i<race.cars.length
     entry.disc.visible=exit.disc.visible=false
   })
@@ -365,8 +463,8 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
         if(c.id===id && c.jumpTick>race.tick-dt*hz-1)snap=true
       }
     }
+    if(showBoxes && race.tick>=c.startTick && !isFinite(c.time))drawOutline(cars[i].outline,c)
     const look=looks[c.model]
-    cars[i].duck.visible=look==='duck'
     const {miss,inflatable}=cars[i]
     const age=(race.tick-c.missTick)/hz
     miss.visible=age>=0 && age<.7
@@ -378,11 +476,10 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
       const wobble=.09*q*Math.sin(q*18)+.05*c.gust*Math.sin(time*31+i)
       inflatable(loss,c.v,c.dashLeft>0,time,dt,wobble,T.MathUtils.clamp(-c.acceleration/25,0,1),c.curve?1:c.vx/6)
     }
-    for(const wheel of cars[i].wheels)wheel.scale.setScalar(c.model==='duck'?duckWheelScale:1)
-    cars[i].standard.visible=look==='standard'
-    cars[i].agile.visible=look==='agile'
     const coast=Math.min(1,Math.max(0,race.tick/hz-c.time)/1.5)
-    const {pos,yaw}=pose(gridPosition(c.d)+18*coast*(2-coast),T.MathUtils.lerp(c.x,4.8-i*3.2,coast))
+    const distance=gridPosition(c.d)+18*coast*(2-coast)
+    cars[i].showModel(look,distance,dt,newRace)
+    const {pos,yaw}=pose(distance,T.MathUtils.lerp(c.x,4.8-i*3.2,coast))
     root.position.copy(pos)
     root.rotation.y=yaw
     const chassis=cars[i].chassis

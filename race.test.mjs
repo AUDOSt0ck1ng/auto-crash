@@ -160,7 +160,7 @@ test('chassis and tuning apply per car, including side impact loss',()=>{
   const [a,b]=r.cars
   assert.ok(a.spec.top>b.spec.top && a.spec.turn<b.spec.turn)
   assert.ok(a.spec.lanePenalty<.02)
-  Object.assign(a,{x:2.56,aim:-1.6,v:25})
+  Object.assign(a,{x:(a.box.width+b.box.width)/2+.01,aim:-1.6,v:25})
   Object.assign(b,{x:0,aim:1.6,v:25})
   r.cars.length=2
   r.step()
@@ -177,6 +177,17 @@ test('reject unknown models, invalid parts and out-of-budget tuning',()=>{
   }
 })
 
+test('ruleset 23 releases each occupied grid slot on its scheduled tick',()=>{
+  for(const count of [2,3,4]){
+    const race=new Race(solo(42,0,count))
+    const ticks=[0,14,29,39].slice(0,count)
+    assert.deepEqual(race.cars.map(c=>c.startTick),ticks)
+    for(let tick=0;tick<=ticks.at(-1);tick++){
+      race.step()
+      race.cars.forEach((c,i)=>assert.equal(c.d>0,tick>=ticks[i]))
+    }
+  }
+})
 test('delayed starter stays still until the specified tick',()=>{
   const r=pair()
   const c=r.cars[1]
@@ -562,7 +573,7 @@ test('a duck MISS does not interrupt a charging portal',()=>{
   const r=staged(cfg),[a,b]=r.cars
   r.tick=1
   Object.assign(a,{charge:chargeTicks,warpUses:1,nextWarpLap:5,hits:9,size:.4,d:length,v:40,x:1.6,aim:1.6})
-  Object.assign(b,{d:length+4.11,v:20,x:1.6,aim:1.6})
+  Object.assign(b,{d:length+(a.box.length+b.box.length)/2+.01,v:20,x:1.6,aim:1.6})
   r.step()
   assert.equal(a.misses,1)
   assert.equal(a.warpHits,0)
@@ -835,5 +846,76 @@ test('only ruleset 20 dash ducks recharge faster and skip the dash tire surcharg
     r.step()
     assert.ok(c.dashLeft)
     assert.ok(Math.abs(tire-c.tire-wear/hz)<1e-9)
+  }
+})
+
+import {liveStatus} from './telemetry.ts'
+test('debug tags combine active effects and clear at the finish',()=>{
+  const cfg=solo(1,0)
+  cfg.cars[0].model='jeep'
+  const race=new Race(cfg),car=race.cars[0]
+  const labels=()=>liveStatus(car,race).map(tag=>tag.text)
+  assert.deepEqual(labels(),['等待起跑'])
+  Object.assign(car,{startTick:-1,curve:true,capacity:20,demand:24,boost:true,boostLeft:hz-1,impact:12,acceleration:-5})
+  assert.deepEqual(labels(),['過彎','四輪驅動','渦輪增壓 1.0s','抓地力超載','側撞 0.1s'])
+  car.time=20
+  assert.deepEqual(labels(),['完賽'])
+})
+test('debug tags distinguish braking, duck leakage and a recent dodge',()=>{
+  const cfg=solo(1,0)
+  cfg.cars[0].model='duck'
+  const race=new Race(cfg),car=race.cars[0]
+  Object.assign(car,{startTick:-1,braking:true,size:.7,hits:8,missTick:0})
+  const labels=liveStatus(car,race).map(tag=>tag.text)
+  for(const label of ['煞車','尺寸 70%','閃避','再撞 3 次漏氣'])assert.ok(labels.includes(label))
+})
+
+test('wide jeep contact uses both widths and keeps adjacent lanes clear',()=>{
+  for(const [other,version,limit] of [['jeep',21,3.1],['standard',21,2.825],['jeep',20,2.55]]){
+    for(const distance of [limit-.01,limit+.01,3.2]){
+      const [a,b]=sideHit(['jeep',other],version,([a])=>{a.x=a.aim=distance})
+      assert.equal(a.hits,distance<limit?1:0)
+      assert.ok(Math.abs(a.x-b.x-Math.max(distance,limit))<1e-6)
+      assert.ok(a.box.width<3.2)
+      assert.ok(Math.abs(a.edge+a.box.width/2-6.925)<1e-6)
+    }
+  }
+})
+
+test('agile side clearance changes only from ruleset 22',()=>{
+  for(const version of [21,22]){
+    const [a,b]=sideHit(['standard','agile'],version,([a,b])=>{
+      Object.assign(a,{x:2.56,aim:-1.6})
+      b.aim=1.6
+    })
+    assert.equal(a.hits,version===21?1:0)
+    assert.equal(b.box.width,version===21?2.55:2.30)
+  }
+})
+test('duck contact dimensions and wall clearance follow each leak stage',()=>{
+  for(const version of [21,22]){
+    const [duck]=weighed(['duck','standard'],version).cars
+    for(const [size,scale] of [[1,1],[.85,.925],[.70,.85],[.55,.775],[.40,.7]]){
+      duck.size=size
+      assert.ok(Math.abs(duck.box.width-(version===21?2.55:2.55*scale))<1e-9)
+      assert.ok(Math.abs(duck.box.length-(version===21?4.1:3.8*scale))<1e-9)
+      assert.ok(Math.abs(duck.edge+duck.box.width/2-6.925)<1e-9)
+    }
+  }
+})
+test('rear contact uses both vehicle lengths for detection and separation',()=>{
+  for(const [models,limit] of [[['agile','duck'],3.9],[['jeep','agile'],4.05],[['duck','duck'],3.8]]){
+    for(const distance of [limit+.01,limit+.3]){
+      const r=weighed(models),[a,b]=r.cars
+      r.tick=1
+      Object.assign(a,{v:40,x:0,aim:0})
+      Object.assign(b,{v:20,x:0,aim:0,d:distance})
+      r.step()
+      assert.equal(a.hits,distance<limit+.1?1:0)
+      if(a.hits){
+        assert.ok(a.rearImpact)
+        assert.ok(Math.abs(b.d-a.d-limit)<1e-9)
+      }
+    }
   }
 })

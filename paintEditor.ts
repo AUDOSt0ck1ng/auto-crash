@@ -88,7 +88,7 @@ export function editPaint(model:Model,onClose:()=>void){
       draft=defaultPaint(model)
       for(const zone of zones(model)){
         if(zone==='glass')continue
-        draft.colors[zone]=zone==='body'||(zone==='roof'&&looks[model]==='standard')?base:accent
+        draft.colors[zone]=zone==='body'||(zone==='roof'&&(looks[model]==='standard'||looks[model]==='jeep'))?base:accent
       }
       update()
     }
