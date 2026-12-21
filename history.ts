@@ -1,20 +1,33 @@
 import type {Race,RaceConfig} from './race.ts'
 import {isSupported,simulator} from './rulesets/index.ts'
+import {parsePaint,type Paint} from './paint.ts'
 
-// The config alone replays a race exactly. Results are kept only to label the list.
-export type RaceRecord={version:1,savedAt:string,config:RaceConfig,results:{id:number,time:number,hits:number}[]}
+// The config alone replays a race exactly. Results are kept only to label the list. look is how
+// the player's car (id 0) looked, so a replay shows it again; it never affects the race.
+export type RaceRecord={version:1,savedAt:string,config:RaceConfig,results:{id:number,time:number,hits:number}[],look?:Paint}
 export const historyLimit=10
 export const historyKey='auto-crash.history'
 
-export function createRecord(config:RaceConfig,race:Race,savedAt=new Date()):RaceRecord{
-  return {version:1,savedAt:savedAt.toISOString(),config:structuredClone(config),
+export function createRecord(config:RaceConfig,race:Race,savedAt=new Date(),look?:Paint):RaceRecord{
+  const record:RaceRecord={version:1,savedAt:savedAt.toISOString(),config:structuredClone(config),
     results:race.order.map(({id,time,hits})=>({id,time,hits}))}
+  if(look)record.look=structuredClone(look)
+  return record
+}
+
+// A look that is damaged, names a removed skin or another model is dropped, not fatal: the
+// replay then shows the player's current look.
+function readLook(value:unknown,model:string){
+  try{
+    const look=parsePaint(value)
+    return look.model===model?look:undefined
+  }catch{return undefined}
 }
 
 // Checks a record's shape. checkRecord then lets the record's own ruleset check the race settings.
 export function parseRecord(value:unknown):RaceRecord{
   if(!value || typeof value!=='object' || Array.isArray(value))throw Error('請提供比賽紀錄 JSON 物件')
-  const {version,savedAt,config,results}=value as RaceRecord
+  const {version,savedAt,config,results,look}=value as RaceRecord
   if(version!==1)throw Error('不支援的紀錄版本')
   if(typeof savedAt!=='string' || isNaN(Date.parse(savedAt)))throw Error('紀錄時間無效')
   if(!config || typeof config!=='object')throw Error('缺少比賽設定')
@@ -22,8 +35,11 @@ export function parseRecord(value:unknown):RaceRecord{
   if(!Number.isInteger(config.seed) || config.seed<0 || config.seed>0xffffffff)throw Error('Seed 必須是 0 至 4294967295 的整數')
   if(!Array.isArray(config.cars) || !config.cars.length)throw Error('缺少參賽車輛')
   if(!Array.isArray(results))throw Error('缺少比賽結果')
-  return {version,savedAt,config:structuredClone(config),
+  const record:RaceRecord={version,savedAt,config:structuredClone(config),
     results:results.map(({id,time,hits})=>({id:Number(id),time:Number(time),hits:Number(hits)}))}
+  const shown=look===undefined?undefined:readLook(look,config.cars[0]?.model)
+  if(shown)record.look=shown
+  return record
 }
 
 // Loads the record's own ruleset and builds the race once, so invalid settings fail before the replay starts.

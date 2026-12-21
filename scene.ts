@@ -9,7 +9,7 @@ import {active as rules} from './rulesets/index.ts'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {random,hz,type Race} from './race'
-import {looks} from './vehicles'
+import {modelLooks,template,type Body} from './looks'
 import {straight,radius,length,forest,gridPosition,sample,isBend,runway} from './track'
 import {buildForest} from './forest'
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff']
@@ -367,7 +367,7 @@ const cars=colors.map((color,id)=>{
   }
   const entry=portal(),exit=portal()
   scene.add(entry.disc,exit.disc)
-  function showModel(model:keyof typeof looks,distance=0,dt=0,reset=false){
+  function showModel(model:Body,distance=0,dt=0,reset=false){
     standard.visible=model==='standard'
     agile.visible=model==='agile'
     duck.visible=model==='duck'
@@ -392,8 +392,11 @@ const cars=colors.map((color,id)=>{
   }
   return {outline:collisionOutline(),showModel,jeep,trail:driftTrail(root,wheels),chassis,root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
 })
-export function applyPaint(id:number,{model:kind,colors:palette}:Paint){
-  const car=cars[id], model=looks[kind]
+// The body each painted car wears, so a skin with a body of its own is drawn in the race.
+const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
+export function applyPaint(id:number,{model:kind,skin,colors:palette}:Paint){
+  const car=cars[id], model=template(kind,skin).body
+  worn[id]={model:kind,body:model}
   colors[id]=palette.body
   if(model!=='duck')car[model].repaint(palette)
   car.root.traverse(node=>{
@@ -410,8 +413,8 @@ export function applyPaint(id:number,{model:kind,colors:palette}:Paint){
   })
 }
 const studioCamera=new T.PerspectiveCamera(36,1,.1,150)
-export function previewPaint(kind:Paint['model'],area:HTMLElement,yaw:number){
-  const model=looks[kind]
+export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number){
+  const model=template(kind,skin).body
   const {left,top,width,height}=area.getBoundingClientRect()
   if(!width||!height)return
   cars.forEach(({root},i)=>root.visible=i===0)
@@ -464,7 +467,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
       }
     }
     if(showBoxes && race.tick>=c.startTick && !isFinite(c.time))drawOutline(cars[i].outline,c)
-    const look=looks[c.model]
+    const look=worn[i]?.model===c.model?worn[i]!.body:modelLooks[c.model].body
     const {miss,inflatable}=cars[i]
     const age=(race.tick-c.missTick)/hz
     miss.visible=age>=0 && age<.7

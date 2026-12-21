@@ -1,34 +1,35 @@
-import type {CarConfig} from './vehicles.ts'
+import {zoneLabels,modelLooks,fits,template,type Model,type Zone} from './looks.ts'
 
-export type Model=CarConfig['model']
-export const labels={body:'車身',roof:'車頂',stripe:'條紋',wing:'尾翼',rim:'輪框',glass:'車窗',bill:'鴨嘴'}
-export type Zone=keyof typeof labels
-export type Paint={version:1,model:Model,colors:Partial<Record<Zone,string>> & {body:string,rim:string}}
-const common={body:'#ff492f',rim:'#fffbea'}
-const defaults={
-  standard:{...common,roof:common.body,stripe:'#fffaf0',glass:'#19334e'},
-  agile:{...common,roof:'#172338',wing:'#182035',glass:'#19334e'},
-  duck:{body:'#ffcc08',rim:common.rim,bill:'#ff5519'},
-  jeep:{...common,body:'#5e6b3a',roof:'#5e6b3a',stripe:'#d9cfa8',glass:'#19334e'}
+export type {Model,Zone}
+export const labels=zoneLabels
+// Colours for one template. skin is set when they are for a skin; without it they are the
+// model's own paint, shown when the car wears no skin.
+export type Paint={version:1,model:Model,skin?:string,colors:Partial<Record<Zone,string>> & {body:string,rim:string}}
+
+export function defaultPaint(model:Model,skin?:string):Paint{
+  if(skin!==undefined && !fits(skin,model))throw new RangeError('造型不屬於這個車款')
+  const colors={...template(model,skin).defaults} as Paint['colors']
+  return skin===undefined?{version:1,model,colors}:{version:1,model,skin,colors}
 }
-export function defaultPaint(model:Model):Paint{
-  return {version:1,model,colors:{...defaults[model]}}
-}
-export function zones(model:Model){
-  return Object.keys(defaults[model]) as Zone[]
+export function zones(model:Model,skin?:string){
+  return [...template(model,skin).paintable]
 }
 
 // Validate both imported files and remote player data before applying them.
-export function parsePaint(value:unknown,expected?:Model):Paint{
+// expectedSkin undefined means the model's own paint, so skin colours never land on a bare model.
+export function parsePaint(value:unknown,expected?:Model,expectedSkin?:string):Paint{
   if(!value || typeof value!=='object' || Array.isArray(value))throw Error('請提供塗裝 JSON 物件')
-  const {version,model,colors}=value as Paint
+  const {version,model,skin,colors}=value as Paint
   if(version!==1)throw Error('不支援的塗裝版本')
-  if(typeof model!=='string'||!Object.hasOwn(defaults,model))throw Error('無效的車款')
+  if(typeof model!=='string'||!Object.hasOwn(modelLooks,model))throw Error('無效的車款')
   if(expected && model!==expected)throw Error('車款不符，請先切換到對應車款')
-  const keys=zones(model)
+  const hasSkin=Object.hasOwn(value,'skin')
+  if(hasSkin && (typeof skin!=='string' || !fits(skin,model)))throw Error('造型不屬於這個車款')
+  if(expected && skin!==expectedSkin)throw Error(skin===undefined?'這是車款塗裝，不是造型配色':'造型不符，請先切換到對應造型')
+  const keys=zones(model,skin)
   if(!colors || typeof colors!=='object'||Array.isArray(colors)||Object.keys(colors).length!==keys.length ||
-    Object.keys(value).length!==3)throw Error('塗裝欄位不符')
-  const paint=defaultPaint(model)
+    Object.keys(value).length!==(hasSkin?4:3))throw Error('塗裝欄位不符')
+  const paint=defaultPaint(model,skin)
   for(const key of keys){
     const color=colors[key]
     if(!Object.hasOwn(colors,key)||typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color))

@@ -6,7 +6,9 @@ import {favorites} from './favorites'
 import {simulator,use,newest,active as rules} from './rulesets/index.ts'
 import type {CarConfig} from './vehicles'
 import {render,colors,applyPaint} from './scene'
-import {editPaint,playerPaint,renderEditor} from './paintEditor'
+import {editPaint,playerLook,playerSkin,setPlayerSkin,renderEditor} from './paintEditor'
+import {skinsFor,findSkin} from './looks'
+import type {Paint} from './paint'
 import {models,rollPart} from './vehicles'
 import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage} from './sound'
 import {liveStatus} from './telemetry'
@@ -56,6 +58,8 @@ function configured(seed:number,part:number){
 let current:RaceConfig|undefined
 // False while replaying a loaded file or a favourite, which must not push races out of the recent list.
 let saving=true
+// How the player's car looks in the race on screen, saved with its record.
+let currentLook:Paint|undefined
 function download(record:RaceRecord){
   const link=document.createElement('a')
   link.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(record,null,2))
@@ -142,7 +146,7 @@ function historyDialog(){
   const tabs=[...dialog.querySelectorAll<HTMLButtonElement>('.tabs button')]
   const report=(message:string)=>{status.textContent=message}
   // Only races from the recent list go back into it; loaded files and favourites replay without saving.
-  const replay=(record:RaceRecord,save:boolean)=>{dialog.close();start(record.config,save)}
+  const replay=(record:RaceRecord,save:boolean)=>{dialog.close();start(record.config,save,record.look)}
   const count=async()=>{
     const list=await (await favorites()).list()
     tabs[1].textContent='我的最愛'+(list?` ${list.length}`:'')
@@ -287,7 +291,17 @@ function carPickers(){
   }))
 }
 function updateGrid(){
-  applyPaint(0,playerPaint(carModels[0]))
+  applyPaint(0,playerLook(carModels[0]))
+  // Only skins of this model are offered; the picker hides while the model has none.
+  const choices=skinsFor(carModels[0]),worn=playerSkin(carModels[0])
+  const pick=main.querySelector<HTMLElement>('.skinPick')!,select=pick.querySelector('select')!
+  pick.hidden=!choices.length
+  select.replaceChildren(new Option('不套造型（塗裝）',''),...choices.map(skin=>new Option(skin.name,skin.id)))
+  select.value=worn??''
+  const paintLabel=worn===undefined?`幫${names[0]}換塗裝`:`調整${findSkin(worn)!.name}配色`
+  const paint=main.querySelector<HTMLButtonElement>('#paint')!
+  paint.title=paintLabel
+  paint.querySelector('span')!.textContent=paintLabel
   const marker=main.querySelector<HTMLElement>('#skills em')
   if(marker)marker.style.background=colors[0]
   race.cars.forEach(c=>{c.model=carModels[c.id]})
@@ -356,6 +370,7 @@ function garage(){
         <div class="carHead"><button aria-label="上一款車">${ui.prev}</button><div id="modelName" aria-live="polite"></div><button aria-label="下一款車">${ui.next}</button></div>
         <div id="modelStats"></div>
         <div id="modelNums"></div>
+        <label class="skinPick" hidden>造型<select id="skin"></select></label>
         <details><summary>詳細數據</summary><div id="modelMore"></div></details>
         <button id="paint" aria-haspopup="dialog" title="幫${names[0]}換塗裝">${ui.brush}<span>幫${names[0]}換塗裝</span></button>
       </div>
@@ -381,6 +396,11 @@ function garage(){
   <button id="done" class="go">完成</button></dialog>`
   const go=main.querySelector<HTMLButtonElement>('.actions .go')!
   main.querySelector<HTMLButtonElement>('#paint')!.onclick=()=>editPaint(carModels[0],updateGrid)
+  main.querySelector<HTMLSelectElement>('#skin')!.onchange=e=>{
+    const value=(e.target as HTMLSelectElement).value
+    setPlayerSkin(carModels[0],value||undefined)
+    updateGrid()
+  }
   const dialog=main.querySelector('dialog')!
   const picker=dialog.querySelector<HTMLSelectElement>('#lapCount')!
   picker.value=String(lapCount)
@@ -438,14 +458,16 @@ function garage(){
   refresh()
 }
 // Every race runs on the simulator of its own ruleset, so a replay matches the race it records.
-async function start(config:RaceConfig,save=true){
+// look is the player's car as a replayed record shows it; new races use the current look.
+async function start(config:RaceConfig,save=true,look?:Paint){
   const sim=await simulator(config.version)
   use(sim)
   closePreview()
   saving=save
   current=structuredClone(config)
   race=new sim.Race(structuredClone(config))
-  applyPaint(0,playerPaint(config.cars[0].model))
+  currentLook=look?.model===config.cars[0].model?look:playerLook(config.cars[0].model)
+  applyPaint(0,currentLook)
   active=snap=true
   mode=1
   last=performance.now()+3000
@@ -641,7 +663,7 @@ function frame(now:number){
     if(race.done){
       canvas.classList.remove('orbit')
       active=false
-      const record=createRecord(current!,race)
+      const record=createRecord(current!,race,undefined,currentLook)
       const saved=saving && saveHistory(pushRecord(loadHistory(),record)),replaying=!saving
       main.innerHTML=`<section class="results"><strong>最終排名</strong>${board(true)}
         <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replaying?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
@@ -651,7 +673,7 @@ function frame(now:number){
       void favorites().then(store=>store.list()).then(known=>{
         main.querySelector('.resultActions')?.append(favoriteButton(record,known??[],message=>{note.textContent=message},undefined,true))
       })
-      main.querySelector<HTMLButtonElement>('#replay')!.onclick=()=>start(record.config,!replaying)
+      main.querySelector<HTMLButtonElement>('#replay')!.onclick=()=>start(record.config,!replaying,record.look)
       main.querySelector<HTMLButtonElement>('#exportRecord')!.onclick=()=>download(record)
       main.querySelector<HTMLButtonElement>('.results .go')!.onclick=garage
       main.querySelector('.results')!.append(soundButton)

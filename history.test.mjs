@@ -104,3 +104,19 @@ test('favourites keep races this build cannot replay and never overwrite damaged
   assert.equal(store.data.get(favoritesKey),'{broken')
   assert.equal(store.data.has(favoriteKey(next.entry.id)),false)
 })
+
+test('a record keeps the player car look apart from the race, and drops looks that do not fit',async()=>{
+  const {defaultPaint}=await import('./paint.ts')
+  const base=record(9),model=base.config.cars[0].model
+  const look={...defaultPaint(model),colors:{...defaultPaint(model).colors,body:'#123456'}}
+  const config=structuredClone(base.config)
+  const withLook=createRecord(config,finished(config),new Date(base.savedAt),look)
+  const loaded=parseRecord(JSON.parse(JSON.stringify(withLook)))
+  assert.deepEqual(loaded.look,look)
+  assert.deepEqual(loaded.results,base.results)
+  assert.equal(newFavorite(loaded).entry.id,newFavorite(base).entry.id)
+  const other=model==='duck'?'agile':'duck'
+  for(const bad of [defaultPaint(other),{...look,skin:'removed-skin'},{...look,colors:{body:'red'}},'look'])
+    assert.equal(parseRecord({...withLook,look:bad}).look,undefined)
+  assert.equal(parseRecord(base).look,undefined)
+})
