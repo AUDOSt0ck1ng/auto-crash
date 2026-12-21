@@ -1,0 +1,133 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createServer} from 'node:http'
+import {mkdtempSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {openCommentary,handle,extractLines,cleanLines} from './commentary.mjs'
+import {schedule} from './commentary.ts'
+
+const node=process.execPath
+const agent=(...extra)=>({command:node,args:[join(import.meta.dirname,'test/fake-agent.mjs'),...extra]})
+const digest={laps:2,trackLength:400,duration:10,cars:[],events:[],lapOrder:[],results:[]}
+const key='0123456789abcdef'
+
+function setup(config={}){
+  const dir=mkdtempSync(join(tmpdir(),'commentary-'))
+  const file=join(dir,'commentary.json')
+  const count=join(dir,'count')
+  process.env.FAKE_AGENT_COUNT=count
+  writeFileSync(file,JSON.stringify({agent:'fake',agents:{fake:agent()},
+    tts:{command:node,args:[join(import.meta.dirname,'test/fake-tts.mjs')]},...config}))
+  return {dir,file,count,store:openCommentary({file,root:join(dir,'cache')}),calls:()=>existsSync(count)?readFileSync(count,'utf8').length:0}
+}
+async function serve(store,run){
+  const server=createServer((req,res)=>{req.url=req.url.replace(/^\/api\/commentary/,'')||'/';void handle(store,req,res)})
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  try{await run(`http://127.0.0.1:${server.address().port}/api/commentary`)}finally{server.close()}
+}
+const post=(url,body,headers={})=>fetch(url,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)})
+
+test('creates default config on first read',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'commentary-'))
+  const file=join(dir,'nested','commentary.json')
+  const config=openCommentary({file,root:join(dir,'cache')}).config()
+  assert.ok(existsSync(file))
+  assert.equal(config.agent,'claude')
+  assert.equal(config.voice,'Microsoft Zhiwei')
+  assert.equal('pitch' in config,false)
+  assert.equal(config.rate,'+40%')
+  assert.equal(config.timeoutSec,180)
+  assert.deepEqual(Object.keys(config.agents),['claude','codex'])
+})
+test('extractLines handles fences and prose',()=>{
+  assert.deepEqual(extractLines('好的：\n```json\n[{"t":1,"text":"a"}]\n```'),[{t:1,text:'a'}])
+  assert.throws(()=>extractLines('沒有陣列'))
+})
+test('extractLines takes the last valid array when the prompt is echoed',()=>{
+  assert.deepEqual(extractLines('範例 [{"t":0,"text":"範例"}] 以及 [1,2]\n[{"t":3,"text":"真的"}]'),[{t:3,text:'真的'}])
+})
+test('cleanLines clamps sorts and drops blanks',()=>{
+  assert.deepEqual(cleanLines([{t:1,text:'起跑！'},{t:-5,text:'x'},{t:2,text:'  '},{t:99,text:'太晚'}],10),
+    [{t:0,text:'x'},{t:1,text:'起跑！'},{t:10,text:'太晚'}])
+  assert.equal(cleanLines([{t:0,text:'長'.repeat(80)}],10)[0].text.length,60)
+})
+test('generate caches and shares in-flight calls',async()=>{
+  const {store,calls,dir}=setup()
+  const [a,b]=await Promise.all([store.generate(key,digest,'fake'),store.generate(key,digest,'fake')])
+  const c=await store.generate(key,digest,'fake')
+  assert.equal(calls(),1)
+  assert.deepEqual(a,b)
+  assert.deepEqual(a,c)
+  assert.deepEqual(a.map(l=>l.text),['x','起跑！'])
+  assert.ok(existsSync(join(dir,'cache',key,'script.json')))
+})
+test('a failed voice keeps the script so the agent is not asked again',async()=>{
+  const {store,calls,dir}=setup()
+  const fail=join(dir,'fail')
+  writeFileSync(fail,'')
+  process.env.FAKE_TTS_FAIL=fail
+  try{
+    await assert.rejects(store.generate(key,digest,'fake'))
+    const clips=await store.generate(key,digest,'fake')
+    assert.equal(clips.length,2)
+    assert.equal(calls(),1)
+  }finally{delete process.env.FAKE_TTS_FAIL}
+})
+test('rejects unknown agent and bad key',async()=>{
+  const {store,calls}=setup()
+  await serve(store,async base=>{
+    assert.equal((await post(base,{key,digest,agent:'rm'})).status,400)
+    assert.equal((await post(base,{key:'../x',digest,agent:'fake'})).status,400)
+    assert.equal((await fetch(`${base}/${key}/..%2Fcommentary.json`)).status,404)
+  })
+  assert.equal(calls(),0)
+})
+test('refuses other origins',async()=>{
+  const {store}=setup()
+  await serve(store,async base=>{
+    assert.equal((await post(base,{key,digest,agent:'fake'},{origin:'http://evil.test'})).status,403)
+  })
+})
+test('serves generated clips over http',async()=>{
+  const {store}=setup()
+  await serve(store,async base=>{
+    const res=await post(base,{key,digest,agent:'fake'})
+    assert.equal(res.status,200)
+    const {lines}=await res.json()
+    assert.equal(lines[0].file,`/api/commentary/${key}/00.mp3`)
+    const clip=await fetch(base+lines[0].file.slice('/api/commentary'.length))
+    assert.equal(clip.status,200)
+    assert.equal(clip.headers.get('content-type'),'audio/mpeg')
+  })
+})
+test('missing agent command is reported',async()=>{
+  const {store}=setup({agents:{fake:agent(),ghost:{command:'C:/nope/ghost-agent.exe',args:[]}}})
+  const status=await store.status()
+  assert.deepEqual(status.agents.find(a=>a.name==='ghost'),{name:'ghost',found:false})
+  assert.equal(status.agents.find(a=>a.name==='fake').found,true)
+  assert.equal(status.tts,true)
+  await serve(store,async base=>{
+    const res=await post(base,{key,digest,agent:'ghost'})
+    assert.equal(res.status,502)
+    assert.ok((await res.json()).error)
+  })
+})
+test('timeout kills the agent',async()=>{
+  const {store}=setup({agents:{fake:agent('sleep')},timeoutSec:1})
+  const begin=Date.now()
+  await assert.rejects(store.generate(key,digest,'fake'),/逾時/)
+  assert.ok(Date.now()-begin<5000)
+})
+test('merge writes full.mp3 from schedule',async()=>{
+  const {store,dir}=setup()
+  const clips=await store.generate(key,digest,'fake')
+  await serve(store,async base=>{
+    const res=await post(`${base}/${key}/merge`,{})
+    assert.equal(res.status,200)
+    assert.equal((await res.json()).url,`/api/commentary/${key}/full.mp3`)
+  })
+  assert.ok(existsSync(join(dir,'cache',key,'full.mp3')))
+  const sent=JSON.parse(readFileSync(join(dir,'cache',key,'merge-input.json'),'utf8'))
+  assert.deepEqual(sent,schedule(clips).map(({file,start})=>({file,start})))
+})

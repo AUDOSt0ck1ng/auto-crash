@@ -1,0 +1,244 @@
+// Live commentary served by the Vite dev and preview servers. The page sends a digest of a race
+// it has already simulated; this asks the local coding agent for a script, voices each line with
+// the Windows voice (through uv) and keeps the result under data/commentary/<race key>/, so replays of the
+// same race never ask an agent again. Which programs run is set only in data/commentary.json.
+import {spawn,spawnSync} from 'node:child_process'
+import {existsSync,mkdirSync,readFileSync,writeFileSync,createReadStream} from 'node:fs'
+import {dirname,isAbsolute,join,resolve} from 'node:path'
+import {tmpdir} from 'node:os'
+import {schedule} from './commentary.ts'
+
+export const defaultFile='data/commentary.json'
+export const defaultRoot='data/commentary'
+const keyPattern=/^[0-9a-f]{16}$/
+const clipPattern=/^(\d{2}|full)\.mp3$/
+const maxBody=1<<18
+
+export const defaults={
+  agent:'claude',
+  agents:{
+    claude:{command:'claude',args:['-p','--output-format','text','--tools','','--no-session-persistence']},
+    codex:{command:'codex',args:['exec','--skip-git-repo-check','--ephemeral','-s','read-only','-']}
+  },
+  tts:{command:'uv',args:['run','tools/commentary_tts.py']},
+  voice:'Microsoft Zhiwei',
+  rate:'+40%',
+  persona:'熱血體育台主播，語氣激昂、偶爾吐槽，用台灣用語',
+  timeoutSec:180
+}
+
+// Finds the last JSON array of {t,text} in an agent's answer: answers may wrap it in prose or a
+// code fence, and some agents echo the prompt, whose example comes first.
+export function extractLines(text){
+  const found=[]
+  for(let start=text.indexOf('[');start>=0;start=text.indexOf('[',start+1)){
+    let depth=0,quoted=false,escaped=false
+    for(let i=start;i<text.length;i++){
+      const ch=text[i]
+      if(quoted){
+        if(escaped)escaped=false
+        else if(ch==='\\')escaped=true
+        else if(ch==='"')quoted=false
+      }else if(ch==='"')quoted=true
+      else if(ch==='[')depth++
+      else if(ch===']' && !--depth){
+        try{
+          const value=JSON.parse(text.slice(start,i+1))
+          if(Array.isArray(value) && value.length && value.every(l=>l && typeof l.t==='number' && typeof l.text==='string'))found.push(value)
+        }catch{}
+        break
+      }
+    }
+  }
+  if(!found.length)throw Error('主播的講稿看不懂')
+  return found.at(-1).map(({t,text})=>({t,text}))
+}
+
+export function cleanLines(lines,duration){
+  return lines
+    .map(({t,text})=>({t:Math.min(duration,Math.max(0,Number(t)||0)),text:String(text).trim().slice(0,60)}))
+    .filter(l=>l.text)
+    .sort((a,b)=>a.t-b.t)
+}
+
+export function prompt(digest,persona){
+  return `你是賽車遊戲「全自動肇事」的實況主播。人設：${persona}。
+下面是一場已經跑完的比賽數據（JSON）。events 的 t 是從起跑「GO」開始的秒數，duration 是最後一台車完賽的秒數。
+請寫出這場比賽的轉播講稿，規則：
+- 只輸出一個 JSON 陣列，不要任何其他文字，格式：[{"t":秒數,"text":"台詞"}]
+- 繁體中文、台灣用語，每句 8 到 20 字
+- 主播每秒只念得完約 4 個字：一句 N 字的 t 加上 N/4 秒之後，下一句才能開始；t 不可超過 ${digest.duration}
+- 所有句子的總字數不要超過 ${Math.floor(digest.duration*3)} 字，寧可少講也不要塞滿
+- 依時間涵蓋：起跑、精彩超車、碰撞、技能發動、最後一圈、衝線，最後一句在比賽結束時總結名次
+- 只挑重要的事件講，不必每個事件都講；可以預告即將發生的事，但不要說錯結果
+比賽數據：
+${JSON.stringify(digest)}`
+}
+
+const quote=arg=>/^[\w\-.:\\/=+@%]+$/.test(arg)?arg:`"${arg.replace(/"/g,'\\"')}"`
+// Runs a configured program with input on stdin. On Windows it goes through the shell, so npm's
+// .cmd shims (codex) work; the whole tree is killed on timeout.
+function run({command,args=[]},input,{cwd,timeoutSec}){
+  return new Promise((resolve,reject)=>{
+    const windows=process.platform==='win32'
+    const child=windows?spawn([command,...args].map(quote).join(' '),{cwd,shell:true,windowsHide:true})
+      :spawn(command,args,{cwd})
+    let out='',err='',done=false
+    const finish=(error,value)=>{
+      if(done)return
+      done=true
+      clearTimeout(timer)
+      error?reject(error):resolve(value)
+    }
+    const timer=setTimeout(()=>{
+      if(windows)spawnSync('taskkill',['/pid',String(child.pid),'/T','/F'],{windowsHide:true})
+      else child.kill('SIGKILL')
+      finish(Error(`${command} 逾時（${timeoutSec} 秒）`))
+    },timeoutSec*1000)
+    child.stdout.setEncoding('utf8').on('data',d=>{out+=d})
+    child.stderr.setEncoding('utf8').on('data',d=>{err+=d})
+    child.on('error',error=>finish(Error(`${command} 無法執行：${error.message}`)))
+    child.on('close',code=>code===0?finish(null,out):finish(Error(`${command} 結束代碼 ${code}：${err.trim().slice(-300)}`)))
+    child.stdin.on('error',()=>{})
+    child.stdin.end(input,'utf8')
+  })
+}
+
+function exists(command){
+  if(isAbsolute(command) || command.includes('/') || command.includes('\\'))return existsSync(command)
+  return spawnSync(process.platform==='win32'?'where':'which',[command],{windowsHide:true}).status===0
+}
+
+export function openCommentary({file=defaultFile,root=defaultRoot}={}){
+  const pending=new Map()
+  function config(){
+    if(!existsSync(file)){
+      mkdirSync(dirname(file),{recursive:true})
+      writeFileSync(file,JSON.stringify(defaults,null,2)+'\n')
+    }
+    const saved=JSON.parse(readFileSync(file,'utf8'))
+    return {...defaults,...saved,agents:saved.agents??defaults.agents,tts:saved.tts??defaults.tts}
+  }
+  const folder=key=>join(root,key)
+  const scriptFile=key=>join(folder(key),'script.json')
+  async function create(key,digest,agent){
+    const settings=config()
+    const program=settings.agents[agent]
+    if(!program)throw Error('未設定的主播：'+agent)
+    const options={cwd:tmpdir(),timeoutSec:settings.timeoutSec}
+    const ask=()=>run(program,prompt(digest,settings.persona),options).then(extractLines)
+    // The script cost tokens: keep it, so a voice failure retries only the voice.
+    const linesFile=join(folder(key),'lines.json')
+    let lines
+    if(existsSync(linesFile))lines=JSON.parse(readFileSync(linesFile,'utf8'))
+    else{
+      lines=cleanLines(await ask().catch(ask),digest.duration)
+      writeFileSync(linesFile,JSON.stringify(lines))
+    }
+    const job={voice:settings.voice,rate:settings.rate,lines}
+    const speak={command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(folder(key))]}
+    const out=await run(speak,JSON.stringify(job),{cwd:process.cwd(),timeoutSec:settings.timeoutSec})
+    const clips=JSON.parse(out.slice(out.indexOf('[')))
+    writeFileSync(scriptFile(key),JSON.stringify(clips))
+    return clips
+  }
+  return {
+    config,
+    async status(){
+      const settings=config()
+      return {enabled:true,agent:settings.agent,
+        agents:Object.entries(settings.agents).map(([name,program])=>({name,found:exists(program.command)})),
+        tts:exists(settings.tts.command),configFile:resolve(file)}
+    },
+    generate(key,digest,agent){
+      if(existsSync(scriptFile(key)))return Promise.resolve(JSON.parse(readFileSync(scriptFile(key),'utf8')))
+      if(!pending.has(key)){
+        mkdirSync(folder(key),{recursive:true})
+        pending.set(key,create(key,digest,agent).finally(()=>pending.delete(key)))
+      }
+      return pending.get(key)
+    },
+    async merge(key){
+      const out=join(folder(key),'full.mp3')
+      if(existsSync(out))return out
+      if(!existsSync(scriptFile(key)))throw Error('沒有這場的講稿')
+      const slots=schedule(JSON.parse(readFileSync(scriptFile(key),'utf8'))).map(({file,start})=>({file,start}))
+      const settings=config()
+      await run({command:settings.tts.command,args:[...settings.tts.args,'merge',resolve(folder(key)),resolve(out)]},JSON.stringify(slots),
+        {cwd:process.cwd(),timeoutSec:settings.timeoutSec})
+      return out
+    },
+    file(key,name){
+      const path=join(folder(key),name)
+      return keyPattern.test(key) && clipPattern.test(name) && existsSync(path)?path:null
+    }
+  }
+}
+
+function body(req){
+  return new Promise((resolve,reject)=>{
+    let size=0
+    const chunks=[]
+    req.on('data',chunk=>{
+      size+=chunk.length
+      if(size>maxBody)reject(Error('too large'))
+      else chunks.push(chunk)
+    })
+    req.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}'))}catch(error){reject(error)}})
+    req.on('error',reject)
+  })
+}
+function send(res,status,data){
+  res.statusCode=status
+  res.setHeader('content-type','application/json; charset=utf-8')
+  res.setHeader('cache-control','no-store')
+  res.end(JSON.stringify(data))
+}
+const url=(key,file)=>`/api/commentary/${key}/${file}`
+const validDigest=d=>d && typeof d==='object' && Number.isFinite(d.duration) && d.duration>0
+
+// Handles a request whose URL is relative to /api/commentary.
+export async function handle(store,req,res){
+  const origin=req.headers.origin
+  if(origin && URL.parse(origin)?.host!==req.headers.host)return send(res,403,{error:'forbidden'})
+  const path=(req.url??'/').split('?')[0]
+  const parts=path.split('/').filter(Boolean)
+  let input
+  try{
+    if(req.method==='POST')input=await body(req)
+  }catch{return send(res,400,{error:'invalid'})}
+  try{
+    if(req.method==='GET' && parts.length===1 && parts[0]==='status')return send(res,200,await store.status())
+    if(req.method==='POST' && !parts.length){
+      const {key,digest,agent}=input
+      if(!keyPattern.test(key) || !validDigest(digest) || typeof agent!=='string' || !Object.hasOwn(store.config().agents,agent))return send(res,400,{error:'invalid'})
+      const clips=await store.generate(key,digest,agent)
+      return send(res,200,{lines:clips.map(c=>({...c,file:url(key,c.file)}))})
+    }
+    if(req.method==='POST' && parts.length===2 && parts[1]==='merge'){
+      if(!keyPattern.test(parts[0]))return send(res,400,{error:'invalid'})
+      await store.merge(parts[0])
+      return send(res,200,{url:url(parts[0],'full.mp3')})
+    }
+    if(req.method==='GET' && parts.length===2){
+      const file=store.file(parts[0],decodeURIComponent(parts[1]))
+      if(!file)return send(res,404,{error:'not found'})
+      res.statusCode=200
+      res.setHeader('content-type','audio/mpeg')
+      res.setHeader('cache-control','no-store')
+      return createReadStream(file).pipe(res)
+    }
+    return send(res,404,{error:'not found'})
+  }catch(error){
+    return send(res,502,{error:error.message})
+  }
+}
+
+export function commentaryPlugin(options){
+  let store
+  const mount=server=>{
+    store??=openCommentary(options)
+    server.middlewares.use('/api/commentary',(req,res)=>{void handle(store,req,res)})
+  }
+  return {name:'commentary',configureServer:mount,configurePreviewServer:mount}
+}

@@ -42,7 +42,7 @@
 | A＋結束後合併 | 兼得 A 的對時與 B 的單檔分享 | **使用者選定** |
 | 邊比賽邊生成 | 不必等待；複雜，且使用者已接受用跑馬燈／動畫擋等待 | 不採用 |
 
-TTS 引擎：使用者選定 **edge-tts（微軟神經語音，免費、需上網）**。
+TTS 引擎：原本選定 edge-tts（微軟神經語音，免費、需上網），實測時微軟服務反覆中斷連線，使用者決定**改用 Windows 內建語音**（WinRT `SpeechSynthesizer`，Hanhan／Yating／Zhiwei，本機合成、不連網）。edge-tts 的重試改動收在 `git stash`（"edge-tts: per-line retry and lower concurrency"），原版在 commit `be3a727`。
 
 ## 設計
 
@@ -75,9 +75,8 @@ TTS 引擎：使用者選定 **edge-tts（微軟神經語音，免費、需上�
     "codex":  {"command": "codex",  "args": ["exec", "-"]}
   },
   "uv": "uv",
-  "voice": "zh-TW-YunJheNeural",
-  "rate": "+10%",
-  "pitch": "+0Hz",
+  "voice": "Microsoft Zhiwei",
+  "rate": "+40%",
   "persona": "熱血體育台主播，語氣激昂、偶爾吐槽，用台灣用語",
   "timeoutSec": 180
 }
@@ -97,7 +96,7 @@ TTS 引擎：使用者選定 **edge-tts（微軟神經語音，免費、需上�
 
 ## 我做的決定（可推翻）
 
-- 預設聲音 `zh-TW-YunJheNeural`（男聲，偏體育主播）、語速 +10%、熱血主播人設。聲音細節之後可再調整。
+- 預設聲音 Windows `Microsoft Zhiwei`（男聲）、語速 +40%（內建語音偏慢）、熱血主播人設；提示詞告訴 agent 每秒約 4 字的預算。
 - 快取鍵用 config 雜湊，所以同一場不論誰重播都共用同一份講稿。
 - 落後超過 4 秒的句子直接丟掉。
 - 加字幕（無聲環境也看得到）。
