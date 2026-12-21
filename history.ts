@@ -48,3 +48,73 @@ export function saveHistory(list:RaceRecord[],storage:Pick<Storage,'setItem'>=lo
 export function recordFileName(record:RaceRecord){
   return `auto-crash-${record.config.seed}-${record.savedAt.slice(0,19).replace(/[:T]/g,'')}.json`
 }
+
+// Favourites have no limit and are never dropped. The list holds only a name and a memo per race;
+// each race's JSON is stored under its own key and read only when it is replayed or exported.
+// A race this build cannot replay (a newer or retired ruleset) stays stored as it was, so it
+// can still be exported, and a build that understands it can replay it.
+export const favoritesKey='auto-crash.favorites'
+export const favoriteKey=(id:string)=>`auto-crash.favorite.${id}`
+export type FavoriteEntry={id:string,name:string,memo:string,savedAt:string}
+type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'>
+
+// FNV-1a over the config, so the same race always gets the same id.
+export function favoriteId(record:RaceRecord){
+  const text=JSON.stringify(record.config)
+  let hash=0x811c9dc5
+  for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),0x01000193)>>>0
+  return hash.toString(16).padStart(8,'0')
+}
+
+export function newFavorite(record:RaceRecord){
+  const entry:FavoriteEntry={id:favoriteId(record),name:recordFileName(record).replace(/\.json$/,''),memo:'',savedAt:record.savedAt}
+  return {entry,text:JSON.stringify(record)}
+}
+
+// Null means the stored list is unreadable: callers must not overwrite it.
+export function loadFavorites(storage:Pick<Storage,'getItem'>=localStorage):FavoriteEntry[]|null{
+  try{
+    const text=storage.getItem(favoritesKey)
+    if(text===null)return []
+    const list=JSON.parse(text)
+    return Array.isArray(list)?list:null
+  }catch{return null}
+}
+
+export const isFavorite=(list:FavoriteEntry[],record:RaceRecord)=>{
+  const id=favoriteId(record)
+  return list.some(entry=>entry?.id===id)
+}
+
+function writeList(change:(list:FavoriteEntry[])=>FavoriteEntry[],storage:Store){
+  const list=loadFavorites(storage)
+  if(!list)return false
+  try{storage.setItem(favoritesKey,JSON.stringify(change(list)));return true}
+  catch{return false}
+}
+
+// Newest first; adding a race already in the list moves it to the top.
+export function saveFavorite(entry:FavoriteEntry,text:string,storage:Store=localStorage){
+  try{storage.setItem(favoriteKey(entry.id),text)}catch{return false}
+  if(writeList(list=>[entry,...list.filter(e=>e?.id!==entry.id)],storage))return true
+  storage.removeItem(favoriteKey(entry.id))
+  return false
+}
+
+export function removeFavorite(id:string,storage:Store=localStorage){
+  if(!writeList(list=>list.filter(e=>e?.id!==id),storage))return false
+  storage.removeItem(favoriteKey(id))
+  return true
+}
+
+export const setFavoriteMemo=(id:string,memo:string,storage:Store=localStorage)=>
+  writeList(list=>list.map(e=>e?.id===id?{...e,memo}:e),storage)
+
+export const favoriteText=(id:string,storage:Pick<Storage,'getItem'>=localStorage)=>storage.getItem(favoriteKey(id))
+
+// Reads one stored race on demand.
+export function readFavorite(text:string|null):{record:RaceRecord,error?:undefined}|{record?:undefined,error:string}{
+  if(text===null)return {error:'找不到這場的紀錄資料'}
+  try{return {record:parseRecord(JSON.parse(text))}}
+  catch(error){return {error:error instanceof SyntaxError?'紀錄資料損壞':(error as Error).message}}
+}

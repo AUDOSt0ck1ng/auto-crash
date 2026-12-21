@@ -1,7 +1,8 @@
 import {forest} from './track'
 import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars,dashRules,mass,warpHitLimit,warpLimit,warpInterval} from './race'
 import {duckDashRegen,skillLocked,chargeTicks,type RaceConfig} from './race'
-import {createRecord,loadHistory,parseRecord,pushRecord,recordFileName,saveHistory,type RaceRecord} from './history'
+import {createRecord,loadHistory,parseRecord,pushRecord,recordFileName,saveHistory,historyLimit,isFavorite,newFavorite,readFavorite,type RaceRecord,type FavoriteEntry} from './history'
+import {favorites} from './favorites'
 import type {CarConfig} from './vehicles'
 import {render,colors,applyPaint} from './scene'
 import {editPaint,playerPaint,renderEditor} from './paintEditor'
@@ -33,7 +34,8 @@ const ui={
   refresh:glyph('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>'),
   prev:glyph('<path d="M15 5l-7 7 7 7"/>'),
   next:glyph('<path d="M9 5l7 7-7 7"/>'),
-  go:glyph('<path d="M5 5l7 7-7 7M12 5l7 7-7 7"/>')
+  go:glyph('<path d="M5 5l7 7-7 7M12 5l7 7-7 7"/>'),
+  star:glyph('<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>')
 }
 const fastest=Math.max(...Object.values(models).map(m=>m.top)),grippiest=Math.max(...Object.values(models).map(m=>m.turn))
 let race=new Race(solo(0,0)), mode=0,id=0,zoom=1,snap=true,last=0,active=false
@@ -52,6 +54,8 @@ function configured(seed:number,part:number){
 }
 // The config of the race on screen, kept untouched so the finish can be saved for replay.
 let current:RaceConfig|undefined
+// False while replaying a loaded file or a favourite, which must not push races out of the recent list.
+let saving=true
 function download(record:RaceRecord){
   const link=document.createElement('a')
   link.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(record,null,2))
@@ -66,39 +70,196 @@ function summary(record:RaceRecord){
 function when(savedAt:string){
   return new Date(savedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
 }
+const favoritePage=30
+// Asks in place, next to the star, before a race leaves the favourites. Resolves true to remove it.
+function confirmRemoval(button:HTMLButtonElement){
+  return new Promise<boolean>(resolve=>{
+    const ask=document.createElement('span')
+    ask.className='confirmRemoval'
+    ask.setAttribute('role','group')
+    ask.setAttribute('aria-label','確認移出我的最愛')
+    ask.innerHTML='<small>移出最愛？</small><button class="remove">移出</button><button>取消</button>'
+    const [remove,cancel]=ask.querySelectorAll('button')
+    const finish=(answer:boolean)=>{
+      ask.remove()
+      button.hidden=false
+      button.focus()
+      resolve(answer)
+    }
+    remove.onclick=()=>finish(true)
+    cancel.onclick=()=>finish(false)
+    button.hidden=true
+    button.after(ask)
+    cancel.focus()
+  })
+}
+// A star for the unlimited favourites list. toggle does the storage work and reports whether it succeeded.
+function star(on:boolean,toggle:(on:boolean)=>Promise<boolean>,changed=()=>{},labelled=false){
+  const button=document.createElement('button')
+  button.className='star'
+  const sync=()=>{
+    button.setAttribute('aria-pressed',String(on))
+    button.title=on?'移出我的最愛':'加入我的最愛'
+    button.innerHTML=ui.star+(labelled?`<span>${on?'已加入最愛':'加入最愛'}</span>`:'')
+    if(!labelled)button.setAttribute('aria-label',button.title)
+  }
+  button.onclick=async()=>{
+    if(on && !await confirmRemoval(button))return
+    button.disabled=true
+    const done=await toggle(!on)
+    button.disabled=false
+    if(!done)return
+    on=!on
+    sync()
+    changed()
+  }
+  sync()
+  return button
+}
+const cannotSave='我的最愛無法儲存，請稍後再試'
+// known is the favourites list already fetched for the rows being drawn.
+function favoriteButton(record:RaceRecord,known:FavoriteEntry[],report:(message:string)=>void,changed=()=>{},labelled=false){
+  const {entry,text}=newFavorite(record)
+  return star(isFavorite(known,record),async on=>{
+    const store=await favorites()
+    const done=await (on?store.save(entry,text):store.remove(entry.id))
+    if(!done)report(cannotSave)
+    return done
+  },changed,labelled)
+}
 function historyDialog(){
   const dialog=document.createElement('dialog')
   dialog.id='history'
   dialog.setAttribute('aria-labelledby','historyTitle')
-  dialog.innerHTML=`<strong id="historyTitle">比賽紀錄 · 最近 10 場</strong>
+  dialog.innerHTML=`<strong id="historyTitle">比賽紀錄</strong>
+    <div class="tabs" role="group" aria-label="紀錄分類"><button data-tab="recent">最近 ${historyLimit} 場</button><button data-tab="favorites"></button></div>
     <ol></ol>
     <small class="status" role="status"></small>
-    <div class="historyActions"><button id="loadRecord">讀取 JSON</button><button id="closeHistory" class="go">關閉</button></div>
+    <div class="historyActions"><button id="loadRecord">載入 JSON 重播</button><button id="closeHistory" class="go">關閉</button></div>
     <input type="file" accept=".json,application/json" hidden>`
   const list=dialog.querySelector('ol')!,status=dialog.querySelector('.status')!
   const file=dialog.querySelector<HTMLInputElement>('input[type=file]')!
-  const replay=(record:RaceRecord)=>{dialog.close();start(record.config)}
-  const records=loadHistory()
-  if(!records.length)list.innerHTML='<li class="empty">還沒有完成的比賽</li>'
-  else list.replaceChildren(...records.map(record=>{
+  const tabs=[...dialog.querySelectorAll<HTMLButtonElement>('.tabs button')]
+  const report=(message:string)=>{status.textContent=message}
+  // Only races from the recent list go back into it; loaded files and favourites replay without saving.
+  const replay=(record:RaceRecord,save:boolean)=>{dialog.close();start(record.config,save)}
+  const count=async()=>{
+    const list=await (await favorites()).list()
+    tabs[1].textContent='我的最愛'+(list?` ${list.length}`:'')
+  }
+  const action=(label:string,onclick:()=>void)=>{
+    const button=document.createElement('button')
+    button.textContent=label
+    button.onclick=onclick
+    return button
+  }
+  const row=(title:string,detail:HTMLElement|string,buttons:HTMLElement[])=>{
     const item=document.createElement('li')
-    item.innerHTML=`<div><b>${when(record.savedAt)} · Seed ${record.config.seed}</b><small>${summary(record)}</small></div>
-      <button>重播</button><button>匯出</button>`
-    const [again,save]=item.querySelectorAll('button')
-    again.onclick=()=>replay(record)
-    save.onclick=()=>download(record)
+    item.innerHTML='<div><b></b></div>'
+    item.querySelector('b')!.textContent=title
+    if(typeof detail==='string'){
+      const small=document.createElement('small')
+      small.textContent=detail
+      item.firstElementChild!.append(small)
+    }else item.firstElementChild!.append(detail)
+    item.append(...buttons)
     return item
-  }))
+  }
+  let stopWatching=()=>{}
+  // One favourite: its name and memo only. The race JSON is read when it is replayed or exported.
+  // gone runs after the player confirms removing the race and its row has been taken out.
+  const favoriteRow=(entry:FavoriteEntry,gone:()=>void)=>{
+    const memo=document.createElement('input')
+    memo.className='memo'
+    memo.value=entry.memo??''
+    memo.maxLength=80
+    memo.placeholder='加上備註'
+    memo.setAttribute('aria-label',`${entry.name} 的備註`)
+    memo.onchange=async()=>{if(!await (await favorites()).memo(entry.id,memo.value))report(cannotSave)}
+    let text:string|null=null
+    // The race JSON is fetched on first use only.
+    const load=async()=>text??=await (await favorites()).text(entry.id)
+    const remove=async()=>{
+      const done=await (await favorites()).remove(entry.id)
+      if(!done)report(cannotSave)
+      return done
+    }
+    const open=async(use:(record:RaceRecord)=>void)=>{
+      const found=readFavorite(await load())
+      if(found.record)use(found.record)
+      else report(`${entry.name}：${found.error}`)
+    }
+    const item=row(entry.name,memo,[star(true,remove,()=>{item.remove();gone()}),action('重播',()=>open(record=>replay(record,false))),
+      action('匯出',async()=>{
+        const raw=await load()
+        if(raw===null)return report(`${entry.name}：找不到這場的紀錄資料`)
+        const link=document.createElement('a')
+        link.href='data:application/json;charset=utf-8,'+encodeURIComponent(raw)
+        link.download=entry.name+'.json'
+        link.click()
+      })])
+    return item
+  }
+  // The list is unlimited, so rows are drawn a page at a time as it scrolls.
+  const showFavorites=(known:FavoriteEntry[])=>{
+    list.replaceChildren()
+    const entries=known.filter(e=>typeof e?.id==='string')
+    let shown=0,removed=0
+    const more=document.createElement('li')
+    more.className='more'
+    const watcher=new IntersectionObserver(seen=>{if(seen.some(e=>e.isIntersecting))page()},{root:list})
+    const label=()=>{more.textContent=`已顯示 ${shown-removed} / ${entries.length-removed}`}
+    const gone=()=>{
+      removed++
+      label()
+      void count()
+      if(removed===entries.length)list.innerHTML='<li class="empty">還沒有我的最愛，在紀錄旁點星號加入</li>'
+    }
+    const page=()=>{
+      const rows=entries.slice(shown,shown+favoritePage).map(entry=>favoriteRow(entry,gone))
+      shown+=rows.length
+      more.before(...rows)
+      label()
+      if(shown>=entries.length){watcher.disconnect();more.remove()}
+    }
+    list.append(more)
+    page()
+    if(more.isConnected)watcher.observe(more)
+    stopWatching=()=>watcher.disconnect()
+  }
+  let showing=0
+  const show=async(tab:string)=>{
+    tabs.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)))
+    stopWatching()
+    report('')
+    // A slower answer for a tab the player already left must not replace the newer one.
+    const turn=++showing
+    const known=await (await favorites()).list()
+    if(turn!==showing)return
+    let empty='還沒有完成的比賽'
+    if(tab==='recent'){
+      const records=loadHistory()
+      if(records.length)return list.replaceChildren(...records.map(record=>row(when(record.savedAt),summary(record),
+        [favoriteButton(record,known??[],report,count),action('重播',()=>replay(record,true)),action('匯出',()=>download(record))])))
+    }else{
+      if(known?.length)return showFavorites(known)
+      empty=known?'還沒有我的最愛，在紀錄旁點星號加入':'我的最愛資料無法讀取'
+    }
+    list.innerHTML=`<li class="empty">${empty}</li>`
+  }
+  tabs.forEach(b=>{b.onclick=()=>void show(b.dataset.tab!)})
+  void count()
+  void show('recent')
   dialog.querySelector<HTMLButtonElement>('#loadRecord')!.onclick=()=>file.click()
   file.onchange=async()=>{
     const selected=file.files?.[0]
     file.value=''
     if(!selected)return
-    try{replay(parseRecord(JSON.parse(await selected.text())))}
-    catch(error){status.textContent=error instanceof SyntaxError?'JSON 格式錯誤':(error as Error).message}
+    try{replay(parseRecord(JSON.parse(await selected.text())),false)}
+    catch(error){report(error instanceof SyntaxError?'JSON 格式錯誤':(error as Error).message)}
   }
   dialog.querySelector<HTMLButtonElement>('#closeHistory')!.onclick=()=>dialog.close()
-  dialog.onclose=()=>dialog.remove()
+  dialog.onclose=()=>{stopWatching();dialog.remove()}
   main.append(dialog)
   dialog.showModal()
 }
@@ -274,8 +435,9 @@ function garage(){
   }
   refresh()
 }
-function start(config:RaceConfig){
+function start(config:RaceConfig,save=true){
   closePreview()
+  saving=save
   current=structuredClone(config)
   race=new Race(structuredClone(config))
   applyPaint(0,playerPaint(config.cars[0].model))
@@ -475,12 +637,16 @@ function frame(now:number){
       canvas.classList.remove('orbit')
       active=false
       const record=createRecord(current!,race)
-      const saved=saveHistory(pushRecord(loadHistory(),record))
+      const saved=saving && saveHistory(pushRecord(loadHistory(),record)),replaying=!saving
       main.innerHTML=`<section class="results"><strong>最終排名</strong>${board(true)}
-        <small class="seed">Seed ${record.config.seed} · ${record.config.cars.length} 台 · ${record.config.laps} 圈${saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
+        <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replaying?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
         <div class="resultActions"><button id="replay">重播此場</button><button id="exportRecord">匯出 JSON</button></div>
         <button class="go">重新開始</button></section>`
-      main.querySelector<HTMLButtonElement>('#replay')!.onclick=()=>start(record.config)
+      const note=main.querySelector('.results .seed')!
+      void favorites().then(store=>store.list()).then(known=>{
+        main.querySelector('.resultActions')?.append(favoriteButton(record,known??[],message=>{note.textContent=message},undefined,true))
+      })
+      main.querySelector<HTMLButtonElement>('#replay')!.onclick=()=>start(record.config,!replaying)
       main.querySelector<HTMLButtonElement>('#exportRecord')!.onclick=()=>download(record)
       main.querySelector<HTMLButtonElement>('.results .go')!.onclick=garage
       main.querySelector('.results')!.append(soundButton)

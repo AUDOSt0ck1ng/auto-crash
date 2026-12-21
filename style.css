@@ -281,7 +281,8 @@ main:has(#debug[open]) aside{visibility:hidden}
 main:has(#countdown) aside{visibility:hidden}
 @media(max-width:420px){.raceTools:not(:has(details[open])){transform:scale(.84);transform-origin:top right}}
 .results .seed{display:block;margin-top:10px}
-.resultActions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.resultActions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.resultActions button{padding-inline:6px;white-space:nowrap}
 
 /* Dialogs */
 dialog{pointer-events:auto;width:min(510px,95vw);padding:24px;background:var(--solid)}
@@ -309,6 +310,23 @@ dialog{padding:16px}
 #history li div{margin-right:auto;display:grid;gap:3px;font-size:14px;min-width:0}
 #history li b{font:700 14px var(--ui);color:var(--text)}
 #history li button{flex:none;white-space:nowrap;padding:6px 12px;font-size:13px;box-shadow:none}
+#history .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:14px}
+#history .tabs button{padding:8px;font-size:14px;box-shadow:none}
+#history .tabs button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+#history ol{margin-top:12px}
+#history li .star{padding:6px}
+.confirmRemoval{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.confirmRemoval small{font-size:13px;color:var(--text)}
+.confirmRemoval button{padding:6px 10px;font-size:13px;box-shadow:none}
+.confirmRemoval .remove{background:var(--bad);color:var(--on-accent);border-color:var(--bad)}
+.resultActions .confirmRemoval{grid-column:1/-1;justify-content:center}
+.star[hidden]{display:none}
+.star{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.star .icon{width:18px;height:18px}
+.star[aria-pressed=true] .icon{fill:var(--warn);stroke:var(--warn)}
+#history .memo{width:100%;min-width:0;background:transparent;border:0;border-bottom:1px dashed var(--line);color:var(--muted);font:500 12px var(--ui);padding:2px 0}
+#history .memo:focus{outline:none;border-bottom-color:var(--accent);color:var(--text)}
+#history .more{justify-content:center;color:var(--muted);font-size:13px;background:none}
 #history .empty{justify-content:center;color:var(--muted);font-size:14px}
 #history .status{display:block;min-height:1.2em;color:var(--bad)}
 .historyActions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}

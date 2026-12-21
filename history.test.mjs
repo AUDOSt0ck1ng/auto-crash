@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Race,solo,hz} from './race.ts'
-import {createRecord,parseRecord,pushRecord,loadHistory,saveHistory,historyKey,historyLimit} from './history.ts'
+import {createRecord,parseRecord,pushRecord,loadHistory,saveHistory,historyKey,historyLimit,favoritesKey,favoriteKey,loadFavorites,isFavorite,newFavorite,saveFavorite,removeFavorite,setFavoriteMemo,favoriteText,readFavorite} from './history.ts'
 
 function finished(config){
   const race=new Race(structuredClone(config))
@@ -16,7 +16,7 @@ function record(seed){
 }
 function memory(){
   const data=new Map()
-  return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),data}
+  return {getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k),data}
 }
 
 test('a saved record replays to the same finish after JSON transport',()=>{
@@ -62,4 +62,40 @@ test('imports reject wrong rulesets, seeds and car settings',()=>{
     {...good,results:undefined}]){
     assert.throws(()=>parseRecord(bad))
   }
+})
+
+test('favourites list only names and memos, keep each race apart and have no limit',()=>{
+  const store=memory()
+  const races=Array.from({length:historyLimit+3},(_,i)=>record(i+1))
+  for(const race of races){const {entry,text}=newFavorite(race);assert.ok(saveFavorite(entry,text,store))}
+  const list=loadFavorites(store)
+  assert.equal(list.length,historyLimit+3)
+  assert.deepEqual(Object.keys(list[0]).sort(),['id','memo','name','savedAt'])
+  assert.ok(!store.data.get(favoritesKey).includes('partSeed'))
+  assert.ok(isFavorite(list,{...races[2],savedAt:new Date().toISOString()}))
+  assert.deepEqual(readFavorite(favoriteText(list.at(-1).id,store)).record,races[0])
+  assert.ok(setFavoriteMemo(list[0].id,'鴨子翻車',store))
+  assert.equal(loadFavorites(store)[0].memo,'鴨子翻車')
+  const {entry,text}=newFavorite(races[2])
+  assert.ok(saveFavorite(entry,text,store))
+  assert.equal(loadFavorites(store).length,historyLimit+3)
+  assert.ok(removeFavorite(entry.id,store))
+  assert.equal(loadFavorites(store).length,historyLimit+2)
+  assert.equal(store.data.has(favoriteKey(entry.id)),false)
+})
+
+test('favourites keep races this build cannot replay and never overwrite damaged storage',()=>{
+  const store=memory()
+  const good=record(6),future={...good,config:{...good.config,version:999}}
+  const {entry,text}=newFavorite(future)
+  assert.ok(saveFavorite(entry,text,store))
+  assert.ok(readFavorite(favoriteText(entry.id,store)).error)
+  assert.equal(favoriteText(entry.id,store),text)
+  assert.ok(readFavorite(null).error)
+  store.setItem(favoritesKey,'{broken')
+  assert.equal(loadFavorites(store),null)
+  const next=newFavorite(good)
+  assert.equal(saveFavorite(next.entry,next.text,store),false)
+  assert.equal(store.data.get(favoritesKey),'{broken')
+  assert.equal(store.data.has(favoriteKey(next.entry.id)),false)
 })
