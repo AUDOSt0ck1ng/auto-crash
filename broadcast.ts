@@ -1,6 +1,6 @@
 import type {Simulator} from './rulesets/index.ts'
 import type {RaceConfig} from './race.ts'
-import {digest,raceKey,schedule,due,lead,type Clip,type Slot} from './commentary.ts'
+import {digest,raceKey,schedule,due,lead,resume,type Clip,type Slot} from './commentary.ts'
 import {loadVoice,playVoice} from './sound.ts'
 
 // The page side of live commentary: settings, asking the dev server, and playing lines on time.
@@ -44,6 +44,14 @@ export class Broadcast{
   stop(){
     for(const stop of this.stops)stop()
     this.stops=[]
+  }
+  // The replay jumped to seconds since GO: cut the voice and pick up the line on air mid-way.
+  seek(seconds:number){
+    this.stop()
+    const {played,airing}=resume(this.slots,seconds)
+    this.played=played
+    const buffer=airing && this.buffers.get(airing.slot)
+    if(buffer)this.stops.push(playVoice(buffer,airing!.offset))
   }
   async merge(){
     const res=await fetch(`/api/commentary/${this.key}/merge`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'})

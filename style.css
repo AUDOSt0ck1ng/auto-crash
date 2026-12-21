@@ -417,6 +417,27 @@ main:has(#paintEditor[open])>:not(#paintEditor){visibility:hidden}
 .casterWait .reason{width:28px;height:28px;margin:0;font-size:16px}
 .casterWait .reason::after{white-space:normal;width:min(420px,80vw);bottom:auto;top:calc(100% + 8px);text-align:left;line-height:1.5}
 @media(prefers-reduced-motion:reduce){.casterWait .marquee span{animation:none;padding-left:0;display:block;text-align:center}}
+/* Replay seek bar: lap ticks and highlight dots sit where the thumb would be at their time. */
+#scrub{--thumb:16px;--p:0;position:absolute;left:50%;bottom:calc(3% + 62px);transform:translateX(-50%);width:min(760px,92%);display:flex;align-items:center;gap:10px;padding:6px 14px 8px;pointer-events:auto;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift-sm);font:600 14px var(--num);font-variant-numeric:tabular-nums}
+#scrub .now,#scrub .total{flex:none;min-width:6ch;text-align:center}
+#scrub .total{color:var(--muted)}
+#scrub .rail{position:relative;flex:1;padding-top:14px}
+#scrub .marks{position:absolute;inset:0 0 auto;height:14px}
+#scrub .marks>*{position:absolute;left:calc(var(--thumb)/2 + (100% - var(--thumb))*var(--at));transform:translateX(-50%)}
+#scrub .lap{top:4px;width:2px;height:24px;background:var(--muted);pointer-events:auto}
+#scrub .lap.go,#scrub .lap.final{background:var(--accent)}
+#scrub .mark{top:0;width:12px;height:12px;padding:0;border-radius:50%;border:2px solid var(--outline);box-shadow:none;cursor:pointer;z-index:1}
+#scrub .mark:hover,#scrub .mark:focus-visible{transform:translateX(-50%) scale(1.35)}
+#scrub .crash{background:var(--bad)}
+#scrub .pass{background:var(--info)}
+#scrub .skill{background:var(--warn)}
+#scrub input{display:block;width:100%;height:20px;margin:0;background:none;cursor:pointer;-webkit-appearance:none;appearance:none;accent-color:var(--accent)}
+#scrub input::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(90deg,var(--accent) calc(var(--p)*100%),var(--line) 0)}
+#scrub input::-moz-range-track{height:6px;border-radius:6px;background:linear-gradient(90deg,var(--accent) calc(var(--p)*100%),var(--line) 0)}
+#scrub input::-webkit-slider-thumb{-webkit-appearance:none;width:var(--thumb);height:var(--thumb);margin-top:-5px;border-radius:50%;background:var(--accent);border:2px solid var(--outline)}
+#scrub input::-moz-range-thumb{width:var(--thumb);height:var(--thumb);box-sizing:border-box;border-radius:50%;background:var(--accent);border:2px solid var(--outline)}
+main:has(#scrub) #caption{bottom:clamp(170px,24vh,250px)}
+@media(max-width:760px){#scrub{bottom:calc(3% + 52px);gap:6px;padding:4px 8px 6px;font-size:12px}}
 #caption{position:absolute;left:50%;bottom:clamp(140px,20vh,220px);transform:translateX(-50%);max-width:min(720px,90%);margin:0;padding:8px 16px;text-align:center;font-size:20px;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius-sm);box-shadow:var(--lift-sm)}
 #caption[hidden]{display:none}
 .resultActions .wide{grid-column:1/-1;order:1}

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as sim from './rulesets/v23/rules.ts'
-import {digest,schedule,raceKey,due,lead} from './commentary.ts'
+import {digest,schedule,raceKey,due,lead,resume} from './commentary.ts'
 
 const names=['赤焰','海浪','芒果','葡萄']
 const clip=(t,duration)=>({t,text:'句'+t,file:t+'.mp3',duration})
@@ -60,4 +60,14 @@ test('due plays a line only near its start and skips lines missed during a stall
   assert.deepEqual(late.play.map(s=>s.t),[6])
   assert.equal(late.caption,'句6')
   assert.deepEqual(due(slots,played,7.2).play,[])
+})
+test('resume after a jump: lines begun count as played, the one on air picks up mid-way',()=>{
+  const slots=schedule([clip(-5,2),clip(0,3),clip(10,2)])
+  const mid=resume(slots,1.5)
+  assert.deepEqual([...mid.played].map(s=>s.t),[-5,0])
+  assert.equal(mid.airing.slot.t,0)
+  assert.equal(mid.airing.offset,1.5)
+  const quiet=resume(slots,5)
+  assert.equal(quiet.airing,undefined)
+  assert.equal(resume(slots,-10).played.size,0)
 })

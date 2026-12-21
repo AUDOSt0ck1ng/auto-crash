@@ -160,6 +160,13 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
   previous=race.cars.map(({d,size,hits,walls,boost,time})=>({d,size,hits,walls,boost,time}))
   if(race.done)stopRaceSound()
 }
+// The replay jumped: forget the last frame so the jump itself is not heard as crashes and passes, and
+// take the countdown where it now stands so it does not beep.
+export function seekSound(remaining:number){
+  previous=[]
+  count=remaining
+  lastPass=-Infinity
+}
 export function stopRaceSound(){
   for(const {node,gain} of loops.values()){
     gain.gain.setTargetAtTime(0,ctx.currentTime,.025)
@@ -202,12 +209,12 @@ export function playCut(){
   node.connect(gain).connect(master)
   node.start()
 }
-export function playVoice(buffer:AudioBuffer){
-  if(!ctx)return ()=>{}
+export function playVoice(buffer:AudioBuffer,offset=0){
+  if(!ctx || offset>=buffer.duration)return ()=>{}
   const node=ctx.createBufferSource(), gain=ctx.createGain()
   node.buffer=buffer
   gain.gain.value=1.3
   node.connect(gain).connect(master)
-  node.start()
+  node.start(0,offset)
   return ()=>{try{node.stop()}catch{}}
 }

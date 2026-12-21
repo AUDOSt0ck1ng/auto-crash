@@ -94,6 +94,19 @@ export function due(slots:Slot[],played:Set<Slot>,seconds:number){
   return {play,caption}
 }
 
+// Where commentary stands right after the replay jumps to `seconds`: every line that has begun counts
+// as played, and the one still on air, if any, picks up offset seconds into its clip.
+export function resume(slots:Slot[],seconds:number){
+  const played=new Set<Slot>()
+  let airing:{slot:Slot,offset:number}|undefined
+  for(const slot of slots){
+    if(seconds<slot.start)break
+    played.add(slot)
+    airing=seconds<slot.start+slot.duration?{slot,offset:seconds-slot.start}:undefined
+  }
+  return {played,airing}
+}
+
 // The same race always gets the same commentary, so replays reuse it without asking an agent again.
 export async function raceKey(config:RaceConfig){
   const data=new TextEncoder().encode(JSON.stringify(config))

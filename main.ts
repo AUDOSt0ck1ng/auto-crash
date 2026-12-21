@@ -10,7 +10,8 @@ import {editPaint,playerLook,playerSkin,setPlayerSkin,renderEditor} from './pain
 import {skinsFor,findSkin} from './looks'
 import type {Paint} from './paint'
 import {models,rollPart} from './vehicles'
-import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage,holdSound} from './sound'
+import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage,holdSound,seekSound} from './sound'
+import {timeline,clock as timeLabel,type Timeline} from './timeline'
 import {liveStatus} from './telemetry'
 import {themes,theme,setTheme,type Theme} from './theme'
 import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,type Broadcast,type Status} from './broadcast'
@@ -64,6 +65,8 @@ let saving=true
 // Only a replay can be paused. pausedAt is when it was paused; resuming moves the race clock on by
 // the pause so the race carries on from the same moment.
 let replaying=false,pausedAt:number|undefined
+// A replay's seek bar: the race played through once, for its length, laps and highlights.
+let line:Timeline|undefined
 // How the player's car looks in the race on screen, saved with its record.
 let currentLook:Paint|undefined
 // Live commentary of the race on screen, if the switch is on and a caster was found in time.
@@ -661,6 +664,7 @@ async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:
   closePreview()
   saving=save
   replaying=replay
+  line=replay?timeline(sim,config,names):undefined
   if(pausedAt!==undefined)holdSound(false)
   pausedAt=undefined
   current=structuredClone(config)
@@ -673,7 +677,7 @@ async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:
   last=performance.now()+(broadcast?.lead??3)*1000
   beginSound()
   main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
-    <div id="paused" hidden>暫停中</div>
+    <div id="paused" hidden>暫停中</div>${line?scrubBar(line,-(broadcast?.lead??3)):''}
     <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="abortRace">中斷比賽</button>
     <details id="debug"><summary>Debug　[D]</summary>
       <label><input type="checkbox" id="hitboxes"> 顯示碰撞框</label>
@@ -681,6 +685,7 @@ async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:
       <th>加速度<br>m/s²</th><th>累積<br>m</th><th>橫移 m<br>內− 外+</th><th>實際<br>重量</th><th>碰撞框 m<br>寬 × 長</th><th>碰撞</th><th>胎量</th><th>抓地力<br>倍率</th><th>抓地力<br>使用率</th></tr></thead><tbody></tbody></table>
     </details></div>`
   main.querySelector<HTMLButtonElement>('#pauseRace')?.addEventListener('click',togglePause)
+  wireScrub()
   main.querySelector<HTMLButtonElement>('#abortRace')!.onclick=()=>{
     if(pausedAt!==undefined)togglePause()
     stopRaceSound()
@@ -707,6 +712,76 @@ function togglePause(){
     button.textContent=paused?'繼續　[空白鍵]':'暫停　[空白鍵]'
     button.setAttribute('aria-pressed',String(paused))
   }
+}
+// Seconds since GO on the race clock; negative on the grid.
+const raceSeconds=()=>((pausedAt??performance.now())-last)/1000
+const kindNames={crash:'碰撞',pass:'超車',skill:'技能'}
+// Lap starts and highlights sit over the slider where its thumb would be at that time.
+function scrubBar(line:Timeline,start:number){
+  const at=(t:number)=>((t-start)/(line.duration-start)).toFixed(4)
+  const laps=line.laps.map(({lap,t})=>{
+    const last=lap===current!.laps
+    return `<i class="lap${last?' final':''}" style="--at:${at(t)}" title="${last?'最後一圈':`第 ${lap} 圈`} · ${timeLabel(t)}"></i>`
+  }).join('')
+  const marks=line.moments.map(m=>{
+    const label=`${timeLabel(m.t)} ${kindNames[m.kind]}：${m.lines.join('、')}`
+    return `<button class="mark ${m.kind}" style="--at:${at(m.t)}" data-t="${m.t}" title="${label}" aria-label="跳到 ${label}"></button>`
+  }).join('')
+  return `<div id="scrub" role="group" aria-label="重播進度">
+    <span class="now">${timeLabel(start)}</span>
+    <div class="rail"><div class="marks"><i class="lap go" style="--at:${at(0)}" title="GO"></i>${laps}${marks}</div>
+      <input type="range" min="${start}" max="${line.duration}" step="0.1" value="${start}" aria-label="重播時間" title="拖曳跳轉 · ← → 前後 5 秒"></div>
+    <span class="total">${timeLabel(line.duration)}</span></div>`
+}
+// Dragging pauses the replay and lets it play on afterwards if it was playing.
+function wireScrub(){
+  const bar=main.querySelector<HTMLElement>('#scrub')
+  if(!bar)return
+  const range=bar.querySelector('input')!
+  let resume=false
+  range.addEventListener('pointerdown',()=>{bar.classList.add('held')})
+  range.addEventListener('input',()=>{
+    if(pausedAt===undefined){
+      togglePause()
+      resume=true
+    }
+    seek(Number(range.value))
+  })
+  range.addEventListener('change',()=>{
+    bar.classList.remove('held')
+    if(resume && pausedAt!==undefined)togglePause()
+    resume=false
+  })
+  // A highlight starts a moment early, so the lead-up is seen.
+  bar.querySelectorAll<HTMLButtonElement>('.mark').forEach(mark=>mark.onclick=()=>seek(Number(mark.dataset.t)-1.5))
+}
+// A press on the slider that never moves it fires no change, so letting go anywhere ends the hold.
+window.addEventListener('pointerup',()=>main.querySelector('#scrub')?.classList.remove('held'))
+function updateScrub(seconds:number){
+  const bar=main.querySelector<HTMLElement>('#scrub')
+  if(!bar)return
+  const range=bar.querySelector('input')!
+  if(!bar.classList.contains('held'))range.value=String(seconds)
+  const shown=Number(range.value),min=Number(range.min),max=Number(range.max)
+  bar.style.setProperty('--p',String((shown-min)/(max-min)))
+  const now=bar.querySelector('.now')!,text=timeLabel(shown)
+  if(now.textContent!==text)now.textContent=text
+}
+// Jumps the replay to seconds since GO. Going back runs the race again from the start: the same
+// config on the same ruleset always runs the same way, and a whole race takes a few dozen ms.
+function seek(seconds:number){
+  if(!active || !replaying || !line || race.done)return
+  seconds=Math.max(-(broadcast?.lead??3),Math.min((line.ticks-1)/hz,seconds))
+  const target=Math.max(0,Math.floor(seconds*hz))
+  if(target<race.tick)race=new rules.Race(structuredClone(current!))
+  while(!race.done && race.tick<target)race.step()
+  last=(pausedAt??performance.now())-seconds*1000
+  snap=true
+  seekSound(Math.min(4,Math.max(0,Math.ceil(-seconds))))
+  broadcast?.seek(seconds)
+  if(seconds<.65 && !main.querySelector('#countdown'))main.querySelector('footer')!.insertAdjacentHTML('afterend','<div id="countdown"></div>')
+  standings()
+  updateScrub(seconds)
 }
 function skillStatus(c:Race['cars'][number]){
   const finished=isFinite(c.time)
@@ -830,6 +905,12 @@ window.addEventListener('keydown',e=>{
     if(!e.repeat)togglePause()
     return
   }
+  // Also when the seek bar has focus, so its own tiny steps never run.
+  if(active && replaying && (e.key==='ArrowLeft' || e.key==='ArrowRight')){
+    e.preventDefault()
+    seek(raceSeconds()+(e.key==='ArrowLeft'?-5:5))
+    return
+  }
   if(active && e.code==='KeyD' && !e.repeat){
     const debug=main.querySelector('details')!
     debug.open=!debug.open
@@ -933,6 +1014,7 @@ function frame(now:number){
   }
   // Commentary runs on seconds since GO: silent through the countdown, and it keeps going on the
   // results screen so the closing line is heard.
+  if(active)updateScrub((clock-last)/1000)
   if(broadcast && (active || race.done)){
     const caption=main.querySelector<HTMLElement>('#caption'),text=broadcast.update((clock-last)/1000)
     if(caption && caption.textContent!==(text??'')){
