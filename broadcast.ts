@@ -1,6 +1,6 @@
 import type {Simulator} from './rulesets/index.ts'
 import type {RaceConfig} from './race.ts'
-import {digest,raceKey,schedule,type Clip,type Slot} from './commentary.ts'
+import {digest,raceKey,schedule,due,type Clip,type Slot} from './commentary.ts'
 import {loadVoice,playVoice} from './sound.ts'
 
 // The page side of live commentary: settings, asking the dev server, and playing lines on time.
@@ -32,15 +32,10 @@ export class Broadcast{
   constructor(readonly key:string,readonly slots:Slot[],private buffers:Map<Slot,AudioBuffer>){}
   // seconds since GO. Returns the subtitle to show now, if any.
   update(seconds:number){
-    let caption:string|undefined
-    for(const slot of this.slots){
-      if(seconds<slot.start)break
-      if(!this.played.has(slot)){
-        this.played.add(slot)
-        const buffer=this.buffers.get(slot)
-        if(buffer)this.stops.push(playVoice(buffer))
-      }
-      if(seconds<slot.start+slot.duration)caption=slot.text
+    const {play,caption}=due(this.slots,this.played,seconds)
+    for(const slot of play){
+      const buffer=this.buffers.get(slot)
+      if(buffer)this.stops.push(playVoice(buffer))
     }
     return caption
   }

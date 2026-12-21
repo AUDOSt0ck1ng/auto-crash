@@ -540,7 +540,14 @@ function garage(){
 }
 // Every race runs on the simulator of its own ruleset, so a replay matches the race it records.
 // look is the player's car as a replayed record shows it; new races use the current look.
+let starting=false
 async function start(config:RaceConfig,save=true,look?:Paint){
+  // A second click while the first is still loading or finding a caster would start two races.
+  if(starting)return
+  starting=true
+  try{await begin(config,save,look)}finally{starting=false}
+}
+async function begin(config:RaceConfig,save:boolean,look?:Paint){
   const sim=await simulator(config.version)
   broadcast?.stop()
   if(casterSettings().on && casterStatus===undefined)casterStatus=await fetchStatus()
@@ -681,7 +688,7 @@ main.addEventListener('click',e=>{
   if(e.target!==soundButton && e.target instanceof HTMLButtonElement && e.target.closest('footer'))change([...main.querySelectorAll('footer button')].indexOf(e.target)+1)
 })
 window.addEventListener('keydown',e=>{
-  if(main.querySelector('dialog[open]') || e.target instanceof HTMLSelectElement)return
+  if(main.querySelector('dialog[open]') || main.querySelector('.casterWait') || e.target instanceof HTMLSelectElement)return
   if(e.key==='Escape' && closeMenu())return
   if(race.done || e.ctrlKey || e.metaKey || e.altKey)return
   if(!active && !mode && (e.key==='ArrowUp'||e.key==='ArrowDown')){
@@ -745,13 +752,6 @@ function frame(now:number){
       else banner.textContent=count?String(count):'GO!'
     }
     raceSound(race,id,mode===2,count)
-    if(broadcast){
-      const caption=main.querySelector<HTMLElement>('#caption'),text=broadcast.update(race.tick/hz)
-      if(caption && caption.textContent!==(text??'')){
-        caption.textContent=text??''
-        caption.hidden=!text
-      }
-    }
     if(race.done){
       canvas.classList.remove('orbit')
       active=false
@@ -792,6 +792,15 @@ function frame(now:number){
       main.querySelector('.results')!.append(soundButton)
     }else if(Math.floor(old/6)!==Math.floor(tick/6)){
       standings()
+    }
+  }
+  // Commentary runs on seconds since GO: silent through the countdown, and it keeps going on the
+  // results screen so the closing line is heard.
+  if(broadcast && (active || race.done)){
+    const caption=main.querySelector<HTMLElement>('#caption'),text=broadcast.update((now-last)/1000)
+    if(caption && caption.textContent!==(text??'')){
+      caption.textContent=text??''
+      caption.hidden=!text
     }
   }
   render(race,mode,id,zoom,(now-previous)/1000,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'))

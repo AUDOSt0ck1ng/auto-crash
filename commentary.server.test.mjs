@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createServer} from 'node:http'
+import {createServer,request} from 'node:http'
 import {mkdtempSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -87,6 +87,36 @@ test('refuses other origins',async()=>{
   const {store}=setup()
   await serve(store,async base=>{
     assert.equal((await post(base,{key,digest,agent:'fake'},{origin:'http://evil.test'})).status,403)
+  })
+})
+test('refuses requests whose Host is not this machine',async()=>{
+  const {store,calls}=setup()
+  await serve(store,async base=>{
+    const status=await new Promise((resolve,reject)=>{
+      const req=request(base,{method:'POST',headers:{'content-type':'application/json',host:'evil.test'}},res=>{res.resume();resolve(res.statusCode)})
+      req.on('error',reject)
+      req.end(JSON.stringify({key,digest,agent:'fake'}))
+    })
+    assert.equal(status,403)
+  })
+  assert.equal(calls(),0)
+})
+test('runs one agent at a time and turns other races away',async()=>{
+  const {store,calls}=setup({agents:{fake:agent('sleep')},timeoutSec:2})
+  const first=store.generate(key,digest,'fake')
+  await assert.rejects(store.generate('fedcba9876543210',digest,'fake'),/忙線/)
+  await assert.rejects(first,/逾時/)
+  assert.equal(calls(),1)
+})
+test('a script with no usable lines is not cached',async()=>{
+  const {store,dir}=setup({agents:{fake:agent('blank')}})
+  await assert.rejects(store.generate(key,digest,'fake'),/沒有台詞/)
+  assert.equal(existsSync(join(dir,'cache',key,'lines.json')),false)
+})
+test('a null body is a bad request',async()=>{
+  const {store}=setup()
+  await serve(store,async base=>{
+    assert.equal((await fetch(base,{method:'POST',headers:{'content-type':'application/json'},body:'null'})).status,400)
   })
 })
 test('serves generated clips over http',async()=>{

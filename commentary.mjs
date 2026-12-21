@@ -126,13 +126,20 @@ export function openCommentary({file=defaultFile,root=defaultRoot}={}){
     const program=settings.agents[agent]
     if(!program)throw Error('未設定的主播：'+agent)
     const options={cwd:tmpdir(),timeoutSec:settings.timeoutSec}
-    const ask=()=>run(program,prompt(digest,settings.persona),options).then(extractLines)
+    const ask=()=>run(program,prompt(digest,settings.persona),options)
+    const read=text=>{
+      const lines=cleanLines(extractLines(text),digest.duration)
+      if(!lines.length)throw Error('主播沒有台詞')
+      return lines
+    }
+    // Only an answer that cannot be read is asked again; a missing or timed-out agent is not.
     // The script cost tokens: keep it, so a voice failure retries only the voice.
     const linesFile=join(folder(key),'lines.json')
     let lines
     if(existsSync(linesFile))lines=JSON.parse(readFileSync(linesFile,'utf8'))
     else{
-      lines=cleanLines(await ask().catch(ask),digest.duration)
+      const first=await ask()
+      try{lines=read(first)}catch{lines=read(await ask())}
       writeFileSync(linesFile,JSON.stringify(lines))
     }
     const job={voice:settings.voice,rate:settings.rate,lines}
@@ -152,6 +159,8 @@ export function openCommentary({file=defaultFile,root=defaultRoot}={}){
     },
     generate(key,digest,agent){
       if(existsSync(scriptFile(key)))return Promise.resolve(JSON.parse(readFileSync(scriptFile(key),'utf8')))
+      // One agent at a time: a burst of skipped races must not start a burst of agents.
+      if(pending.size && !pending.has(key))return Promise.reject(Error('主播忙線中，這場先不轉播'))
       if(!pending.has(key)){
         mkdirSync(folder(key),{recursive:true})
         pending.set(key,create(key,digest,agent).finally(()=>pending.delete(key)))
@@ -194,13 +203,15 @@ function send(res,status,data){
   res.setHeader('cache-control','no-store')
   res.end(JSON.stringify(data))
 }
+const localHost=host=>['localhost','127.0.0.1','[::1]'].includes(URL.parse('http://'+(host??''))?.hostname)
 const url=(key,file)=>`/api/commentary/${key}/${file}`
 const validDigest=d=>d && typeof d==='object' && Number.isFinite(d.duration) && d.duration>0
 
 // Handles a request whose URL is relative to /api/commentary.
 export async function handle(store,req,res){
+  // Only this machine's own page: another site's request, or a rebound DNS name, must not run agents.
   const origin=req.headers.origin
-  if(origin && URL.parse(origin)?.host!==req.headers.host)return send(res,403,{error:'forbidden'})
+  if(!localHost(req.headers.host) || origin && URL.parse(origin)?.host!==req.headers.host)return send(res,403,{error:'forbidden'})
   const path=(req.url??'/').split('?')[0]
   const parts=path.split('/').filter(Boolean)
   let input
@@ -210,7 +221,7 @@ export async function handle(store,req,res){
   try{
     if(req.method==='GET' && parts.length===1 && parts[0]==='status')return send(res,200,await store.status())
     if(req.method==='POST' && !parts.length){
-      const {key,digest,agent}=input
+      const {key,digest,agent}=input && typeof input==='object'?input:{}
       if(!keyPattern.test(key) || !validDigest(digest) || typeof agent!=='string' || !Object.hasOwn(store.config().agents,agent))return send(res,400,{error:'invalid'})
       const clips=await store.generate(key,digest,agent)
       return send(res,200,{lines:clips.map(c=>({...c,file:url(key,c.file)}))})

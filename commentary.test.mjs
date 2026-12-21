@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as sim from './rulesets/v23/rules.ts'
-import {digest,schedule,raceKey} from './commentary.ts'
+import {digest,schedule,raceKey,due} from './commentary.ts'
 
 const names=['赤焰','海浪','芒果','葡萄']
 const clip=(t,duration)=>({t,text:'句'+t,file:t+'.mp3',duration})
@@ -37,4 +37,16 @@ test('raceKey is 16 hex chars and stable',async()=>{
   assert.match(key,/^[0-9a-f]{16}$/)
   assert.equal(await raceKey(sim.solo(3,0)),key)
   assert.notEqual(await raceKey(sim.solo(4,0)),key)
+})
+test('due plays a line only near its start and skips lines missed during a stall',()=>{
+  const slots=schedule([clip(0,2),clip(3,2),clip(6,2)])
+  const played=new Set()
+  assert.deepEqual(due(slots,played,-1),{play:[],caption:undefined})
+  assert.deepEqual(due(slots,played,0.1).play.map(s=>s.t),[0])
+  assert.equal(due(slots,played,0.5).caption,'句0')
+  // The tab was hidden from 0.5 s to 7 s: line 3 is over, line 6 just started.
+  const late=due(slots,played,7)
+  assert.deepEqual(late.play.map(s=>s.t),[6])
+  assert.equal(late.caption,'句6')
+  assert.deepEqual(due(slots,played,7.2).play,[])
 })

@@ -67,6 +67,24 @@ export function schedule(clips:Clip[],lateLimit=4):Slot[]{
   return slots
 }
 
+// What to do at `seconds` after GO: start every line whose airtime has begun and not yet ended.
+// A line whose airtime passed unplayed (the tab was hidden, a frame stalled) is skipped, so missed
+// lines never pile up and play at once. played is updated in place.
+export function due(slots:Slot[],played:Set<Slot>,seconds:number){
+  const play:Slot[]=[]
+  let caption:string|undefined
+  for(const slot of slots){
+    if(seconds<slot.start)break
+    const airing=seconds<slot.start+slot.duration
+    if(!played.has(slot)){
+      played.add(slot)
+      if(airing)play.push(slot)
+    }
+    if(airing)caption=slot.text
+  }
+  return {play,caption}
+}
+
 // The same race always gets the same commentary, so replays reuse it without asking an agent again.
 export async function raceKey(config:RaceConfig){
   const data=new TextEncoder().encode(JSON.stringify(config))
