@@ -3,10 +3,11 @@
 // the Windows voice or a VoiceStudio backend (through uv) and keeps the result under data/commentary/<race key>/, so replays of the
 // same race never ask an agent again. Which programs run is set only in data/commentary.json.
 import {spawn,spawnSync} from 'node:child_process'
-import {existsSync,mkdirSync,readFileSync,writeFileSync,createReadStream,rmSync} from 'node:fs'
+import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync,createReadStream,rmSync,renameSync} from 'node:fs'
 import {dirname,isAbsolute,join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
-import {schedule} from './commentary.ts'
+import {schedule,raceKey} from './commentary.ts'
+import {zip,unzip} from './zip.ts'
 
 export const defaultFile='data/commentary.json'
 export const defaultRoot='data/commentary'
@@ -14,6 +15,10 @@ export const defaultPromptFile='data/commentary-prompt.json'
 const keyPattern=/^[0-9a-f]{16}$/
 const clipPattern=/^(\d{2}|full)\.mp3$/
 const maxBody=1<<18
+// A race exported with its commentary: record.json and commentary/ holding these files. full.mp3 is
+// left out: it is only the clips joined, and is made again on request.
+const packPattern=/^(\d{2}\.mp3|script\.json|lines\.json|dub\.json)$/
+const maxPack=64<<20
 
 export const defaults={
   agent:'claude',
@@ -215,7 +220,8 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
   const dubFile=key=>join(folder(key),'dub.json')
   const dubOf=key=>existsSync(dubFile(key))?JSON.parse(readFileSync(dubFile(key),'utf8')):{dub:'windows'}
   // Races voiced before the 轉簡體 switch have no simplify in dub.json: they keep their clips.
-  const sameDub=(a,b)=>a.dub===b.dub && (a.voice??null)===(b.voice??null) && (a.simplify===undefined || a.simplify===b.simplify)
+  // An imported race keeps the voice it came with, whatever this machine would voice it with.
+  const sameDub=(a,b)=>a.imported===true || a.dub===b.dub && (a.voice??null)===(b.voice??null) && (a.simplify===undefined || a.simplify===b.simplify)
   async function create(key,digest,agent,dub,voice,simplify){
     const settings=config()
     const program=settings.agents[agent]
@@ -291,6 +297,44 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
         {cwd:process.cwd(),timeoutSec:settings.timeoutSec})
       return out
     },
+    cached:key=>existsSync(scriptFile(key)),
+    // One file holding the race and its cached commentary, so another machine replays it with the same voice.
+    async pack(record){
+      const key=await raceKey(record.config)
+      if(pending.has(key) || !existsSync(scriptFile(key)))return null
+      const files=readdirSync(folder(key)).filter(name=>packPattern.test(name)).sort()
+      return zip([{name:'record.json',data:new TextEncoder().encode(JSON.stringify(record,null,2))},
+        ...files.map(name=>({name:'commentary/'+name,data:readFileSync(join(folder(key),name))}))])
+    },
+    // Takes a pack's commentary into the cache under the key of its own record.json, replacing what
+    // was there. Returns the key, and whether the pack had commentary.
+    async importPack(bytes){
+      const entries=await unzip(bytes,maxPack)
+      const recordEntry=entries.find(e=>e.name==='record.json')
+      if(!recordEntry)throw Error('壓縮檔裡沒有 record.json')
+      let record
+      try{record=JSON.parse(new TextDecoder().decode(recordEntry.data))}catch{throw Error('record.json 格式錯誤')}
+      if(!record?.config || typeof record.config!=='object')throw Error('record.json 缺少比賽設定')
+      const key=await raceKey(record.config)
+      const files=new Map(entries.filter(e=>e.name.startsWith('commentary/') && packPattern.test(e.name.slice(11))).map(e=>[e.name.slice(11),e.data]))
+      if(!files.size)return {key,commentary:false}
+      let script
+      try{script=JSON.parse(new TextDecoder().decode(files.get('script.json')))}catch{throw Error('實況講稿 script.json 缺少或格式錯誤')}
+      if(!Array.isArray(script) || !script.length || !script.every(c=>c && Number.isFinite(c.t) && Number.isFinite(c.duration) && typeof c.text==='string'
+        && typeof c.file==='string' && /^\d{2}\.mp3$/.test(c.file) && files.has(c.file)))throw Error('實況講稿和音檔對不起來')
+      if(pending.has(key))throw Error('這場的實況正在生成，稍後再匯入')
+      let dub={dub:'windows'}
+      try{if(files.has('dub.json'))dub=JSON.parse(new TextDecoder().decode(files.get('dub.json')))}catch{}
+      files.set('dub.json',new TextEncoder().encode(JSON.stringify({...dub,imported:true})))
+      // Written aside first, so a failure leaves the old cache as it was.
+      const temp=folder(key)+'.import'
+      rmSync(temp,{recursive:true,force:true})
+      mkdirSync(temp,{recursive:true})
+      for(const [name,data] of files)writeFileSync(join(temp,name),data)
+      rmSync(folder(key),{recursive:true,force:true})
+      renameSync(temp,folder(key))
+      return {key,commentary:true}
+    },
     file(key,name){
       const path=join(folder(key),name)
       return keyPattern.test(key) && clipPattern.test(name) && existsSync(path)?path:null
@@ -298,19 +342,20 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
   }
 }
 
-function body(req){
+function raw(req,limit){
   return new Promise((resolve,reject)=>{
     let size=0
     const chunks=[]
     req.on('data',chunk=>{
       size+=chunk.length
-      if(size>maxBody)reject(Error('too large'))
+      if(size>limit)reject(Error('too large'))
       else chunks.push(chunk)
     })
-    req.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}'))}catch(error){reject(error)}})
+    req.on('end',()=>resolve(Buffer.concat(chunks)))
     req.on('error',reject)
   })
 }
+const body=async(req,limit=maxBody)=>JSON.parse((await raw(req,limit)).toString('utf8')||'{}')
 function send(res,status,data){
   res.statusCode=status
   res.setHeader('content-type','application/json; charset=utf-8')
@@ -330,7 +375,9 @@ export async function handle(store,req,res){
   const parts=path.split('/').filter(Boolean)
   let input
   try{
-    if(req.method==='POST')input=await body(req)
+    // A pack is a zip, not JSON; a pack request carries a whole race record.
+    if(req.method==='POST' && path==='/import')input=new Uint8Array(await raw(req,maxPack))
+    else if(req.method==='POST')input=await body(req,path==='/pack'?maxPack:maxBody)
   }catch{return send(res,400,{error:'invalid'})}
   try{
     if(req.method==='GET' && parts.length===1 && parts[0]==='status'){
@@ -346,6 +393,21 @@ export async function handle(store,req,res){
         || simplify!==null && typeof simplify!=='boolean')return send(res,400,{error:'invalid'})
       const clips=await store.generate(key,digest,agent,dub,voice,simplify)
       return send(res,200,{lines:clips.map(c=>({...c,file:url(key,c.file)}))})
+    }
+    if(req.method==='GET' && parts.length===1 && keyPattern.test(parts[0]))return send(res,200,{cached:store.cached(parts[0])})
+    if(req.method==='POST' && path==='/pack'){
+      const record=input?.record
+      if(!record || typeof record!=='object' || !record.config || typeof record.config!=='object')return send(res,400,{error:'invalid'})
+      const pack=await store.pack(record)
+      if(!pack)return send(res,404,{error:'這場沒有實況語音'})
+      res.statusCode=200
+      res.setHeader('content-type','application/zip')
+      res.setHeader('cache-control','no-store')
+      return res.end(pack)
+    }
+    if(req.method==='POST' && path==='/import'){
+      try{return send(res,200,await store.importPack(input))}
+      catch(error){return send(res,400,{error:error.message})}
     }
     if(req.method==='POST' && parts.length===2 && parts[1]==='merge'){
       if(!keyPattern.test(parts[0]))return send(res,400,{error:'invalid'})

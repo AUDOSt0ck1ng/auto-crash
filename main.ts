@@ -14,7 +14,8 @@ import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage,holdSound,see
 import {timeline,clock as timeLabel,type Timeline} from './timeline'
 import {liveStatus} from './telemetry'
 import {themes,theme,setTheme,type Theme} from './theme'
-import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,type Broadcast,type Status} from './broadcast'
+import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,hasCommentary,packCommentary,importCommentary,type Broadcast,type Status} from './broadcast'
+import {unzip} from './zip'
 import {StaffRoom} from './staffRoom'
 import './style.css'
 
@@ -316,12 +317,78 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig){
     })
   })
 }
-function download(record:RaceRecord){
+function saveFile(data:Blob,name:string){
   const link=document.createElement('a')
-  link.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(record,null,2))
-  link.download=recordFileName(record)
+  link.href=URL.createObjectURL(data)
+  link.download=name
   link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),10000)
 }
+// 匯出 opens a small dialog with two choices: 完整, the race with its commentary voice as one
+// .zip (offered when the dev server has this race's commentary), or 只有數據, the race's .json.
+// text reads the record's JSON.
+function exportDialog(name:string,text:()=>Promise<string|null>){
+  const dialog=document.createElement('dialog')
+  dialog.id='exportDialog'
+  dialog.setAttribute('aria-labelledby','exportTitle')
+  dialog.innerHTML=`<strong id="exportTitle">匯出比賽紀錄</strong><small class="exportName"></small>
+    <div class="exportOptions">
+      <button class="full" disabled><b>完整</b><small>紀錄＋實況語音，一個 .zip</small><em>檢查中…</em></button>
+      <button class="data"><b>只有數據</b><small>比賽紀錄 .json</small></button>
+    </div>
+    <small class="status" role="status"></small>
+    <div class="historyActions"><button class="cancel">取消</button></div>`
+  dialog.querySelector('.exportName')!.textContent=name
+  const [full,data]=dialog.querySelectorAll<HTMLButtonElement>('.exportOptions button')
+  const note=full.querySelector('em')!,status=dialog.querySelector('.status')!
+  const read=async()=>{
+    const raw=await text()
+    if(raw===null)status.textContent='找不到這場的紀錄資料'
+    return raw
+  }
+  data.onclick=async()=>{
+    const raw=await read()
+    if(raw===null)return
+    saveFile(new Blob([raw],{type:'application/json'}),name+'.json')
+    dialog.close()
+  }
+  full.onclick=async()=>{
+    full.disabled=data.disabled=true
+    note.textContent='打包中…'
+    try{
+      const raw=await read()
+      if(raw===null)return
+      saveFile(await packCommentary(JSON.parse(raw)),name+'.zip')
+      dialog.close()
+    }catch(error){status.textContent='匯出失敗：'+(error as Error).message}
+    finally{
+      full.disabled=data.disabled=false
+      note.textContent=''
+    }
+  }
+  dialog.querySelector<HTMLButtonElement>('.cancel')!.onclick=()=>dialog.close()
+  dialog.onclose=()=>dialog.remove()
+  main.append(dialog)
+  dialog.showModal()
+  data.focus()
+  void text().then(raw=>{
+    let config
+    try{config=JSON.parse(raw!).config}catch{}
+    return config?hasCommentary(config):false
+  }).then(has=>{
+    if(!dialog.open)return
+    full.disabled=!has
+    note.textContent=has?'':has===null?'需用 npm run dev 開啟才能匯出實況語音':'這場沒有實況語音'
+  })
+}
+function exportButton(name:string,text:()=>Promise<string|null>){
+  const button=document.createElement('button')
+  button.textContent='匯出'
+  button.onclick=()=>exportDialog(name,text)
+  return button
+}
+const recordName=(record:RaceRecord)=>recordFileName(record).replace(/\.json$/,'')
+const recordText=(record:RaceRecord)=>async()=>JSON.stringify(record,null,2)
 function summary(record:RaceRecord){
   const {config,results}=record
   const winner=results[0],place=results.findIndex(r=>r.id===0)+1
@@ -395,8 +462,8 @@ function historyDialog(){
     <div class="tabs" role="group" aria-label="紀錄分類"><button data-tab="recent">最近 ${historyLimit} 場</button><button data-tab="favorites"></button></div>
     <ol></ol>
     <small class="status" role="status"></small>
-    <div class="historyActions"><button id="loadRecord">載入 JSON 重播</button><button id="closeHistory" class="go">關閉</button></div>
-    <input type="file" accept=".json,application/json" hidden>`
+    <div class="historyActions"><button id="loadRecord" title="比賽紀錄 .json，或含實況語音的 .zip">載入紀錄重播</button><button id="closeHistory" class="go">關閉</button></div>
+    <input type="file" accept=".json,.zip,application/json,application/zip" hidden>`
   const list=dialog.querySelector('ol')!,status=dialog.querySelector('.status')!
   const file=dialog.querySelector<HTMLInputElement>('input[type=file]')!
   const tabs=[...dialog.querySelectorAll<HTMLButtonElement>('.tabs button')]
@@ -451,14 +518,7 @@ function historyDialog(){
       catch(error){report(`${entry.name}：${(error as Error).message}`)}
     }
     const item=row(entry.name,memo,[star(true,remove,()=>{item.remove();gone()}),action('重播',()=>open(record=>replay(record,false))),
-      action('匯出',async()=>{
-        const raw=await load()
-        if(raw===null)return report(`${entry.name}：找不到這場的紀錄資料`)
-        const link=document.createElement('a')
-        link.href='data:application/json;charset=utf-8,'+encodeURIComponent(raw)
-        link.download=entry.name+'.json'
-        link.click()
-      })])
+      exportButton(entry.name,load)])
     return item
   }
   // The list is unlimited, so rows are drawn a page at a time as it scrolls.
@@ -501,7 +561,7 @@ function historyDialog(){
     if(tab==='recent'){
       const records=loadHistory()
       if(records.length)return list.replaceChildren(...records.map(record=>row(when(record.savedAt),summary(record),
-        [favoriteButton(record,known??[],report,count),action('重播',()=>replay(record,true)),action('匯出',()=>download(record))])))
+        [favoriteButton(record,known??[],report,count),action('重播',()=>replay(record,true)),exportButton(recordName(record),recordText(record))])))
     }else{
       if(known?.length)return showFavorites(known)
       empty=known?'還沒有我的最愛，在紀錄旁點星號加入':'我的最愛資料無法讀取'
@@ -516,7 +576,25 @@ function historyDialog(){
     const selected=file.files?.[0]
     file.value=''
     if(!selected)return
-    try{replay(await checkRecord(parseRecord(JSON.parse(await selected.text()))),false)}
+    try{
+      const bytes=new Uint8Array(await selected.arrayBuffer())
+      if(bytes[0]!==0x50 || bytes[1]!==0x4b)return replay(await checkRecord(parseRecord(JSON.parse(new TextDecoder().decode(bytes)))),false)
+      // A .zip from 匯出 › 含實況語音: the race, plus the commentary handed to the dev server.
+      const entries=await unzip(bytes,64<<20)
+      const found=entries.find(e=>e.name==='record.json')
+      if(!found)throw Error('壓縮檔裡沒有 record.json')
+      const record=await checkRecord(parseRecord(JSON.parse(new TextDecoder().decode(found.data))))
+      if(!entries.some(e=>e.name.startsWith('commentary/')))return replay(record,false)
+      report('載入實況語音中…')
+      try{await importCommentary(bytes)}
+      catch(error){
+        report(`實況語音無法載入：${(error as Error).message}　`)
+        status.append(action('只重播數據',()=>replay(record,false)))
+        return
+      }
+      dialog.close()
+      start(record.config,false,record.look,true,true)
+    }
     catch(error){report(error instanceof SyntaxError?'JSON 格式錯誤':(error as Error).message)}
   }
   dialog.querySelector<HTMLButtonElement>('#closeHistory')!.onclick=()=>dialog.close()
@@ -745,17 +823,18 @@ function garage(){
 // Every race runs on the simulator of its own ruleset, so a replay matches the race it records.
 // look is the player's car as a replayed record shows it; new races use the current look.
 let starting=false
-async function start(config:RaceConfig,save=true,look?:Paint,replay=false){
+// cast plays the race's cached commentary even with the switch off: a loaded pack brought its own.
+async function start(config:RaceConfig,save=true,look?:Paint,replay=false,cast=false){
   // A second click while the first is still loading or finding a caster would start two races.
   if(starting)return
   starting=true
-  try{await begin(config,save,look,replay)}finally{starting=false}
+  try{await begin(config,save,look,replay,cast)}finally{starting=false}
 }
-async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean){
+async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean,cast:boolean){
   const sim=await simulator(config.version)
   broadcast?.stop()
-  if(casterSettings().on && casterStatus===undefined)casterStatus=await fetchStatus()
-  broadcast=casterReady()?await findCaster(sim,config):undefined
+  if((casterSettings().on || cast) && casterStatus===undefined)casterStatus=await fetchStatus()
+  broadcast=casterReady() || cast && casterStatus?await findCaster(sim,config):undefined
   use(sim)
   closePreview()
   saving=save
@@ -1073,14 +1152,14 @@ function frame(now:number){
       const saved=saving && saveHistory(pushRecord(loadHistory(),record)),replayed=!saving
       main.innerHTML=`<section class="results"><strong>最終排名</strong>${board(true)}
         <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replayed?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
-        <div class="resultActions"><button id="replay">重播此場</button><button id="exportRecord">匯出 JSON</button></div>
+        <div class="resultActions"><button id="replay">重播此場</button><button id="exportRecord">匯出</button></div>
         <button class="go">重新開始</button></section>`
       const note=main.querySelector('.results .seed')!
       void favorites().then(store=>store.list()).then(known=>{
         main.querySelector('.resultActions')?.append(favoriteButton(record,known??[],message=>{note.textContent=message},undefined,true))
       })
       main.querySelector<HTMLButtonElement>('#replay')!.onclick=()=>start(record.config,!replayed,record.look,true)
-      main.querySelector<HTMLButtonElement>('#exportRecord')!.onclick=()=>download(record)
+      main.querySelector<HTMLButtonElement>('#exportRecord')!.onclick=()=>exportDialog(recordName(record),recordText(record))
       const caster=broadcast
       if(caster){
         const button=document.createElement('button')

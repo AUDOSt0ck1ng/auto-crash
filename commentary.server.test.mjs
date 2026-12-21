@@ -5,7 +5,8 @@ import {mkdtempSync,writeFileSync,readFileSync,existsSync,unlinkSync} from 'node
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {openCommentary,handle,extractLines,cleanLines,renderPrompt} from './commentary.mjs'
-import {schedule} from './commentary.ts'
+import {schedule,raceKey} from './commentary.ts'
+import {zip,unzip} from './zip.ts'
 
 const node=process.execPath
 const agent=(...extra)=>({command:node,args:[join(import.meta.dirname,'test/fake-agent.mjs'),...extra]})
@@ -346,4 +347,69 @@ test('merge writes full.mp3 from schedule, starting at the opening',async()=>{
   // The fake agent opens 5 s before GO, so the track is shifted to start there.
   assert.deepEqual(sent,schedule(clips).map(({file,start})=>({file,start:start+5})))
   assert.equal(sent[0].start,0)
+})
+
+const record={version:1,savedAt:'2026-12-22T00:00:00.000Z',config:{version:'r1',seed:7,laps:2,cars:[{model:'a'}]},results:[]}
+const enc=value=>new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value))
+async function voicedRace(store){
+  const recordKey=await raceKey(record.config)
+  await store.generate(recordKey,digest,'fake')
+  return recordKey
+}
+
+test('a race is packed with its commentary, without full.mp3',async()=>{
+  const {store,dir}=setup()
+  assert.equal(await store.pack(record),null)
+  const recordKey=await voicedRace(store)
+  writeFileSync(join(dir,'cache',recordKey,'full.mp3'),'merged')
+  const names=(await unzip(await store.pack(record))).map(e=>e.name)
+  assert.equal(names[0],'record.json')
+  assert.ok(names.includes('commentary/script.json') && names.includes('commentary/lines.json') && names.includes('commentary/dub.json'))
+  assert.ok(names.includes('commentary/00.mp3'))
+  assert.ok(!names.some(n=>n.endsWith('full.mp3') || n.endsWith('speak-input.json')))
+})
+
+test('an imported pack replaces the cache under its record key and keeps its voice',async()=>{
+  const from=setup()
+  const recordKey=await voicedRace(from.store)
+  const pack=await from.store.pack(record)
+  const to=setup()
+  assert.deepEqual(await to.store.importPack(pack),{key:recordKey,commentary:true})
+  assert.ok(to.store.cached(recordKey))
+  // Another dub is picked on this machine: the imported voice is still used, and nothing is asked.
+  const clips=await to.store.generate(recordKey,digest,'fake','studio','someone')
+  assert.deepEqual(clips,JSON.parse(readFileSync(join(from.dir,'cache',recordKey,'script.json'),'utf8')))
+  assert.equal(to.calls(),0)
+  assert.equal(JSON.parse(readFileSync(join(to.dir,'cache',recordKey,'dub.json'),'utf8')).imported,true)
+})
+
+test('a pack without commentary imports nothing, a broken one is refused',async()=>{
+  const {store}=setup()
+  assert.equal((await store.importPack(zip([{name:'record.json',data:enc(record)}]))).commentary,false)
+  await assert.rejects(store.importPack(zip([{name:'commentary/script.json',data:enc([])}])),/record\.json/)
+  const script=[{t:0,text:'GO',file:'00.mp3',duration:1}]
+  await assert.rejects(store.importPack(zip([{name:'record.json',data:enc(record)},{name:'commentary/script.json',data:enc(script)}])),/對不起來/)
+  // Only the known file names are taken, so a name cannot climb out of the cache.
+  const {key:k}=await store.importPack(zip([{name:'record.json',data:enc(record)},{name:'commentary/script.json',data:enc(script)},
+    {name:'commentary/00.mp3',data:enc('x')},{name:'commentary/../../evil.mp3',data:enc('x')}]))
+  assert.ok(store.cached(k))
+})
+
+test('pack and import over http',async()=>{
+  const from=setup()
+  const recordKey=await voicedRace(from.store)
+  await serve(from.store,async base=>{
+    assert.deepEqual(await (await fetch(`${base}/${recordKey}`)).json(),{cached:true})
+    const res=await post(`${base}/pack`,{record})
+    assert.equal(res.headers.get('content-type'),'application/zip')
+    const pack=new Uint8Array(await res.arrayBuffer())
+    assert.equal((await post(`${base}/pack`,{record:{...record,config:{...record.config,seed:8}}})).status,404)
+    const to=setup()
+    await serve(to.store,async other=>{
+      const imported=await fetch(`${other}/import`,{method:'POST',headers:{'content-type':'application/zip'},body:pack})
+      assert.deepEqual(await imported.json(),{key:recordKey,commentary:true})
+      const broken=await fetch(`${other}/import`,{method:'POST',headers:{'content-type':'application/zip'},body:'nope'})
+      assert.equal(broken.status,400)
+    })
+  })
 })

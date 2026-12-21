@@ -81,3 +81,26 @@ export async function prepare(sim:Simulator,config:RaceConfig,names:string[],cas
   signal.throwIfAborted()
   return new Broadcast(key,slots,buffers)
 }
+
+// Exporting a race with its commentary. hasCommentary is null when there is no dev server behind the page.
+export async function hasCommentary(config:RaceConfig):Promise<boolean|null>{
+  try{
+    const res=await fetch('/api/commentary/'+await raceKey(config))
+    return res.ok && res.headers.get('content-type')?.includes('json')?(await res.json()).cached===true:null
+  }catch{return null}
+}
+// The race and its commentary as one .zip; record is the race record as parsed JSON.
+export async function packCommentary(record:unknown){
+  const res=await fetch('/api/commentary/pack',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({record})})
+  if(!res.ok)throw Error((await res.json().catch(()=>({}))).error??'打包失敗')
+  return res.blob()
+}
+// Hands a loaded pack's commentary to the dev server, so its replay uses the voice it came with.
+export async function importCommentary(pack:Uint8Array<ArrayBuffer>){
+  let res
+  try{res=await fetch('/api/commentary/import',{method:'POST',headers:{'content-type':'application/zip'},body:pack})}
+  catch{throw Error('需用 npm run dev 開啟才能載入實況語音')}
+  if(!res.headers.get('content-type')?.includes('json'))throw Error('需用 npm run dev 開啟才能載入實況語音')
+  const data=await res.json()
+  if(!res.ok)throw Error(data.error??'實況語音載入失敗')
+}

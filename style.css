@@ -349,6 +349,18 @@ dialog{padding:16px}
 .confirmRemoval button{padding:6px 10px;font-size:13px;box-shadow:none}
 .confirmRemoval .remove{background:var(--bad);color:var(--on-accent);border-color:var(--bad)}
 .resultActions .confirmRemoval{grid-column:1/-1;justify-content:center}
+#exportDialog{width:min(420px,92vw)}
+#exportDialog>strong{display:block;font:700 18px var(--ui);color:var(--text)}
+#exportDialog .exportName{display:block;margin-top:4px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.exportOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+.exportOptions button{display:grid;gap:4px;align-content:start;text-align:left;padding:14px;background:var(--card);color:var(--text);border:2px solid var(--line);border-radius:var(--radius-sm);box-shadow:none}
+.exportOptions button:not(:disabled):hover,.exportOptions button:focus-visible{border-color:var(--accent)}
+.exportOptions button:disabled{opacity:.55;cursor:not-allowed}
+.exportOptions b{font:700 16px var(--ui)}
+.exportOptions small{font-size:12px;color:var(--muted)}
+.exportOptions em{width:auto;height:auto;border-radius:0;font-style:normal;font-size:12px;color:var(--warn)}
+.exportOptions em:empty{display:none}
+#exportDialog .status{display:block;min-height:1.2em;margin-top:8px;color:var(--bad);font-size:13px}
 .star[hidden]{display:none}
 .star{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .star .icon{width:18px;height:18px}
