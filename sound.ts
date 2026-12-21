@@ -160,3 +160,20 @@ export function stopRaceSound(){
   }
   loops.clear()
 }
+
+// Commentary voice: decoded on the race's AudioContext so it follows the sound switch.
+export async function loadVoice(url:string){
+  unlock()
+  if(!ctx)return undefined
+  const data=await (await fetch(url)).arrayBuffer()
+  return ctx.decodeAudioData(data)
+}
+export function playVoice(buffer:AudioBuffer){
+  if(!ctx)return ()=>{}
+  const node=ctx.createBufferSource(), gain=ctx.createGain()
+  node.buffer=buffer
+  gain.gain.value=1.3
+  node.connect(gain).connect(master)
+  node.start()
+  return ()=>{try{node.stop()}catch{}}
+}

@@ -1,0 +1,74 @@
+import type {Simulator} from './rulesets/index.ts'
+import type {RaceConfig} from './race.ts'
+import {digest,raceKey,schedule,type Clip,type Slot} from './commentary.ts'
+import {loadVoice,playVoice} from './sound.ts'
+
+// The page side of live commentary: settings, asking the dev server, and playing lines on time.
+export type Status={enabled:true,agent:string,agents:{name:string,found:boolean}[],tts:boolean,configFile:string}
+export type Settings={on:boolean,agent:string}
+const settingsKey='auto-crash.commentary'
+
+export function settings():Settings{
+  try{
+    const saved=JSON.parse(localStorage.getItem(settingsKey)??'{}')
+    return {on:saved.on===true,agent:typeof saved.agent==='string'?saved.agent:'claude'}
+  }catch{return {on:false,agent:'claude'}}
+}
+export function saveSettings(value:Settings){
+  try{localStorage.setItem(settingsKey,JSON.stringify(value))}catch{}
+}
+
+// null means there is no dev server behind the page (a static build), so commentary cannot run.
+export async function fetchStatus():Promise<Status|null>{
+  try{
+    const res=await fetch('/api/commentary/status')
+    return res.ok && res.headers.get('content-type')?.includes('json')?await res.json():null
+  }catch{return null}
+}
+
+export class Broadcast{
+  private played=new Set<Slot>()
+  private stops:(()=>void)[]=[]
+  constructor(readonly key:string,readonly slots:Slot[],private buffers:Map<Slot,AudioBuffer>){}
+  // seconds since GO. Returns the subtitle to show now, if any.
+  update(seconds:number){
+    let caption:string|undefined
+    for(const slot of this.slots){
+      if(seconds<slot.start)break
+      if(!this.played.has(slot)){
+        this.played.add(slot)
+        const buffer=this.buffers.get(slot)
+        if(buffer)this.stops.push(playVoice(buffer))
+      }
+      if(seconds<slot.start+slot.duration)caption=slot.text
+    }
+    return caption
+  }
+  stop(){
+    for(const stop of this.stops)stop()
+    this.stops=[]
+  }
+  async merge(){
+    const res=await fetch(`/api/commentary/${this.key}/merge`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'})
+    const data=await res.json()
+    if(!res.ok)throw Error(data.error??'合併失敗')
+    return data.url as string
+  }
+}
+
+// Simulates the race, asks the server for its commentary and loads every clip before the race starts.
+export async function prepare(sim:Simulator,config:RaceConfig,names:string[],agent:string,signal:AbortSignal){
+  const key=await raceKey(config)
+  const res=await fetch('/api/commentary',{method:'POST',signal,headers:{'content-type':'application/json'},
+    body:JSON.stringify({key,agent,digest:digest(sim,config,names)})})
+  const data=await res.json()
+  if(!res.ok)throw Error(data.error??'主播請假了')
+  const slots=schedule(data.lines as Clip[])
+  const buffers=new Map<Slot,AudioBuffer>()
+  await Promise.all(slots.map(async slot=>{
+    const buffer=await loadVoice(slot.file)
+    if(buffer)buffers.set(slot,buffer)
+  }))
+  signal.throwIfAborted()
+  return new Broadcast(key,slots,buffers)
+}
