@@ -100,6 +100,8 @@ function costHint(tip='等一下是真的會花錢烙人的'){
   hint.setAttribute('aria-label',hint.dataset.tip)
   return hint
 }
+// Redraws the menu's on/off switch; the settings dialog switches commentary too.
+let showCasterToggle=()=>{}
 // The menu only switches commentary on and off; the caster and files live in their own dialog.
 function casterMenu(){
   const toggle=main.querySelector<HTMLButtonElement>('#casterToggle')
@@ -112,6 +114,7 @@ function casterMenu(){
     toggle.disabled=!casterStatus
     toggle.title=casterProblem(casterStatus)??''
   }
+  showCasterToggle=show
   toggle.onclick=()=>{
     const value=casterSettings()
     saveCaster({...value,on:!value.on})
@@ -121,22 +124,43 @@ function casterMenu(){
   if(casterSettings().on)askCaster(show)
   main.querySelector('#menuButton')?.addEventListener('click',()=>askCaster(show))
 }
+// zh-TW reads 中文（台灣）; a code the browser does not know is shown as it is.
+const languageLabel=(code:string)=>{
+  try{return new Intl.DisplayNames(['zh-Hant-TW'],{type:'language'}).of(code)??code}catch{return code}
+}
+const voiceLabel=(v:{name:string,gender?:string})=>
+  v.name.replace(/^Microsoft /,'')+(v.gender==='male'?'（男）':v.gender==='female'?'（女）':'')
 const dubLabel=(name:string)=>({windows:'Windows 語音',voicestudio:'VoiceStudio'} as Record<string,string>)[name]??name
 function casterDialog(){
   const dialog=document.createElement('dialog')
   dialog.id='casterSettings'
   dialog.setAttribute('aria-labelledby','casterTitle')
-  dialog.innerHTML=`<strong id="casterTitle">實況轉播設定</strong>
+  dialog.innerHTML=`<div class="head"><strong id="casterTitle">實況轉播設定</strong>
+      <span class="tools"><button id="casterRefresh" aria-label="重新查詢語音清單" title="重新查詢">${ui.refresh}</button></span></div>
     <label class="row"><small>主播所屬公司</small><select id="casterAgent"></select></label>
     <label class="row"><small>配音</small><select id="casterDub"></select></label>
-    <label class="row" id="casterVoiceRow" hidden><small>聲音</small><select id="casterVoice"></select></label>
-    <div class="row"><small>狀態</small><span class="state"></span></div>
+    <div id="casterDetails" class="group" hidden>
+      <div class="row studio"><small>生成模型</small><span class="model"></span></div>
+      <label class="row" id="casterLanguageRow"><small>語系</small><select id="casterLanguage"></select></label>
+      <label class="row" id="casterVoiceRow"><small>聲音</small><select id="casterVoice"></select></label>
+      <div class="row studio"><small>台詞轉簡體</small><span class="switch"><button id="casterSimplify" aria-pressed="false" aria-label="台詞轉簡體">關</button></span></div>
+    </div>
+    <div class="row"><small>狀態</small><span class="switch"><button id="casterOn" aria-pressed="false" aria-label="實況轉播開關">關</button><span class="state"></span></span></div>
     <div class="row file"><small>經紀合約</small><span class="config"></span></div>
     <div class="row file"><small>主播風格</small><span class="prompt"></span></div>
     <button id="closeCaster" class="go">關閉</button>`
   const pick=dialog.querySelector<HTMLSelectElement>('#casterAgent')!
   const dub=dialog.querySelector<HTMLSelectElement>('#casterDub')!
   const voice=dialog.querySelector<HTMLSelectElement>('#casterVoice')!
+  const language=dialog.querySelector<HTMLSelectElement>('#casterLanguage')!
+  const pickedDub=()=>casterStatus?.dubs.find(d=>d.name===casterSettings().dub)
+  const simplify=dialog.querySelector<HTMLButtonElement>('#casterSimplify')!
+  simplify.after(costHint('送給生成模型唸的台詞先轉成簡體，給唸繁體常唸錯的模型用；字幕不變'))
+  // On: the voice reads Simplified text (some models misread Traditional); subtitles stay as written.
+  const simplifyOn=()=>{
+    const value=casterSettings()
+    return value.simplify??casterStatus?.dubs.find(d=>d.name===value.dub)?.simplify??false
+  }
   const show=()=>{
     const value=casterSettings(),status=casterStatus
     pick.disabled=!status
@@ -149,17 +173,31 @@ function casterDialog(){
     dub.disabled=!status
     dub.replaceChildren(...(status?.dubs??[{name:value.dub,found:false}]).map(d=>
       new Option(d.found?dubLabel(d.name):`${dubLabel(d.name)}（未連線）`,d.name,false,d.name===value.dub)))
-    // VoiceStudio's saved voices; with none picked, the one in the config file is used.
-    const picked=status?.dubs.find(d=>d.name===value.dub)
+    // The dub's voices as its server lists them (installed Windows voices, VoiceStudio's saved
+    // ones), picked by language then voice; with none picked, the one in the config file is used.
+    const picked=pickedDub()
     const voices=picked?.voices??[]
-    dialog.querySelector<HTMLElement>('#casterVoiceRow')!.hidden=!voices.length
+    const studio=picked?.provider==='voicestudio'
     const current=voices.some(v=>v.id===value.voice)?value.voice:picked?.voice??null
+    const languages=[...new Set(voices.map(v=>v.language).filter((l):l is string=>!!l))]
+    const shownLanguage=voices.find(v=>v.id===current)?.language??languages[0]
+    const listed=voices.filter(v=>!languages.length || v.language===shownLanguage)
+    dialog.querySelectorAll<HTMLElement>('#casterDetails .studio').forEach(row=>row.hidden=!studio)
+    dialog.querySelector('#casterDetails .model')!.textContent=picked?.model?.name??(picked?.found?'不明':'未連線')
+    dialog.querySelector<HTMLElement>('#casterLanguageRow')!.hidden=!languages.length
+    dialog.querySelector<HTMLElement>('#casterVoiceRow')!.hidden=!voices.length
+    dialog.querySelector<HTMLElement>('#casterDetails')!.hidden=!studio && !voices.length
+    language.replaceChildren(...languages.map(l=>new Option(languageLabel(l),l,false,l===shownLanguage)))
     voice.replaceChildren(...(current && !voices.some(v=>v.id===current)?[new Option(`${current}（找不到）`,current,false,true)]:[]),
-      ...voices.map(v=>new Option(v.name,v.id,false,v.id===current)))
+      ...listed.map(v=>new Option(voiceLabel(v),v.id,false,v.id===current)))
+    simplify.setAttribute('aria-pressed',String(simplifyOn()))
+    simplify.textContent=simplifyOn()?'開':'關'
+    // Switched here as in the menu; while something is missing the switch waits and says what.
     const problem=casterProblem(status)
-    const state=dialog.querySelector('.state')!
-    state.textContent=problem??(value.on?'已開啟':'已關閉（在選單開啟）')
-    if(!problem && value.on)state.append(costHint())
+    on.setAttribute('aria-pressed',String(value.on))
+    on.textContent=value.on?'開':'關'
+    on.disabled=!status
+    dialog.querySelector('.state')!.textContent=problem??''
     dialog.querySelector('.config')!.textContent=status?.configFile??'—'
     dialog.querySelector('.prompt')!.textContent=status?(status.prompt?status.promptFile:`找不到：${status.promptFile}`):'—'
   }
@@ -168,17 +206,49 @@ function casterDialog(){
     show()
   }
   dub.onchange=()=>{
-    saveCaster({...casterSettings(),dub:dub.value,voice:null})
+    saveCaster({...casterSettings(),dub:dub.value,voice:null,simplify:null})
+    show()
+  }
+  simplify.onclick=()=>{
+    saveCaster({...casterSettings(),simplify:!simplifyOn()})
+    show()
+  }
+  // Another language picks its first voice; the voice is what is kept.
+  language.onchange=()=>{
+    const first=pickedDub()?.voices?.find(v=>v.language===language.value)
+    if(first)saveCaster({...casterSettings(),voice:first.id})
     show()
   }
   voice.onchange=()=>{
     saveCaster({...casterSettings(),voice:voice.value})
     show()
   }
+  // The server looked the voices up when it started; this asks it to look again (a new VoiceStudio
+  // voice or model, a newly installed Windows voice, a VoiceStudio started later).
+  const refresh=dialog.querySelector<HTMLButtonElement>('#casterRefresh')!
+  refresh.after(costHint('語音清單在伺服器啟動時就查好了；在 VoiceStudio 新增聲音、換模型，或裝了新的 Windows 語音後，按這裡重新查詢'))
+  refresh.onclick=()=>{
+    refresh.disabled=true
+    refresh.classList.add('busy')
+    void fetchStatus(true).then(status=>{
+      casterStatus=status
+      refresh.disabled=false
+      refresh.classList.remove('busy')
+      show()
+    })
+  }
+  const on=dialog.querySelector<HTMLButtonElement>('#casterOn')!
+  on.after(costHint())
+  on.onclick=()=>{
+    const value=casterSettings()
+    saveCaster({...value,on:!value.on})
+    show()
+    showCasterToggle()
+  }
   dialog.querySelector<HTMLButtonElement>('#closeCaster')!.onclick=()=>dialog.close()
   dialog.onclose=()=>dialog.remove()
   main.append(dialog)
-  // Look again on every open: VoiceStudio may have been started since the last look.
+  // Ask on every open: the server answers from what it keeps, and the config files may have changed.
   casterStatus=undefined
   show()
   askCaster(show)
@@ -223,7 +293,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig){
       if(quiet.disabled)room.quiet()
       else room.talk(caption)
     })
-    prepare(sim,config,names,casterSettings().agent,casterSettings().dub,casterSettings().voice,controller.signal).then(async broadcast=>{
+    prepare(sim,config,names,casterSettings(),controller.signal).then(async broadcast=>{
       if(done)return
       quiet.disabled=true
       // Someone notices the mic is live; the race starts once they are cut off.

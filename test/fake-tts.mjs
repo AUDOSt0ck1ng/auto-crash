@@ -1,5 +1,5 @@
 // Stands in for tools/commentary_tts.py: same arguments, stdin and stdout, no network.
-import {mkdirSync,writeFileSync,existsSync,unlinkSync} from 'node:fs'
+import {mkdirSync,writeFileSync,existsSync,unlinkSync,appendFileSync} from 'node:fs'
 import {join,basename} from 'node:path'
 
 let input=''
@@ -25,4 +25,10 @@ if(command==='speak'){
   writeFileSync(join(dir,'merge-input.json'),JSON.stringify(job))
   writeFileSync(out,'merged')
   process.stdout.write(JSON.stringify({file:basename(out)}))
+}else if(command==='voices'){
+  if(process.env.FAKE_TTS_VOICES_LOG)appendFileSync(process.env.FAKE_TTS_VOICES_LOG,'x')
+  process.stdout.write(JSON.stringify([
+    {id:'MSTTS_V110_zhTW_ZhiweiM',name:'Microsoft Zhiwei',language:'zh-TW',gender:'male'},
+    {id:'MSTTS_V110_zhTW_YatingM',name:'Microsoft Yating',language:'zh-TW',gender:'female'},
+    {id:'bad id',name:'壞',language:'xx',gender:'male'}]))
 }else process.exit(2)

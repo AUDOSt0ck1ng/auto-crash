@@ -4,25 +4,27 @@ import {digest,raceKey,schedule,due,lead,resume,type Clip,type Slot} from './com
 import {loadVoice,playVoice} from './sound.ts'
 
 // The page side of live commentary: settings, asking the dev server, and playing lines on time.
-export type Status={enabled:true,agent:string,agents:{name:string,found:boolean}[],dubs:{name:string,found:boolean,voice?:string|null,voices?:{id:string,name:string}[]}[],tts:boolean,configFile:string,prompt:boolean,promptFile:string}
-export type Settings={on:boolean,agent:string,dub:string,voice:string|null}
+export type Status={enabled:true,agent:string,agents:{name:string,found:boolean}[],dubs:{name:string,provider:string,found:boolean,simplify?:boolean,model?:{id:string,name:string}|null,voice?:string|null,voices?:{id:string,name:string,language?:string,gender?:string}[]}[],tts:boolean,configFile:string,prompt:boolean,promptFile:string}
+// simplify null: use the dub's setting in data/commentary.json.
+export type Settings={on:boolean,agent:string,dub:string,voice:string|null,simplify:boolean|null}
 const settingsKey='auto-crash.commentary'
 
 export function settings():Settings{
   try{
     const saved=JSON.parse(localStorage.getItem(settingsKey)??'{}')
     return {on:saved.on===true,agent:typeof saved.agent==='string'?saved.agent:'claude',dub:typeof saved.dub==='string'?saved.dub:'windows',
-      voice:typeof saved.voice==='string'?saved.voice:null}
-  }catch{return {on:false,agent:'claude',dub:'windows',voice:null}}
+      voice:typeof saved.voice==='string'?saved.voice:null,simplify:typeof saved.simplify==='boolean'?saved.simplify:null}
+  }catch{return {on:false,agent:'claude',dub:'windows',voice:null,simplify:null}}
 }
 export function saveSettings(value:Settings){
   try{localStorage.setItem(settingsKey,JSON.stringify(value))}catch{}
 }
 
 // null means there is no dev server behind the page (a static build), so commentary cannot run.
-export async function fetchStatus():Promise<Status|null>{
+// The server keeps what it found (voices, models); refresh makes it look again.
+export async function fetchStatus(refresh=false):Promise<Status|null>{
   try{
-    const res=await fetch('/api/commentary/status')
+    const res=await fetch('/api/commentary/status'+(refresh?'?refresh=1':''))
     return res.ok && res.headers.get('content-type')?.includes('json')?await res.json():null
   }catch{return null}
 }
@@ -63,10 +65,11 @@ export class Broadcast{
 }
 
 // Simulates the race, asks the server for its commentary and loads every clip before the race starts.
-export async function prepare(sim:Simulator,config:RaceConfig,names:string[],agent:string,dub:string,voice:string|null,signal:AbortSignal){
+export async function prepare(sim:Simulator,config:RaceConfig,names:string[],caster:Settings,signal:AbortSignal){
+  const {agent,dub,voice,simplify}=caster
   const key=await raceKey(config)
   const res=await fetch('/api/commentary',{method:'POST',signal,headers:{'content-type':'application/json'},
-    body:JSON.stringify({key,agent,dub,voice,digest:digest(sim,config,names)})})
+    body:JSON.stringify({key,agent,dub,voice,simplify,digest:digest(sim,config,names)})})
   const data=await res.json()
   if(!res.ok)throw Error(data.error??'主播請假了')
   const slots=schedule(data.lines as Clip[])

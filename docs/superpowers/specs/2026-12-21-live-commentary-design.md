@@ -96,11 +96,17 @@ TTS 引擎：原本選定 edge-tts（微軟神經語音，免費、需上網）�
 
 `windows` 用上面的 `voice`、`rate`。VoiceStudio 另可設 `engine`（它自己的 TTS 引擎 id）、`speed`（沒設就由 `rate` 換算，`+40%` 變 1.4）、`params`（其他 `/generate` 表單欄位，如 `seed`、`instruct`）、`apiKey`、`simplify`（`true` 時，送給 VoiceStudio 唸的文字先用 OpenCC `tw2s` 轉成簡體；使用者發現繁體字常被唸錯。字幕仍是原文）。
 
-語速：VoiceStudio 的 `speed` 是先把預估長度除以倍率、再叫模型在這段時間內念完，不是真的加快語速。用 `rate +40%` 換算的 1.4 時，每秒擠到約 8 字，會趕、會吞字；使用者的設定固定 `speed: 1`（每秒約 5.7 字，整場 33 句都排得進去）。狀態檢查會問 VoiceStudio 的 `/.well-known/voicestudio-speech`，連不上時選單標「未連線」但仍可選（VoiceStudio 可能晚點才開）；設定對話框每次打開都重新檢查。實測一句約 3 秒，整場 30 多句可能超過 180 秒，`timeoutSec` 要調高。
+語速：VoiceStudio 的 `speed` 是先把預估長度除以倍率、再叫模型在這段時間內念完，不是真的加快語速。用 `rate +40%` 換算的 1.4 時，每秒擠到約 8 字，會趕、會吞字；使用者的設定固定 `speed: 1`（每秒約 5.7 字，整場 33 句都排得進去）。連不上 VoiceStudio 時選單標「未連線」但仍可選。實測一句約 3 秒，整場 30 多句可能超過 180 秒，`timeoutSec` 要調高。
+
+Windows 的聲音也不寫死（使用者發現原本固定是男聲 Zhiwei）：`commentary_tts.py voices` 列出本機安裝的語音（id 取登錄路徑最後一段，如 `MSTTS_V110_zhTW_YatingM`，加上名稱、語系、性別），設定檔的 `voice` 仍是預設，可寫 id 或名稱片段。設定畫面「語系」→「聲音」兩層選單，聲音標（男）（女）；換語系就選該語系第一個聲音，存的只有聲音。VoiceStudio 的聲音也有語系時用同一組選單。
 
 VoiceStudio 的聲音不用寫死在設定檔：狀態檢查向 VoiceStudio 要 `GET /profiles`（它存的聲音），選了 VoiceStudio 配音就多一個「聲音」選單列出來，選擇存在瀏覽器。沒選時用設定檔的 `profile_id`。頁面選了聲音就取代 `profile_id`，並拿掉設定的 `language`，改用該聲音自己的語言。聲音 id 只接受英數、`_`、`-`。
 
-每場用哪個配音、哪個聲音記在 `data/commentary/<比賽鍵>/dub.json`（`{dub, voice}`；沒有這個檔的舊快取視為 `windows`）。重播時選了不同的配音或聲音，就刪掉 `script.json`、`full.mp3`，用保留的 `lines.json` 重新配音，不會再問 agent。
+查詢與記住（使用者決定）：Windows 語音清單（經 uv 約 1 秒）、VoiceStudio 的聲音與生成模型（約 2 秒）、agent 與 uv 是否安裝（`where`，每個約 0.1 秒），開發伺服器一啟動就在背景查，查到的結果記住，狀態檢查直接回記住的（約 0.01 秒），設定畫面打開不用等。設定畫面標題右邊的重新整理圖示（旁邊有「?」說明）送 `GET /api/commentary/status?refresh=1` 才全部重查（在 VoiceStudio 新增聲音、換模型、裝了新的 Windows 語音之後）。連不上的 VoiceStudio 也記住，視為不支援或不使用，不會自動重試，要用時按重新查詢。改了設定檔裡某個配音的設定，該配音會自動重查。
+
+轉簡體在面板上可開關（使用者決定：不是每個模型都偏好簡體，只是目前用的剛好是）。選了 VoiceStudio 配音，設定畫面才顯示 VoiceStudio 區塊：「生成模型」（設定檔的 `engine`，沒設就是 VoiceStudio `GET /engines/tts` 的 `active`；顯示名稱取括號前，例如 CosyVoice 3；這個端點約 2 秒才回，逾時 5 秒）、「聲音」、「台詞轉簡體」開關。開關預設跟設定檔的 `simplify`，按下後的選擇存在瀏覽器，送出時取代 `simplify`；換配音會回到設定檔的值。
+
+每場用哪個配音、哪個聲音、有沒有轉簡體記在 `data/commentary/<比賽鍵>/dub.json`（`{dub, voice, simplify}`；沒有這個檔的舊快取視為 `windows`，沒有 `simplify` 的舊紀錄不因開關重新配音）。重播時選了不同的配音、聲音或轉簡體，就刪掉 `script.json`、`full.mp3`，用保留的 `lines.json` 重新配音，不會再問 agent。
 
 ### 提示詞檔 `data/commentary-prompt.json`
 

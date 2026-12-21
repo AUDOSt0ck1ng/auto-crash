@@ -120,25 +120,129 @@ test('a picked voice replaces the configured one, and another voice re-voices',a
   assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
   assert.equal(calls(),1)
 })
+test('the page switches Simplified on or off, and a change re-voices',async()=>{
+  const {store,calls,dir}=setup({dubs:{studio:{provider:'voicestudio',simplify:true}}})
+  const options=()=>JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8')).options
+  await store.generate(key,digest,'fake','studio')
+  assert.equal(options().simplify,true)
+  await store.generate(key,digest,'fake','studio',null,false)
+  assert.equal(options().simplify,false)
+  unlinkSync(join(dir,'cache',key,'speak-input.json'))
+  await store.generate(key,digest,'fake','studio',null,false)
+  assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
+  assert.equal(calls(),1)
+})
+test('a race voiced before the switch existed is not re-voiced',async()=>{
+  const {store,dir}=setup({dubs:{studio:{provider:'voicestudio',simplify:true}}})
+  await store.generate(key,digest,'fake','studio')
+  writeFileSync(join(dir,'cache',key,'dub.json'),JSON.stringify({dub:'studio',voice:null}))
+  unlinkSync(join(dir,'cache',key,'speak-input.json'))
+  await store.generate(key,digest,'fake','studio',null,true)
+  assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
+})
+test('status lists the Windows voices, with the configured one picked',async()=>{
+  const {store}=setup({voice:'Microsoft Zhiwei',dubs:{windows:{provider:'windows'}}})
+  const {dubs}=await store.status()
+  assert.equal(dubs[0].voice,'MSTTS_V110_zhTW_ZhiweiM')
+  assert.deepEqual(dubs[0].voices,[
+    {id:'MSTTS_V110_zhTW_ZhiweiM',name:'Microsoft Zhiwei',language:'zh-TW',gender:'male'},
+    {id:'MSTTS_V110_zhTW_YatingM',name:'Microsoft Yating',language:'zh-TW',gender:'female'}])
+})
+test('a picked Windows voice is spoken, and another voice re-voices',async()=>{
+  const {store,calls,dir}=setup({voice:'Microsoft Zhiwei',dubs:{windows:{provider:'windows'}}})
+  const job=()=>JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8'))
+  await store.generate(key,digest,'fake','windows')
+  assert.equal(job().voice,'Microsoft Zhiwei')
+  await store.generate(key,digest,'fake','windows','MSTTS_V110_zhTW_YatingM')
+  assert.equal(job().voice,'MSTTS_V110_zhTW_YatingM')
+  unlinkSync(join(dir,'cache',key,'speak-input.json'))
+  await store.generate(key,digest,'fake','windows','MSTTS_V110_zhTW_YatingM')
+  assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
+  assert.equal(calls(),1)
+})
 test('status lists the voices saved in VoiceStudio',async()=>{
   const studio=createServer((req,res)=>{
     res.setHeader('content-type','application/json')
-    res.end(req.url==='/profiles'?JSON.stringify([{id:'3e2f195e',name:'狗狗工程師'},{id:'../x',name:'壞'}]):'{}')
+    const engines={active:'cosyvoice',backends:[{id:'cosyvoice',display_name:'CosyVoice 3 (9 langs, zero-shot)'},{id:'omnivoice',display_name:'OmniVoice'}]}
+    res.end(req.url==='/profiles'?JSON.stringify([{id:'3e2f195e',name:'狗狗工程師',language:'zh'},{id:'../x',name:'壞'}])
+      :req.url==='/engines/tts'?JSON.stringify(engines):'{}')
   })
   await new Promise(resolve=>studio.listen(0,'127.0.0.1',resolve))
   try{
     const url=`http://127.0.0.1:${studio.address().port}`
-    const {store}=setup({dubs:{studio:{provider:'voicestudio',url,profile_id:'3e2f195e'},gone:{provider:'voicestudio',url:'http://127.0.0.1:1'}}})
+    const {store}=setup({dubs:{studio:{provider:'voicestudio',url,profile_id:'3e2f195e'},gone:{provider:'voicestudio',url:'http://127.0.0.1:1'},
+      fixed:{provider:'voicestudio',url,engine:'omnivoice'},windows:{provider:'windows'}}})
     const {dubs}=await store.status()
-    assert.deepEqual(dubs[0],{name:'studio',found:true,voice:'3e2f195e',voices:[{id:'3e2f195e',name:'狗狗工程師'}]})
-    assert.deepEqual(dubs[1],{name:'gone',found:false,voices:[]})
+    assert.deepEqual(dubs[0],{name:'studio',provider:'voicestudio',found:true,simplify:false,model:{id:'cosyvoice',name:'CosyVoice 3'},
+      voice:'3e2f195e',voices:[{id:'3e2f195e',name:'狗狗工程師',language:'zh'}]})
+    assert.deepEqual(dubs[1],{name:'gone',provider:'voicestudio',found:false,simplify:false,model:null,voices:[]})
+    assert.deepEqual(dubs[2].model,{id:'omnivoice',name:'OmniVoice'})
+    assert.equal(dubs[3].provider,'windows')
   }finally{studio.close()}
+})
+test('status keeps what it found until asked to look again',async()=>{
+  let profiles=[{id:'aaa',name:'甲'}],asked=0
+  const studio=createServer((req,res)=>{
+    res.setHeader('content-type','application/json')
+    if(req.url==='/profiles')asked++
+    res.end(req.url==='/profiles'?JSON.stringify(profiles):JSON.stringify({active:'cosyvoice',backends:[]}))
+  })
+  await new Promise(resolve=>studio.listen(0,'127.0.0.1',resolve))
+  try{
+    const url=`http://127.0.0.1:${studio.address().port}`
+    const {store,file}=setup({dubs:{studio:{provider:'voicestudio',url}}})
+    const names=async options=>(await store.status(options)).dubs[0].voices.map(v=>v.name)
+    assert.deepEqual(await names(),['甲'])
+    profiles=[...profiles,{id:'bbb',name:'乙'}]
+    assert.deepEqual(await names(),['甲'])
+    assert.equal(asked,1)
+    assert.deepEqual(await names({refresh:true}),['甲','乙'])
+    // Editing the dub in the config file looks again by itself.
+    const saved=JSON.parse(readFileSync(file,'utf8'))
+    saved.dubs.studio.profile_id='bbb'
+    writeFileSync(file,JSON.stringify(saved))
+    assert.equal((await store.status()).dubs[0].voice,'bbb')
+    assert.equal(asked,3)
+    await serve(store,async base=>{
+      await fetch(base+'/status?refresh=1')
+      assert.equal(asked,4)
+    })
+  }finally{studio.close()}
+})
+test('a VoiceStudio that did not answer stays unused until asked to look again',async()=>{
+  const studio=createServer((req,res)=>{
+    res.setHeader('content-type','application/json')
+    res.end(req.url==='/profiles'?JSON.stringify([{id:'aaa',name:'甲'}]):'{}')
+  })
+  await new Promise(resolve=>studio.listen(0,'127.0.0.1',resolve))
+  const port=studio.address().port
+  await new Promise(resolve=>studio.close(resolve))
+  const {store}=setup({dubs:{studio:{provider:'voicestudio',url:`http://127.0.0.1:${port}`}}})
+  assert.equal((await store.status()).dubs[0].found,false)
+  await new Promise(resolve=>studio.listen(port,'127.0.0.1',resolve))
+  try{
+    assert.equal((await store.status()).dubs[0].found,false)
+    assert.equal((await store.status({refresh:true})).dubs[0].found,true)
+  }finally{studio.close()}
+})
+test('the Windows voices are listed once until asked to look again',async()=>{
+  const {store,dir}=setup({dubs:{windows:{provider:'windows'}}})
+  const log=join(dir,'voices-asked')
+  process.env.FAKE_TTS_VOICES_LOG=log
+  try{
+    await store.status()
+    await store.status()
+    assert.equal(readFileSync(log,'utf8').length,1)
+    await store.status({refresh:true})
+    assert.equal(readFileSync(log,'utf8').length,2)
+  }finally{delete process.env.FAKE_TTS_VOICES_LOG}
 })
 test('an unknown dub is refused',async()=>{
   const {store}=setup()
   await serve(store,async base=>{
     assert.equal((await post(base,{key,digest,agent:'fake',dub:'nope'})).status,400)
     assert.equal((await post(base,{key,digest,agent:'fake',dub:'windows',voice:'../x'})).status,400)
+    assert.equal((await post(base,{key,digest,agent:'fake',dub:'windows',simplify:'yes'})).status,400)
   })
 })
 test('a failed voice keeps the script so the agent is not asked again',async()=>{

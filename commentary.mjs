@@ -117,29 +117,86 @@ function exists(command){
 }
 
 const voicePattern=/^[\w-]{1,64}$/
-// Windows voices are there on Windows; a VoiceStudio is there when its server answers, and its
-// voices are the profiles saved in it (GET /profiles), so the page can pick one without editing files.
-async function probe(options){
-  if((options.provider??'windows')==='windows')return {found:process.platform==='win32'}
+// Windows voices are there on Windows, listed by the tts program's `voices` command with the
+// configured `voice` picked; a VoiceStudio is there when its server answers, and its voices are the
+// profiles saved in it (GET /profiles). Either way the page picks a voice without editing files.
+async function probe(options,settings,windowsVoices){
+  const provider=options.provider??'windows'
+  if(provider==='windows'){
+    const voices=await windowsVoices().catch(()=>[])
+    const wanted=String(settings.voice??'').toLowerCase()
+    const voice=voices.find(v=>v.id===settings.voice)??voices.find(v=>wanted && v.name.toLowerCase().includes(wanted))
+    return {provider,found:process.platform==='win32',voice:voice?.id??null,voices}
+  }
+  const simplify=options.simplify===true
   try{
-    const headers=options.apiKey?{authorization:`Bearer ${options.apiKey}`}:{}
-    const res=await fetch(new URL('/profiles',options.url),{headers,signal:AbortSignal.timeout(1500)})
-    if(!res.ok)return {found:false,voices:[]}
-    const profiles=await res.json()
-    return {found:true,voice:options.profile_id??null,
-      voices:profiles.filter(p=>voicePattern.test(p?.id)).map(p=>({id:p.id,name:String(p.name??p.id)}))}
-  }catch{return {found:false,voices:[]}}
+    const profiles=await studioGet(options,'/profiles',1500)
+    return {provider,found:true,simplify,model:await studioModel(options),
+      voice:options.profile_id??null,
+      voices:profiles.filter(p=>voicePattern.test(p?.id))
+        .map(p=>({id:p.id,name:String(p.name??p.id),...typeof p.language==='string'&&p.language?{language:p.language}:{}}))}
+  }catch{return {provider,found:false,simplify,model:null,voices:[]}}
 }
-// A voice picked on the page replaces the configured one; the cache records both, so a different
-// voice re-voices the race. The profile's own language then applies, not the configured one.
-function voiced(options,voice){
-  if(!voice || options.provider!=='voicestudio')return {options,record:null}
-  const {language,...rest}=options
-  return {options:{...rest,profile_id:voice},record:voice}
+async function studioGet(options,path,ms){
+  const headers=options.apiKey?{authorization:`Bearer ${options.apiKey}`}:{}
+  const res=await fetch(new URL(path,options.url),{headers,signal:AbortSignal.timeout(ms)})
+  if(!res.ok)throw Error(path)
+  return res.json()
+}
+// The model that generates a VoiceStudio voice: the configured engine, else VoiceStudio's active one
+// (GET /engines/tts, about 2 s to answer); its name is the display name up to the bracketed details.
+async function studioModel(options){
+  const engines=await studioGet(options,'/engines/tts',5000).catch(()=>null)
+  const id=options.engine??engines?.active??null
+  if(!id)return null
+  const display=engines?.backends?.find(b=>b?.id===id)?.display_name
+  return {id,name:display?String(display).replace(/\s*\(.*$/,''):id}
+}
+// A voice picked on the page replaces the configured one (Windows: settings.voice; VoiceStudio:
+// profile_id), and so does the page's 轉簡體 switch (null keeps the config's simplify). The cache
+// records what was used, so a change re-voices the race. A picked VoiceStudio voice's own language
+// applies, not the configured one.
+function voiced(options,voice,simplify=null){
+  if((options.provider??'windows')==='windows')return {options,record:{voice:voice||null},windowsVoice:voice||null}
+  if(options.provider!=='voicestudio')return {options,record:{voice:null}}
+  let used=options
+  if(voice){
+    const {language,...rest}=used
+    used={...rest,profile_id:voice}
+  }
+  if(typeof simplify==='boolean')used={...used,simplify}
+  return {options:used,record:{voice:voice||null,simplify:used.simplify===true}}
 }
 
 export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,root=defaultRoot}={}){
   const pending=new Map()
+  // What each dub offers is looked up once (the server starts it; Windows voices take about a second
+  // through uv, VoiceStudio's model about two) and kept until the page asks to look again, or the
+  // dub's settings change. A VoiceStudio that did not answer counts as unused until then too.
+  const probes=new Map()
+  function dubStatus(name,options,settings,refresh){
+    const key=JSON.stringify([options,settings.voice])
+    const kept=probes.get(name)
+    if(!refresh && kept?.key===key)return kept.result
+    const result=probe(options,settings,windowsVoices)
+    probes.set(name,{key,result})
+    return result
+  }
+  // Whether a program is installed (`where`, about 0.1 s each), kept the same way.
+  const installed=new Map()
+  const found=(command,refresh)=>{
+    if(refresh || !installed.has(command))installed.set(command,exists(command))
+    return installed.get(command)
+  }
+  let windowsList=null
+  const windowsVoices=()=>{
+    const settings=config()
+    windowsList??=run({command:settings.tts.command,args:[...settings.tts.args,'voices']},'{}',{cwd:process.cwd(),timeoutSec:30})
+      .then(out=>JSON.parse(out.slice(out.indexOf('[')))
+        .filter(v=>voicePattern.test(v?.id)).map(v=>({id:v.id,name:String(v.name??v.id),language:String(v.language??''),gender:v.gender})))
+      .catch(error=>{windowsList=null;throw error})
+    return windowsList
+  }
   function config(){
     if(!existsSync(file)){
       mkdirSync(dirname(file),{recursive:true})
@@ -157,13 +214,14 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
   // Which 配音 voiced the cached clips; races voiced before there was a choice used Windows.
   const dubFile=key=>join(folder(key),'dub.json')
   const dubOf=key=>existsSync(dubFile(key))?JSON.parse(readFileSync(dubFile(key),'utf8')):{dub:'windows'}
-  const sameDub=(a,b)=>a.dub===b.dub && (a.voice??null)===(b.voice??null)
-  async function create(key,digest,agent,dub,voice){
+  // Races voiced before the 轉簡體 switch have no simplify in dub.json: they keep their clips.
+  const sameDub=(a,b)=>a.dub===b.dub && (a.voice??null)===(b.voice??null) && (a.simplify===undefined || a.simplify===b.simplify)
+  async function create(key,digest,agent,dub,voice,simplify){
     const settings=config()
     const program=settings.agents[agent]
     if(!program)throw Error('未設定的主播：'+agent)
     if(!settings.dubs[dub])throw Error('未設定的配音：'+dub)
-    const {options,record}=voiced(settings.dubs[dub],voice)
+    const {options,record,windowsVoice}=voiced(settings.dubs[dub],voice,simplify)
     const agentRun={cwd:tmpdir(),timeoutSec:settings.timeoutSec}
     const text=promptText(digest)
     const ask=()=>run(program,text,agentRun)
@@ -182,27 +240,31 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       try{lines=read(first)}catch{lines=read(await ask())}
       writeFileSync(linesFile,JSON.stringify(lines))
     }
-    const job={voice:settings.voice,rate:settings.rate,options,lines}
+    const job={voice:windowsVoice??settings.voice,rate:settings.rate,options,lines}
     const speak={command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(folder(key))]}
     const out=await run(speak,JSON.stringify(job),{cwd:process.cwd(),timeoutSec:settings.timeoutSec})
     const clips=JSON.parse(out.slice(out.indexOf('[')))
-    writeFileSync(dubFile(key),JSON.stringify({dub,voice:record}))
+    writeFileSync(dubFile(key),JSON.stringify({dub,...record}))
     writeFileSync(scriptFile(key),JSON.stringify(clips))
     return clips
   }
   return {
     config,
-    async status(){
+    async status({refresh=false}={}){
       const settings=config()
+      if(refresh){
+        windowsList=null
+        installed.clear()
+      }
       return {enabled:true,agent:settings.agent,
-        agents:Object.entries(settings.agents).map(([name,program])=>({name,found:exists(program.command)})),
-        dubs:await Promise.all(Object.entries(settings.dubs).map(async([name,options])=>({name,...await probe(options)}))),
-        tts:exists(settings.tts.command),configFile:resolve(file),
+        agents:Object.entries(settings.agents).map(([name,program])=>({name,found:found(program.command)})),
+        dubs:await Promise.all(Object.entries(settings.dubs).map(async([name,options])=>({name,...await dubStatus(name,options,settings,refresh)}))),
+        tts:found(settings.tts.command),configFile:resolve(file),
         prompt:existsSync(promptFile),promptFile:resolve(promptFile)}
     },
-    generate(key,digest,agent,dub='windows',voice=null){
+    generate(key,digest,agent,dub='windows',voice=null,simplify=null){
       if(!pending.has(key) && existsSync(scriptFile(key))){
-        const wanted={dub,voice:voiced(config().dubs[dub]??{},voice).record}
+        const wanted={dub,...voiced(config().dubs[dub]??{},voice,simplify).record}
         if(sameDub(dubOf(key),wanted))return Promise.resolve(JSON.parse(readFileSync(scriptFile(key),'utf8')))
         // Another 配音 was picked: voice the kept lines again (lines.json stays, so no agent is asked).
         rmSync(scriptFile(key))
@@ -212,7 +274,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       if(pending.size && !pending.has(key))return Promise.reject(Error('主播忙線中，這場先不轉播'))
       if(!pending.has(key)){
         mkdirSync(folder(key),{recursive:true})
-        pending.set(key,create(key,digest,agent,dub,voice).finally(()=>pending.delete(key)))
+        pending.set(key,create(key,digest,agent,dub,voice,simplify).finally(()=>pending.delete(key)))
       }
       return pending.get(key)
     },
@@ -271,14 +333,18 @@ export async function handle(store,req,res){
     if(req.method==='POST')input=await body(req)
   }catch{return send(res,400,{error:'invalid'})}
   try{
-    if(req.method==='GET' && parts.length===1 && parts[0]==='status')return send(res,200,await store.status())
+    if(req.method==='GET' && parts.length===1 && parts[0]==='status'){
+      const refresh=new URLSearchParams((req.url??'').split('?')[1]??'').has('refresh')
+      return send(res,200,await store.status({refresh}))
+    }
     if(req.method==='POST' && !parts.length){
-      const {key,digest,agent,dub='windows',voice=null}=input && typeof input==='object'?input:{}
+      const {key,digest,agent,dub='windows',voice=null,simplify=null}=input && typeof input==='object'?input:{}
       const settings=store.config()
       if(!keyPattern.test(key) || !validDigest(digest) || typeof agent!=='string' || !Object.hasOwn(settings.agents,agent)
         || typeof dub!=='string' || !Object.hasOwn(settings.dubs,dub)
-        || voice!==null && !(typeof voice==='string' && voicePattern.test(voice)))return send(res,400,{error:'invalid'})
-      const clips=await store.generate(key,digest,agent,dub,voice)
+        || voice!==null && !(typeof voice==='string' && voicePattern.test(voice))
+        || simplify!==null && typeof simplify!=='boolean')return send(res,400,{error:'invalid'})
+      const clips=await store.generate(key,digest,agent,dub,voice,simplify)
       return send(res,200,{lines:clips.map(c=>({...c,file:url(key,c.file)}))})
     }
     if(req.method==='POST' && parts.length===2 && parts[1]==='merge'){
@@ -303,7 +369,11 @@ export async function handle(store,req,res){
 export function commentaryPlugin(options){
   let store
   const mount=server=>{
-    store??=openCommentary(options)
+    if(!store){
+      store=openCommentary(options)
+      // Look up the voices now, so the settings dialog never waits for them.
+      void store.status().catch(()=>{})
+    }
     server.middlewares.use('/api/commentary',(req,res)=>{void handle(store,req,res)})
   }
   return {name:'commentary',configureServer:mount,configurePreviewServer:mount}

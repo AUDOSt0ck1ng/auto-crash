@@ -23,6 +23,10 @@ Two providers, picked by options.provider (tts.options in data/commentary.json):
 
 speak <outDir>        stdin {voice,rate,options,lines:[{t,text}]}   stdout [{t,text,file,duration}]
 merge <dir> <out.mp3> stdin [{file,start}]                          stdout {"file": name}
+voices                stdin {}                                      stdout [{id,name,language,gender}]
+
+A Windows voice is named by its id from `voices` (MSTTS_V110_zhTW_ZhiweiM) or by part of its
+display name (Microsoft Zhiwei).
 """
 import asyncio
 import json
@@ -54,11 +58,23 @@ def rate_factor(rate):
     return 1 + float(str(rate).strip().rstrip("%") or 0) / 100
 
 
+def token(voice):
+    # The id is a registry path; its last part is enough to name the voice.
+    return voice.id.rsplit("\\", 1)[-1]
+
+
+def windows_voices():
+    from winrt.windows.media.speechsynthesis import SpeechSynthesizer, VoiceGender
+
+    return [{"id": token(v), "name": v.display_name, "language": v.language,
+             "gender": "female" if v.gender == VoiceGender.FEMALE else "male"} for v in SpeechSynthesizer.all_voices]
+
+
 def synthesizer(voice, rate):
     from winrt.windows.media.speechsynthesis import SpeechSynthesizer
 
     voices = list(SpeechSynthesizer.all_voices)
-    match = next((v for v in voices if voice.lower() in v.display_name.lower()), None)
+    match = next((v for v in voices if token(v) == voice), None) or next((v for v in voices if voice.lower() in v.display_name.lower()), None)
     if not match:
         raise RuntimeError(f"找不到語音 {voice}，可用：{', '.join(v.display_name for v in voices)}")
     synth = SpeechSynthesizer()
@@ -170,6 +186,8 @@ def main():
         result = asyncio.run(speak(sys.argv[2], job))
     elif command == "merge" and len(sys.argv) == 4:
         result = merge(sys.argv[2], sys.argv[3], job)
+    elif command == "voices" and len(sys.argv) == 2:
+        result = windows_voices()
     else:
         sys.exit(__doc__)
     print(json.dumps(result, ensure_ascii=False))

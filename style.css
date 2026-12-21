@@ -401,12 +401,28 @@ main:has(#paintEditor[open])>:not(#paintEditor){visibility:hidden}
 .broadcast button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 #casterSettings .row{display:grid;grid-template-columns:6.5em 1fr;align-items:center;gap:10px;margin-top:14px;font-size:14px}
 #casterSettings .row small{color:var(--muted)}
+#casterSettings .head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#casterSettings .tools{display:flex;align-items:center}
+#casterSettings .tools button{display:grid;place-items:center;padding:6px;box-shadow:none}
+#casterSettings .tools button.busy .icon{animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#casterSettings .head .costHint::after{bottom:auto;top:calc(100% + 8px)}
+#casterSettings .state{color:var(--warn);font-size:13px}
+#casterSettings [hidden]{display:none}
+#casterSettings .group{margin-top:14px;padding:0 0 12px 12px;border-left:3px solid var(--accent)}
+#casterSettings .group .row:first-child{margin-top:0}
+#casterSettings .group .row{grid-template-columns:calc(6.5em - 15px) 1fr}
+#casterSettings .switch{display:flex;align-items:center;gap:8px}
+#casterSettings .row button{padding:7px 14px;font-size:13px;box-shadow:none}
+#casterSettings .row button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 #casterSettings .file span{font-weight:400;font-size:13px;overflow-wrap:anywhere}
 #casterSettings select{pointer-events:auto;font:inherit;color:var(--text);background:var(--btn);border:var(--btn-edge);border-radius:var(--radius-sm);padding:7px}
 #closeCaster{display:block;width:100%;margin-top:20px}
 .costHint{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:50%;background:var(--card);color:var(--muted);font-size:12px;cursor:help;vertical-align:1px}
 .costHint::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;padding:6px 10px;border-radius:var(--radius-sm);background:var(--solid);border:var(--edge);color:var(--text);font-size:13px;opacity:0;pointer-events:none;transition:opacity .15s}
 .costHint:hover::after,.costHint:focus::after{opacity:1}
+/* In the caster dialog the long tips wrap and open leftwards, so they stay inside it. */
+#casterSettings .costHint::after{white-space:normal;width:max-content;max-width:16em;left:auto;right:-8px;transform:none}
 .casterWait{position:absolute;inset:0;z-index:5;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0008}
 .casterWait .marquee{width:min(560px,90%);overflow:hidden;white-space:nowrap;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift);padding:14px 0}
 .casterWait .marquee span{display:inline-block;padding-left:100%;font:var(--display);font-size:28px;color:var(--ink);animation:marquee 6s linear infinite}
