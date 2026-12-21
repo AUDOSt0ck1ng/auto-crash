@@ -58,7 +58,14 @@ function unlock(){
         .then(buffer=>buffers.set(name,buffer)).catch(err=>console.warn(file,err))
     }
   }
-  if(ctx.state==='suspended')void ctx.resume()
+  if(ctx.state==='suspended' && !held)void ctx.resume()
+}
+// A paused replay freezes every race sound mid-way, commentary included; a click on the page must
+// not wake it up.
+let held=false
+export function holdSound(on:boolean){
+  held=on
+  if(ctx)void (on?ctx.suspend():ctx.resume())
 }
 soundButton.onclick=()=>{
   muted=!muted && (!inGarage || playing)
@@ -167,6 +174,33 @@ export async function loadVoice(url:string){
   if(!ctx)return undefined
   const data=await (await fetch(url)).arrayBuffer()
   return ctx.decodeAudioData(data)
+}
+// Staff chatter: like a commentary line, but it can be stopped early (seconds), and says when it ends.
+export function playClip(buffer:AudioBuffer,seconds=buffer.duration){
+  let end=()=>{}
+  const done=new Promise<void>(resolve=>end=resolve)
+  if(!ctx){
+    end()
+    return {stop(){},done}
+  }
+  const node=ctx.createBufferSource(), gain=ctx.createGain()
+  node.buffer=buffer
+  gain.gain.value=1.3
+  node.connect(gain).connect(master)
+  node.onended=()=>end()
+  node.start(0,0,Math.max(0,Math.min(seconds,buffer.duration)))
+  return {stop(){try{node.stop()}catch{};end()},done}
+}
+// The mic cut off mid-word: a click and a short burst of static, made here rather than recorded.
+export function playCut(){
+  if(!ctx)return
+  const length=Math.round(ctx.sampleRate*.12), buffer=ctx.createBuffer(1,length,ctx.sampleRate), data=buffer.getChannelData(0)
+  for(let i=0;i<length;i++)data[i]=(i<ctx.sampleRate*.004?1:(Math.random()*2-1)*.35)*(1-i/length)
+  const node=ctx.createBufferSource(), gain=ctx.createGain()
+  node.buffer=buffer
+  gain.gain.value=.5
+  node.connect(gain).connect(master)
+  node.start()
 }
 export function playVoice(buffer:AudioBuffer){
   if(!ctx)return ()=>{}

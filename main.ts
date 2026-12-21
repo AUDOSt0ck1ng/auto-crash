@@ -1,5 +1,5 @@
 import {forest} from './track'
-import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars,warpLimit,warpInterval} from './race'
+import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars} from './race'
 import {duckDashRegen,type RaceConfig} from './race'
 import {createRecord,loadHistory,parseRecord,checkRecord,pushRecord,recordFileName,saveHistory,historyLimit,isFavorite,newFavorite,readFavorite,type RaceRecord,type FavoriteEntry} from './history'
 import {favorites} from './favorites'
@@ -10,10 +10,11 @@ import {editPaint,playerLook,playerSkin,setPlayerSkin,renderEditor} from './pain
 import {skinsFor,findSkin} from './looks'
 import type {Paint} from './paint'
 import {models,rollPart} from './vehicles'
-import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage} from './sound'
+import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage,holdSound} from './sound'
 import {liveStatus} from './telemetry'
 import {themes,theme,setTheme,type Theme} from './theme'
 import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,type Broadcast,type Status} from './broadcast'
+import {StaffRoom} from './staffRoom'
 import './style.css'
 
 const main=document.querySelector('main')!
@@ -38,6 +39,7 @@ const ui={
   prev:glyph('<path d="M15 5l-7 7 7 7"/>'),
   next:glyph('<path d="M9 5l7 7-7 7"/>'),
   go:glyph('<path d="M5 5l7 7-7 7M12 5l7 7-7 7"/>'),
+  mic:glyph('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
   star:glyph('<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>')
 }
 const fastest=Math.max(...Object.values(models).map(m=>m.top)),grippiest=Math.max(...Object.values(models).map(m=>m.turn))
@@ -59,6 +61,9 @@ function configured(seed:number,part:number){
 let current:RaceConfig|undefined
 // False while replaying a loaded file or a favourite, which must not push races out of the recent list.
 let saving=true
+// Only a replay can be paused. pausedAt is when it was paused; resuming moves the race clock on by
+// the pause so the race carries on from the same moment.
+let replaying=false,pausedAt:number|undefined
 // How the player's car looks in the race on screen, saved with its record.
 let currentLook:Paint|undefined
 // Live commentary of the race on screen, if the switch is on and a caster was found in time.
@@ -69,69 +74,146 @@ const casterReady=()=>{
   const {on,agent}=casterSettings()
   return on && !!casterStatus && casterStatus.tts && casterStatus.prompt && !!casterStatus.agents.find(a=>a.name===agent)?.found
 }
+// Why the caster cannot run yet, or undefined when the dev server has everything it needs.
+function casterProblem(status:Status|null|undefined){
+  return status===undefined?'檢查中…':!status?'需用 npm run dev 開啟':
+    !status.tts?'找不到語音工具 uv':!status.prompt?'缺少提示詞檔':undefined
+}
+// Asks the dev server only when commentary is on or a caster control is opened, never in a plain race.
+function askCaster(then:()=>void){
+  if(casterStatus!==undefined)return then()
+  void fetchStatus().then(status=>{
+    casterStatus=status
+    then()
+  })
+}
+// A "?" that explains on hover or focus; by default, that commentary calls a paid model.
+function costHint(tip='等一下是真的會花錢烙人的'){
+  const hint=document.createElement('span')
+  hint.className='costHint'
+  hint.tabIndex=0
+  hint.textContent='?'
+  hint.dataset.tip=tip
+  hint.setAttribute('aria-label',hint.dataset.tip)
+  return hint
+}
+// The menu only switches commentary on and off; the caster and files live in their own dialog.
 function casterMenu(){
-  const box=main.querySelector<HTMLElement>('.broadcast')
-  if(!box)return
-  const toggle=box.querySelector<HTMLButtonElement>('#casterToggle')!,pick=box.querySelector<HTMLSelectElement>('#casterAgent')!,note=box.querySelector('#casterNote')!
+  const toggle=main.querySelector<HTMLButtonElement>('#casterToggle')
+  if(!toggle)return
+  toggle.parentElement!.querySelector('small')!.append(costHint())
   const show=()=>{
-    const value=casterSettings(),status=casterStatus
-    toggle.setAttribute('aria-pressed',String(value.on))
-    toggle.textContent=value.on?'開':'關'
-    toggle.disabled=pick.disabled=!status
-    pick.replaceChildren(...(status?.agents??[{name:value.agent,found:false}]).map(a=>{
-      const option=new Option(a.found?a.name:`${a.name}（未安裝）`,a.name,false,a.name===value.agent)
-      option.disabled=!a.found
-      return option
-    }))
-    note.textContent=casterStatus===undefined?'檢查中…':!status?'需用 npm run dev 開啟':
-      !status.tts?'找不到語音工具 uv':!status.prompt?`缺少提示詞檔：${status.promptFile}`:`設定檔：${status.configFile}`
+    const {on}=casterSettings()
+    toggle.setAttribute('aria-pressed',String(on))
+    toggle.textContent=on?'開':'關'
+    toggle.disabled=!casterStatus
+    toggle.title=casterProblem(casterStatus)??''
   }
   toggle.onclick=()=>{
     const value=casterSettings()
     saveCaster({...value,on:!value.on})
     show()
   }
+  show()
+  if(casterSettings().on)askCaster(show)
+  main.querySelector('#menuButton')?.addEventListener('click',()=>askCaster(show))
+}
+function casterDialog(){
+  const dialog=document.createElement('dialog')
+  dialog.id='casterSettings'
+  dialog.setAttribute('aria-labelledby','casterTitle')
+  dialog.innerHTML=`<strong id="casterTitle">實況轉播設定</strong>
+    <label class="row"><small>主播所屬公司</small><select id="casterAgent"></select></label>
+    <div class="row"><small>狀態</small><span class="state"></span></div>
+    <div class="row file"><small>經紀合約</small><span class="config"></span></div>
+    <div class="row file"><small>主播風格</small><span class="prompt"></span></div>
+    <button id="closeCaster" class="go">關閉</button>`
+  const pick=dialog.querySelector<HTMLSelectElement>('#casterAgent')!
+  const show=()=>{
+    const value=casterSettings(),status=casterStatus
+    pick.disabled=!status
+    pick.replaceChildren(...(status?.agents??[{name:value.agent,found:false}]).map(a=>{
+      const option=new Option(a.found?a.name:`${a.name}（未安裝）`,a.name,false,a.name===value.agent)
+      option.disabled=!a.found
+      return option
+    }))
+    const problem=casterProblem(status)
+    const state=dialog.querySelector('.state')!
+    state.textContent=problem??(value.on?'已開啟':'已關閉（在選單開啟）')
+    if(!problem && value.on)state.append(costHint())
+    dialog.querySelector('.config')!.textContent=status?.configFile??'—'
+    dialog.querySelector('.prompt')!.textContent=status?(status.prompt?status.promptFile:`找不到：${status.promptFile}`):'—'
+  }
   pick.onchange=()=>{
     saveCaster({...casterSettings(),agent:pick.value})
     show()
   }
+  dialog.querySelector<HTMLButtonElement>('#closeCaster')!.onclick=()=>dialog.close()
+  dialog.onclose=()=>dialog.remove()
+  main.append(dialog)
   show()
-  // Asks the dev server only when commentary is on or the menu is opened, never in a plain race.
-  const ask=()=>{
-    if(casterStatus===undefined)void fetchStatus().then(status=>{
-      casterStatus=status
-      show()
-    })
-  }
-  if(casterSettings().on)ask()
-  main.querySelector('#menuButton')?.addEventListener('click',ask)
+  askCaster(show)
+  dialog.showModal()
 }
-// Covers the garage with a marquee while the commentary is written and voiced. Skipping or any
-// failure starts the race without commentary.
+// Covers the garage with a marquee while the commentary is written and voiced, with the staff
+// chatting on a mic they forgot was live. "不等主播" or any failure starts the race without commentary.
 function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig){
   return new Promise<Broadcast|undefined>(resolve=>{
     const controller=new AbortController()
     const wait=document.createElement('div')
     wait.className='casterWait'
     wait.setAttribute('role','status')
-    wait.innerHTML='<div class="marquee"><span>正在找主播…</span></div><button>跳過</button>'
+    wait.innerHTML=`<div class="marquee"><span>正在找主播…</span></div><p class="staffCaption" hidden></p>
+      <div class="waitActions"><button id="quietStaff">跳過閒聊</button><button id="skipCaster">不等主播</button></div>`
     main.append(wait)
-    let done=false
+    const line=wait.querySelector<HTMLElement>('.staffCaption')!
+    const caption=(text:string)=>{
+      line.textContent=text
+      line.hidden=!text
+    }
+    let done=false,room:StaffRoom|undefined
     const finish=(value?:Broadcast)=>{
       if(done)return
       done=true
+      room?.stop()
       wait.remove()
       resolve(value)
     }
-    wait.querySelector('button')!.onclick=()=>{
+    const quiet=wait.querySelector<HTMLButtonElement>('#quietStaff')!
+    quiet.onclick=()=>{
+      room?.quiet()
+      quiet.disabled=true
+    }
+    wait.querySelector<HTMLButtonElement>('#skipCaster')!.onclick=()=>{
       controller.abort()
       finish()
     }
-    prepare(sim,config,names,casterSettings().agent,controller.signal).then(finish,error=>{
+    void StaffRoom.open().then(opened=>{
+      if(done || !opened)return
+      room=opened
+      if(quiet.disabled)room.quiet()
+      else room.talk(caption)
+    })
+    prepare(sim,config,names,casterSettings().agent,controller.signal).then(async broadcast=>{
+      if(done)return
+      quiet.disabled=true
+      // Someone notices the mic is live; the race starts once they are cut off.
+      await room?.caught()
+      finish(broadcast)
+    },async error=>{
       if(done)return
       console.warn('Commentary',error)
-      wait.querySelector('.marquee span')!.textContent='主播請假了：'+(error as Error).message
-      setTimeout(finish,1800)
+      quiet.disabled=true
+      const sorry=room?.sorry()
+      const marquee=wait.querySelector('.marquee span')!
+      marquee.textContent=sorry?.text||'這場改為無轉播'
+      const hint=costHint(`轉播講稿生成失敗，這場改為無轉播。可能原因：LLM 的使用額度已用完，或 agent 執行時發生錯誤。錯誤訊息：${(error as Error).message}`)
+      hint.classList.add('reason')
+      wait.querySelector('.marquee')!.after(hint)
+      await (sorry?.done??new Promise(resolve=>setTimeout(resolve,1800)))
+      // Still reading why: start once the pointer or focus leaves the "?".
+      while(!done && hint.matches(':hover,:focus'))await new Promise(resolve=>setTimeout(resolve,200))
+      finish()
     })
   })
 }
@@ -221,7 +303,7 @@ function historyDialog(){
   const tabs=[...dialog.querySelectorAll<HTMLButtonElement>('.tabs button')]
   const report=(message:string)=>{status.textContent=message}
   // Only races from the recent list go back into it; loaded files and favourites replay without saving.
-  const replay=(record:RaceRecord,save:boolean)=>{dialog.close();start(record.config,save,record.look)}
+  const replay=(record:RaceRecord,save:boolean)=>{dialog.close();start(record.config,save,record.look,true)}
   const count=async()=>{
     const list=await (await favorites()).list()
     tabs[1].textContent='我的最愛'+(list?` ${list.length}`:'')
@@ -380,9 +462,7 @@ function updateGrid(){
   const marker=main.querySelector<HTMLElement>('#skills em')
   if(marker)marker.style.background=colors[0]
   race.cars.forEach(c=>{c.model=carModels[c.id]})
-  main.querySelector('#team')!.innerHTML=`<small>車隊設定</small>${carCount} 台 · ${lapCount} 圈`
-  main.querySelector('#warpHint')!.textContent=carCount===1?'單車不觸發亞空間跳躍':lapCount===1?'單圈不觸發亞空間跳躍':
-    `亞空間跳躍最多 ${warpLimit(lapCount)} 次，從第 2 圈起每 ${warpInterval} 圈充能一次`
+  main.querySelector('#team')!.innerHTML=`<small>比賽設定</small>${carCount} 台 · ${lapCount} 圈`
   const spec=models[carModels[0]]
   main.querySelector('#modelName')!.innerHTML=`<em style="background:${colors[0]}"></em><strong>${names[0]}</strong><small>${spec.name}</small>`
   const stat=(label:string,value:number,ratio:number)=>`<div class="stat"><small>${label}</small><span class="bar"><span style="width:${Math.round(ratio*100)}%"></span></span><span class="value">${value.toFixed(1)}</span></div>`
@@ -435,9 +515,8 @@ function garage(){
       <div id="menuList" hidden>
         <button id="preview">${ui.camera}預覽鏡頭</button>
         <button id="records" aria-haspopup="dialog">${ui.clock}比賽紀錄</button>
-        <div class="broadcast" role="group" aria-label="實況轉播"><small>實況轉播</small>
-          <button id="casterToggle" aria-pressed="false">關</button><select id="casterAgent" aria-label="主播"></select>
-          <small id="casterNote"></small></div>
+        <button id="casterOpen" aria-haspopup="dialog">${ui.mic}實況轉播設定</button>
+        <div class="broadcast"><small>實況轉播</small><button id="casterToggle" aria-pressed="false" aria-label="實況轉播開關">關</button></div>
         <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
           ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}
         </div>
@@ -462,18 +541,20 @@ function garage(){
     <button class="go" disabled>開始比賽${ui.go}</button></div></section>
   </div></div>
   <dialog aria-labelledby="teamTitle">
-  <strong id="teamTitle">車隊設定</strong>
+  <strong id="teamTitle">比賽設定</strong>
   <div id="gridSize" role="group" aria-label="參賽總車數（含玩家）">
     <small>參賽車數（含你）</small>
     ${Array.from({length:maxCars},(_,i)=>`<button>${i+1}</button>`).join('')}
   </div>
   <label class="lapSetting">比賽圈數
-    <select id="lapCount">${Array.from({length:maxLaps},(_,i)=>`<option value="${i+1}">${i+1} 圈</option>`).join('')}</select>
+    <span><input id="lapCount" type="text" inputmode="numeric" maxlength="3" aria-label="比賽圈數"> 圈</span>
   </label>
-  <small id="warpHint"></small>
+  <button id="shuffleCars" title="隨機分配每台車的車款與技能">${ui.refresh}隨機車款與技能</button>
   <div class="columns"><small>車輛</small><small>型號</small><small>奇蹟技能</small></div>
   <div id="skills" role="group" aria-label="各車款與技能"></div>
-  <button id="done" class="go">完成</button></dialog>`
+  <button id="done" class="go">完成</button></dialog>
+  <dialog class="notice" aria-labelledby="noticeText"><strong id="noticeText"></strong>
+  <button class="go">好啦</button></dialog>`
   const go=main.querySelector<HTMLButtonElement>('.actions .go')!
   main.querySelector<HTMLButtonElement>('#paint')!.onclick=()=>editPaint(carModels[0],updateGrid)
   main.querySelector<HTMLSelectElement>('#skin')!.onchange=e=>{
@@ -482,10 +563,21 @@ function garage(){
     updateGrid()
   }
   const dialog=main.querySelector('dialog')!
-  const picker=dialog.querySelector<HTMLSelectElement>('#lapCount')!
-  picker.value=String(lapCount)
+  const noticeBox=main.querySelector<HTMLDialogElement>('dialog.notice')!
+  noticeBox.querySelector('button')!.onclick=()=>noticeBox.close()
+  const notice=(text:string)=>{
+    noticeBox.querySelector('#noticeText')!.textContent=text
+    noticeBox.showModal()
+  }
+  const picker=dialog.querySelector<HTMLInputElement>('#lapCount')!
+  const showLaps=()=>{picker.value=String(lapCount)}
+  showLaps()
+  picker.oninput=()=>{picker.value=picker.value.replace(/\D/g,'')}
   picker.onchange=()=>{
-    lapCount=Number(picker.value)
+    const laps=Number(picker.value)
+    if(laps>maxLaps)notice('跑到過勞?')
+    else if(laps>=1)lapCount=laps
+    showLaps()
     updateGrid()
   }
   main.querySelector<HTMLButtonElement>('#records')!.onclick=()=>{
@@ -494,6 +586,10 @@ function garage(){
   }
   main.querySelector<HTMLButtonElement>('#menuButton')!.onclick=()=>toggleMenu()
   casterMenu()
+  main.querySelector<HTMLButtonElement>('#casterOpen')!.onclick=()=>{
+    closeMenu()
+    casterDialog()
+  }
   main.querySelectorAll<HTMLButtonElement>('.themes button').forEach(button=>{
     button.onclick=()=>{
       setTheme(button.dataset.pick as Theme)
@@ -502,6 +598,15 @@ function garage(){
   })
   main.querySelector<HTMLButtonElement>('#team')!.onclick=()=>dialog.showModal()
   main.querySelector<HTMLButtonElement>('#done')!.onclick=()=>dialog.close()
+  main.querySelector<HTMLButtonElement>('#shuffleCars')!.onclick=()=>{
+    const any=<T,>(list:readonly T[])=>list[Math.floor(Math.random()*list.length)]
+    for(let i=0;i<carCount;i++){
+      carModels[i]=any(modelIds)
+      skills[i]=any(choices)
+    }
+    carPickers()
+    updateGrid()
+  }
   main.querySelectorAll<HTMLButtonElement>('#gridSize button').forEach((button,i)=>{
     button.onclick=()=>{
       carCount=i+1
@@ -541,13 +646,13 @@ function garage(){
 // Every race runs on the simulator of its own ruleset, so a replay matches the race it records.
 // look is the player's car as a replayed record shows it; new races use the current look.
 let starting=false
-async function start(config:RaceConfig,save=true,look?:Paint){
+async function start(config:RaceConfig,save=true,look?:Paint,replay=false){
   // A second click while the first is still loading or finding a caster would start two races.
   if(starting)return
   starting=true
-  try{await begin(config,save,look)}finally{starting=false}
+  try{await begin(config,save,look,replay)}finally{starting=false}
 }
-async function begin(config:RaceConfig,save:boolean,look?:Paint){
+async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean){
   const sim=await simulator(config.version)
   broadcast?.stop()
   if(casterSettings().on && casterStatus===undefined)casterStatus=await fetchStatus()
@@ -555,22 +660,29 @@ async function begin(config:RaceConfig,save:boolean,look?:Paint){
   use(sim)
   closePreview()
   saving=save
+  replaying=replay
+  if(pausedAt!==undefined)holdSound(false)
+  pausedAt=undefined
   current=structuredClone(config)
   race=new sim.Race(structuredClone(config))
   currentLook=look?.model===config.cars[0].model?look:playerLook(config.cars[0].model)
   applyPaint(0,currentLook)
   active=snap=true
   mode=1
-  last=performance.now()+3000
+  // With an opening the cars wait on the grid until it is spoken; the last 3 s are the countdown.
+  last=performance.now()+(broadcast?.lead??3)*1000
   beginSound()
   main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
-    <div class="raceTools"><button id="abortRace">中斷比賽</button>
+    <div id="paused" hidden>暫停中</div>
+    <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="abortRace">中斷比賽</button>
     <details id="debug"><summary>Debug　[D]</summary>
       <label><input type="checkbox" id="hitboxes"> 顯示碰撞框</label>
       <table><thead><tr><th>車輛 / 零件</th><th>速度<br>km/h</th><th>目標<br>km/h</th>
       <th>加速度<br>m/s²</th><th>累積<br>m</th><th>橫移 m<br>內− 外+</th><th>實際<br>重量</th><th>碰撞框 m<br>寬 × 長</th><th>碰撞</th><th>胎量</th><th>抓地力<br>倍率</th><th>抓地力<br>使用率</th></tr></thead><tbody></tbody></table>
     </details></div>`
+  main.querySelector<HTMLButtonElement>('#pauseRace')?.addEventListener('click',togglePause)
   main.querySelector<HTMLButtonElement>('#abortRace')!.onclick=()=>{
+    if(pausedAt!==undefined)togglePause()
     stopRaceSound()
     broadcast?.stop()
     closePreview()
@@ -578,6 +690,23 @@ async function begin(config:RaceConfig,save:boolean,look?:Paint){
   }
   main.querySelector('details')!.ontoggle=telemetry
   hud()
+}
+function togglePause(){
+  if(!active || !replaying || race.done)return
+  const now=performance.now()
+  if(pausedAt===undefined)pausedAt=now
+  else{
+    last+=now-pausedAt
+    pausedAt=undefined
+  }
+  const paused=pausedAt!==undefined
+  holdSound(paused)
+  main.querySelector('#paused')?.toggleAttribute('hidden',!paused)
+  const button=main.querySelector<HTMLButtonElement>('#pauseRace')
+  if(button){
+    button.textContent=paused?'繼續　[空白鍵]':'暫停　[空白鍵]'
+    button.setAttribute('aria-pressed',String(paused))
+  }
 }
 function skillStatus(c:Race['cars'][number]){
   const finished=isFinite(c.time)
@@ -630,7 +759,7 @@ function telemetry(){
       <td>${c.d.toFixed(1)}</td><td>${c.x.toFixed(1)}</td><td>${rules.mass(c,race).toFixed(2)}</td><td>${c.box.width.toFixed(2)} × ${c.box.length.toFixed(2)}</td><td>${c.hits}</td>
       <td>${c.tire.toFixed(1)}%</td><td>${(100*rules.tireFactors(c.tire).grip).toFixed(1)}%</td>
       <td class="${usage!==null && usage>1?'brake':''}">${usage===null?'—':(usage*100).toFixed(1)+'%'}</td></tr>
-      <tr class="statuses"><td colspan="12">${tags}</td></tr>`
+      <tr class="statuses"><td colspan="12"><div class="tags">${tags}</div></td></tr>`
   }).join('')
 }
 function standings(){
@@ -696,6 +825,11 @@ window.addEventListener('keydown',e=>{
     if(!e.repeat)switchModel(e.key==='ArrowUp'?-1:1)
     return
   }
+  if(active && replaying && e.code==='Space'){
+    e.preventDefault()
+    if(!e.repeat)togglePause()
+    return
+  }
   if(active && e.code==='KeyD' && !e.repeat){
     const debug=main.querySelector('details')!
     debug.open=!debug.open
@@ -741,31 +875,34 @@ function frame(now:number){
   }
   let count=0
   if(!active && !race.done)cruise((now-previous)/1000)
+  // A paused replay keeps drawing, so the camera still moves, but its clock stands still.
+  const clock=pausedAt??now
   if(active){
-    const tick=Math.floor((now-last)*hz/1000)
+    const tick=Math.floor((clock-last)*hz/1000)
     const old=race.tick
     while(!race.done && race.tick<tick)race.step()
-    count=Math.min(3,Math.max(0,Math.ceil((last-now)/1000)))
+    // 4 is the wait before the countdown (the opening): red lights, no number, no beep.
+    count=Math.min(4,Math.max(0,Math.ceil((last-clock)/1000)))
     const banner=main.querySelector('#countdown')
     if(banner){
-      if(now>last+650)banner.remove()
-      else banner.textContent=count?String(count):'GO!'
+      if(clock>last+650)banner.remove()
+      else banner.textContent=count>3?'':count?String(count):'GO!'
     }
     raceSound(race,id,mode===2,count)
     if(race.done){
       canvas.classList.remove('orbit')
       active=false
       const record=createRecord(current!,race,undefined,currentLook)
-      const saved=saving && saveHistory(pushRecord(loadHistory(),record)),replaying=!saving
+      const saved=saving && saveHistory(pushRecord(loadHistory(),record)),replayed=!saving
       main.innerHTML=`<section class="results"><strong>最終排名</strong>${board(true)}
-        <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replaying?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
+        <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replayed?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
         <div class="resultActions"><button id="replay">重播此場</button><button id="exportRecord">匯出 JSON</button></div>
         <button class="go">重新開始</button></section>`
       const note=main.querySelector('.results .seed')!
       void favorites().then(store=>store.list()).then(known=>{
         main.querySelector('.resultActions')?.append(favoriteButton(record,known??[],message=>{note.textContent=message},undefined,true))
       })
-      main.querySelector<HTMLButtonElement>('#replay')!.onclick=()=>start(record.config,!replaying,record.look)
+      main.querySelector<HTMLButtonElement>('#replay')!.onclick=()=>start(record.config,!replayed,record.look,true)
       main.querySelector<HTMLButtonElement>('#exportRecord')!.onclick=()=>download(record)
       const caster=broadcast
       if(caster){
@@ -797,13 +934,13 @@ function frame(now:number){
   // Commentary runs on seconds since GO: silent through the countdown, and it keeps going on the
   // results screen so the closing line is heard.
   if(broadcast && (active || race.done)){
-    const caption=main.querySelector<HTMLElement>('#caption'),text=broadcast.update((now-last)/1000)
+    const caption=main.querySelector<HTMLElement>('#caption'),text=broadcast.update((clock-last)/1000)
     if(caption && caption.textContent!==(text??'')){
       caption.textContent=text??''
       caption.hidden=!text
     }
   }
-  render(race,mode,id,zoom,(now-previous)/1000,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'))
+  render(race,mode,id,zoom,pausedAt===undefined?(now-previous)/1000:0,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'))
   snap=false
   previous=now
   requestAnimationFrame(frame)

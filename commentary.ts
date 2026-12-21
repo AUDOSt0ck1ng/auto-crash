@@ -7,6 +7,7 @@ export type Clip=Line&{file:string,duration:number}
 export type Slot=Clip&{start:number}
 export type Digest={laps:number,trackLength:number,duration:number,
   cars:{id:number,name:string,model:string,skill?:string}[],
+  grid:string[],
   events:{t:number,type:string,car:string,other?:string,detail?:string}[],
   lapOrder:{lap:number,order:string[]}[],
   results:{name:string,time:number,hits:number}[]}
@@ -49,15 +50,18 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
   return {laps:race.laps,trackLength:Math.round(sim.length),
     duration:round(Math.max(...order.map(c=>c.time))),
     cars:config.cars.map((car,id)=>({id,name:names[id],model:car.model,...car.skill?{skill:skillNames[car.skill]}:{}})),
+    // Grid boxes 1 to 4, left to right as the start camera sees them: car id 0 is in box 1.
+    grid:config.cars.map((_,id)=>names[id]),
     events,lapOrder,
     results:order.map(c=>({name:names[c.id],time:round(c.time),hits:c.hits}))}
 }
 
 // When each clip actually plays: one voice at a time, and a line more than lateLimit seconds
-// behind its moment is dropped instead of talking about the past.
+// behind its moment is dropped instead of talking about the past. Lines before GO (t<0) are the
+// opening, spoken while the cars wait on the grid.
 export function schedule(clips:Clip[],lateLimit=4):Slot[]{
   const slots:Slot[]=[]
-  let free=0
+  let free=-Infinity
   for(const clip of [...clips].sort((a,b)=>a.t-b.t)){
     const start=Math.max(clip.t,free)
     if(start-clip.t>lateLimit)continue
@@ -65,6 +69,11 @@ export function schedule(clips:Clip[],lateLimit=4):Slot[]{
     free=start+clip.duration
   }
   return slots
+}
+
+// Seconds the cars wait on the grid before GO so the opening is heard: never under the 3 s countdown.
+export function lead(slots:Slot[]){
+  return Math.max(3,-Math.min(0,...slots.map(s=>s.start)))
 }
 
 // What to do at `seconds` after GO: start every line whose airtime has begun and not yet ended.

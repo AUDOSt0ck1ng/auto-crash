@@ -54,20 +54,22 @@ export function extractLines(text){
   return found.at(-1).map(({t,text})=>({t,text}))
 }
 
+// t runs from -opening (the opening, before GO) to the last finish.
+export const opening=30
 export function cleanLines(lines,duration){
   return lines
-    .map(({t,text})=>({t:Math.min(duration,Math.max(0,Number(t)||0)),text:String(text).trim().slice(0,60)}))
+    .map(({t,text})=>({t:Math.min(duration,Math.max(-opening,Number(t)||0)),text:String(text).trim().slice(0,60)}))
     .filter(l=>l.text)
     .sort((a,b)=>a.t-b.t)
 }
 
 // The whole prompt, caster persona included, lives in the prompt file, never in this program.
 // template is a string or an array of lines; {{persona}}, {{duration}} (seconds from GO to the last
-// finish), {{maxChars}} (a speech budget of 3 characters a second) and {{digest}} (the race as JSON)
-// are filled in.
+// finish), {{opening}} (the most seconds of opening before GO, as negative t), {{maxChars}} (a speech
+// budget of 3 characters a second) and {{digest}} (the race as JSON) are filled in.
 export function renderPrompt(file,digest){
   const template=Array.isArray(file.template)?file.template.join('\n'):String(file.template??'')
-  const values={persona:file.persona??'',duration:digest.duration,maxChars:Math.floor(digest.duration*3),digest:JSON.stringify(digest)}
+  const values={persona:file.persona??'',duration:digest.duration,opening,maxChars:Math.floor(digest.duration*3),digest:JSON.stringify(digest)}
   return template.replace(/\{\{(\w+)\}\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match)
 }
 
@@ -173,7 +175,10 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       const out=join(folder(key),'full.mp3')
       if(existsSync(out))return out
       if(!existsSync(scriptFile(key)))throw Error('沒有這場的講稿')
-      const slots=schedule(JSON.parse(readFileSync(scriptFile(key),'utf8'))).map(({file,start})=>({file,start}))
+      // The track starts with the first line, which is before GO when there is an opening.
+      const scheduled=schedule(JSON.parse(readFileSync(scriptFile(key),'utf8')))
+      const first=Math.min(0,...scheduled.map(s=>s.start))
+      const slots=scheduled.map(({file,start})=>({file,start:start-first}))
       const settings=config()
       await run({command:settings.tts.command,args:[...settings.tts.args,'merge',resolve(folder(key)),resolve(out)]},JSON.stringify(slots),
         {cwd:process.cwd(),timeoutSec:settings.timeoutSec})

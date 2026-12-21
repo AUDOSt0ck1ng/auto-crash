@@ -53,8 +53,14 @@ def synthesizer(voice, rate):
     return synth
 
 
+def spoken(text):
+    # The zh-TW voices spell an all-caps word letter by letter ("GO" is "G", "O"), but read "Go"
+    # as a word. Only the voice gets this; the subtitle keeps the line as written.
+    return re.sub(r"(?<![A-Za-z])[A-Z]{2,}(?![A-Za-z])", lambda m: m.group().capitalize(), text)
+
+
 async def wav(synth, text):
-    stream = await synth.synthesize_text_to_stream_async(text)
+    stream = await synth.synthesize_text_to_stream_async(spoken(text))
     reader = DataReader(stream.get_input_stream_at(0))
     await reader.load_async(stream.size)
     data = bytearray(stream.size)

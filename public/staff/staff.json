@@ -1,0 +1,7 @@
+{
+  "voices": {"導播": "Microsoft Hanhan", "小美": "Microsoft Yating", "阿哲": "Microsoft Zhiwei"},
+  "rate": "+30%",
+  "stories": [],
+  "endings": [],
+  "failure": [{"who": "導播", "text": "抱歉，臨時找不到主播代班啦。"}]
+}

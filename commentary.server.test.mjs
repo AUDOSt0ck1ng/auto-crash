@@ -47,6 +47,7 @@ test('creates default config on first read',()=>{
 test('renderPrompt fills the template from the prompt file',()=>{
   const prompt=renderPrompt({persona:'冷面吐槽',template:['人設 {{persona}}','上限 {{duration}} 秒 {{maxChars}} 字','{{digest}}']},digest)
   assert.equal(prompt,'人設 冷面吐槽\n上限 10 秒 30 字\n'+JSON.stringify(digest))
+  assert.equal(renderPrompt({template:'開場 -{{opening}}'},digest),'開場 -30')
 })
 test('renderPrompt takes a template written as one string',()=>{
   assert.equal(renderPrompt({template:'{{duration}}|{{persona}}'},digest),'10|')
@@ -67,8 +68,8 @@ test('extractLines takes the last valid array when the prompt is echoed',()=>{
   assert.deepEqual(extractLines('範例 [{"t":0,"text":"範例"}] 以及 [1,2]\n[{"t":3,"text":"真的"}]'),[{t:3,text:'真的'}])
 })
 test('cleanLines clamps sorts and drops blanks',()=>{
-  assert.deepEqual(cleanLines([{t:1,text:'起跑！'},{t:-5,text:'x'},{t:2,text:'  '},{t:99,text:'太晚'}],10),
-    [{t:0,text:'x'},{t:1,text:'起跑！'},{t:10,text:'太晚'}])
+  assert.deepEqual(cleanLines([{t:1,text:'起跑！'},{t:-5,text:'開場'},{t:-99,text:'太早'},{t:2,text:'  '},{t:99,text:'太晚'}],10),
+    [{t:-30,text:'太早'},{t:-5,text:'開場'},{t:1,text:'起跑！'},{t:10,text:'太晚'}])
   assert.equal(cleanLines([{t:0,text:'長'.repeat(80)}],10)[0].text.length,60)
 })
 test('generate caches and shares in-flight calls',async()=>{
@@ -168,7 +169,7 @@ test('timeout kills the agent',async()=>{
   await assert.rejects(store.generate(key,digest,'fake'),/逾時/)
   assert.ok(Date.now()-begin<5000)
 })
-test('merge writes full.mp3 from schedule',async()=>{
+test('merge writes full.mp3 from schedule, starting at the opening',async()=>{
   const {store,dir}=setup()
   const clips=await store.generate(key,digest,'fake')
   await serve(store,async base=>{
@@ -178,5 +179,7 @@ test('merge writes full.mp3 from schedule',async()=>{
   })
   assert.ok(existsSync(join(dir,'cache',key,'full.mp3')))
   const sent=JSON.parse(readFileSync(join(dir,'cache',key,'merge-input.json'),'utf8'))
-  assert.deepEqual(sent,schedule(clips).map(({file,start})=>({file,start})))
+  // The fake agent opens 5 s before GO, so the track is shifted to start there.
+  assert.deepEqual(sent,schedule(clips).map(({file,start})=>({file,start:start+5})))
+  assert.equal(sent[0].start,0)
 })

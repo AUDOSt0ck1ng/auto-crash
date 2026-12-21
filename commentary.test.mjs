@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as sim from './rulesets/v23/rules.ts'
-import {digest,schedule,raceKey,due} from './commentary.ts'
+import {digest,schedule,raceKey,due,lead} from './commentary.ts'
 
 const names=['赤焰','海浪','芒果','葡萄']
 const clip=(t,duration)=>({t,text:'句'+t,file:t+'.mp3',duration})
@@ -12,6 +12,17 @@ test('schedule queues overlapping lines',()=>{
 test('schedule drops lines more than 4 s late',()=>{
   const slots=schedule([clip(0,10),clip(2,1),clip(11,1)])
   assert.deepEqual(slots.map(s=>[s.t,s.start]),[[0,0],[11,11]])
+})
+test('the opening plays before GO and sets how long the grid waits',()=>{
+  const slots=schedule([clip(-12,4),clip(-6,2),clip(0,1)])
+  assert.deepEqual(slots.map(s=>s.start),[-12,-6,0])
+  assert.equal(lead(slots),12)
+  assert.equal(lead(schedule([clip(1,1)])),3)
+  assert.equal(lead(schedule([clip(-2,1)])),3)
+})
+test('digest lists the grid left to right',()=>{
+  const config=sim.solo(7,0)
+  assert.deepEqual(digest(sim,config,names).grid,names.slice(0,config.cars.length))
 })
 test('schedule sorts by t',()=>{
   assert.deepEqual(schedule([clip(5,1),clip(1,1)]).map(s=>s.t),[1,5])
