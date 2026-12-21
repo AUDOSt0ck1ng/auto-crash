@@ -27,10 +27,12 @@ export function parsePaint(value:unknown,expected?:Model,expectedSkin?:string):P
   if(hasSkin && (typeof skin!=='string' || !fits(skin,model)))throw Error('造型不屬於這個車款')
   if(expected && skin!==expectedSkin)throw Error(skin===undefined?'這是車款塗裝，不是造型配色':'造型不符，請先切換到對應造型')
   const keys=zones(model,skin)
-  if(!colors || typeof colors!=='object'||Array.isArray(colors)||Object.keys(colors).length!==keys.length ||
+  if(!colors || typeof colors!=='object'||Array.isArray(colors)||Object.keys(colors).some(key=>!keys.includes(key as Zone)) ||
     Object.keys(value).length!==(hasSkin?4:3))throw Error('塗裝欄位不符')
   const paint=defaultPaint(model,skin)
   for(const key of keys){
+    // Older version 1 paints predate the frame and wing light colours.
+    if((key==='frame'||key==='wingLight') && !Object.hasOwn(colors,key))continue
     const color=colors[key]
     if(!Object.hasOwn(colors,key)||typeof color!=='string'||!/^#[0-9a-f]{6}$/i.test(color))
       throw Error(labels[key]+' 需要 #RRGGBB 色碼')

@@ -206,13 +206,13 @@ function shell(paint:string,agile:boolean){
   return {result,repaint}
 }
 
-function shellMaterial(bodyColor:T.Color){
+function shellMaterial(bodyColor:T.Color,frame:T.Color){
   const enamel=new T.MeshPhongMaterial({vertexColors:true,shininess:38,specular:0x353535,side:T.DoubleSide})
 
   enamel.onBeforeCompile=shader=>{
     shader.vertexShader='#define USE_UV\n'+shader.vertexShader
     shader.uniforms.bodyColor={value:bodyColor}
-    shader.uniforms.detailTrim={value:new T.Color(0x182035)}
+    shader.uniforms.detailTrim={value:frame}
     shader.uniforms.headlamp={value:new T.Color(0xfff7cd)}
     shader.fragmentShader=`
       #define USE_UV
@@ -268,9 +268,10 @@ function shellMaterial(bodyColor:T.Color){
 }
 export function carShell(paint:string,model:'standard'|'agile'){
   const {result,repaint}=shell(paint,model==='agile')
-  const bodyColor=new T.Color(paint)
-  return Object.assign(new T.Mesh(result,shellMaterial(bodyColor)),{repaint(colors:Paint['colors']){
+  const bodyColor=new T.Color(paint),frame=new T.Color(0x182035)
+  return Object.assign(new T.Mesh(result,shellMaterial(bodyColor,frame)),{repaint(colors:Paint['colors']){
     bodyColor.set(colors.body!)
+    frame.set(colors.frame??0x182035)
     repaint(colors)
   }})
 }

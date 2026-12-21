@@ -46,3 +46,40 @@ test('model paint refuses skin colours and skins that belong to another model',a
   assert.throws(()=>parsePaint({...packet,skin:'missing'}),/造型/)
   assert.throws(()=>defaultPaint('standard','missing'),RangeError)
 })
+
+test('frame colours round trip and older paints keep dark frames',()=>{
+  for(const model of ['standard','agile','jeep']){
+    const paint=defaultPaint(model)
+    paint.colors.frame='#aabbcc'
+    assert.deepEqual(parsePaint(paint,model),paint)
+    paint.colors.frame='red'
+    assert.throws(()=>parsePaint(paint,model))
+    delete paint.colors.frame
+    paint.colors.body='#123456'
+    const restored=parsePaint(paint,model)
+    assert.equal(restored.colors.frame,'#182035')
+    assert.equal(restored.colors.body,'#123456')
+    delete paint.colors.glass
+    assert.throws(()=>parsePaint(paint,model))
+  }
+  const duck=defaultPaint('duck')
+  duck.colors.frame='#abcdef'
+  assert.throws(()=>parsePaint(duck))
+})
+
+test('agile wing light is independent and optional in older paints',()=>{
+  const paint=defaultPaint('agile')
+  paint.colors.wing='#123456'
+  paint.colors.wingLight='#abcdef'
+  assert.deepEqual(parsePaint(paint),paint)
+  delete paint.colors.wingLight
+  delete paint.colors.frame
+  const {colors}=parsePaint(paint)
+  assert.equal(colors.wingLight,'#d5ff46')
+  assert.equal(colors.wing,'#123456')
+  for(const model of ['standard','jeep','duck']){
+    const other=defaultPaint(model)
+    other.colors.wingLight='#abcdef'
+    assert.throws(()=>parsePaint(other))
+  }
+})

@@ -4,7 +4,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type {Paint} from './paint'
 
 const trim=0x182035
-type Finish='body'|'roof'|'glass'|'stripe'|number
+type Finish='body'|'roof'|'glass'|'frame'|'stripe'|number
 const parts=new Map<Finish,T.BufferGeometry[]>()
 function add(key:Finish,g:T.BufferGeometry){
   if(!parts.has(key))parts.set(key,[])
@@ -25,7 +25,7 @@ block('body',0,1.98,-.54,1.53,.94,2.43,.12)
 const pillars=[-1.68,-.65,.6],pillarWidth=.12,seal=.035
 const sill=1.74,roofBase=2.32,windowY=(sill+roofBase)/2
 const glassHeight=roofBase-sill-2*seal
-block(trim,0,windowY,-.54,1.55,roofBase-sill,2.46,.018)
+block('frame',0,windowY,-.54,1.55,roofBase-sill,2.46,.018)
 for(const s of [-1,1]){
   block('glass',0,windowY,-.54+s*1.23,1.39-2*seal,glassHeight,.014,.006)
   for(let i=1;i<pillars.length;i++){
@@ -49,10 +49,10 @@ for(const s of [-1,1]){
     for(const end of [-1,1])
       block(trim,s*.97,1.735,z+end*.65,.59,.13,.48,.05,end*.8)
   }
-  disc(trim,s*.59,1.41,1.83,.16,.08)
+  disc('frame',s*.59,1.41,1.83,.16,.08)
   disc(0xfff2bd,s*.59,1.41,1.88,.122,.055)
   block(0xff972b,s*.59,1.14,1.84,.19,.085,.05)
-  block(trim,s*.85,1.34,-1.82,.32,.33,.17)
+  block('frame',s*.85,1.34,-1.82,.32,.33,.17)
   block(0xf43428,s*.9,1.34,-1.915,.19,.24,.06)
   block(trim,0,.94,s*1.87,1.76,.21,.25,.065)
   block(0x849095,0,.91,s*2,.87,.15,.05)
@@ -66,11 +66,11 @@ export function jeepBody(color:string){
   const group=new T.Group()
   const paints=new Map<Exclude<Finish,number>,T.MeshLambertMaterial>()
   for(const {key,shape} of geometry){
-    const mat=new T.MeshLambertMaterial({color:typeof key==='number'?key:key==='glass'?0x19334e:key==='stripe'?0xd9cfa8:color})
+    const mat=new T.MeshLambertMaterial({color:typeof key==='number'?key:key==='frame'?trim:key==='glass'?0x19334e:key==='stripe'?0xd9cfa8:color})
     if(typeof key==='string')paints.set(key,mat)
     group.add(new T.Mesh(shape,mat))
   }
   return Object.assign(group,{repaint(colors:Paint['colors']){
-    paints.forEach((mat,key)=>mat.color.set(colors[key]!))
+    paints.forEach((mat,key)=>mat.color.set(key==='frame'?colors.frame??trim:colors[key]!))
   }})
 }

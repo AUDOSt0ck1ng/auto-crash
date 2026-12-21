@@ -112,7 +112,7 @@ export function editPaint(model:Model,onClose:()=>void){
     preset.onclick=()=>{
       draft=defaultPaint(model,skin)
       for(const zone of zones(model,skin)){
-        if(zone==='glass')continue
+        if(zone==='glass'||zone==='frame'||zone==='wingLight')continue
         draft.colors[zone]=zone==='body'||(zone==='roof'&&['standard','jeep'].includes(template(model,skin).body))?base:accent
       }
       update()

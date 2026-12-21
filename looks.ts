@@ -4,7 +4,7 @@ import type {CarConfig} from './vehicles.ts'
 // models and skins can be added or recoloured without opening a new ruleset.
 
 export type Model=CarConfig['model']
-export const zoneLabels={body:'車身',roof:'車頂',stripe:'條紋',wing:'尾翼',rim:'輪框',glass:'車窗',bill:'鴨嘴'} as const
+export const zoneLabels={body:'車身',roof:'車頂',stripe:'條紋',wing:'尾翼',wingLight:'尾翼燈',rim:'輪框',glass:'車窗',frame:'框線',bill:'鴨嘴'} as const
 export type Zone=keyof typeof zoneLabels
 // The car bodies the scene can draw. A skin with a mesh of its own adds its body here.
 export type Body='standard'|'agile'|'duck'|'jeep'
@@ -14,18 +14,18 @@ export type Body='standard'|'agile'|'duck'|'jeep'
 export type Template={readonly body:Body,readonly paintable:readonly Zone[],readonly defaults:Readonly<Partial<Record<Zone,string>>>}
 export type Skin=Template & {readonly id:string,readonly model:Model,readonly name:string}
 
-const red='#ff492f',cream='#fffbea',glass='#19334e'
+const red='#ff492f',cream='#fffbea',glass='#19334e',frame='#182035'
 
 // Shown when the car wears no skin.
 export const modelLooks:Readonly<Record<Model,Template>>={
-  standard:{body:'standard',paintable:['body','rim','roof','stripe','glass'],
-    defaults:{body:red,rim:cream,roof:red,stripe:'#fffaf0',glass}},
-  agile:{body:'agile',paintable:['body','rim','roof','wing','glass'],
-    defaults:{body:red,rim:cream,roof:'#172338',wing:'#182035',glass}},
+  standard:{body:'standard',paintable:['body','rim','roof','stripe','glass','frame'],
+    defaults:{body:red,rim:cream,roof:red,stripe:'#fffaf0',glass,frame}},
+  agile:{body:'agile',paintable:['body','rim','roof','wing','wingLight','glass','frame'],
+    defaults:{body:red,rim:cream,roof:'#172338',wing:'#182035',wingLight:'#d5ff46',glass,frame}},
   duck:{body:'duck',paintable:['body','rim','bill'],
     defaults:{body:'#ffcc08',rim:cream,bill:'#ff5519'}},
-  jeep:{body:'jeep',paintable:['body','rim','roof','stripe','glass'],
-    defaults:{body:'#5e6b3a',rim:cream,roof:'#5e6b3a',stripe:'#d9cfa8',glass}}
+  jeep:{body:'jeep',paintable:['body','rim','roof','stripe','glass','frame'],
+    defaults:{body:'#5e6b3a',rim:cream,roof:'#5e6b3a',stripe:'#d9cfa8',glass,frame}}
 }
 
 // Each skin belongs to exactly one model and carries its own colouring template.

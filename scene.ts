@@ -169,7 +169,7 @@ function agileCar(color:string){
   const wing=box(shell,dark,0,1.98,-1.63,2.34,.115,.48,.05)
   wing.rotation.x=.12
   wing.name='wing'
-  box(shell,0xd5ff46,0,2.01,-1.86,2.26,.06,.06,.025)
+  box(shell,0xd5ff46,0,2.01,-1.86,2.26,.06,.06,.025).name='wingLight'
   return shell
 }
 const duckWheelScale=.76
@@ -415,7 +415,7 @@ export function applyPaint(id:number,{model:kind,skin,colors:palette}:Paint){
   car.root.traverse(node=>{
     if(!(node instanceof T.Mesh))return
     if(node.name==='rim')node.material.color.set(palette.rim)
-    if(model==='agile' && (node.name==='wing'||node.name==='body'))node.material.color.set(palette[node.name])
+    if(model==='agile' && (node.name==='wing'||node.name==='wingLight'||node.name==='body'))node.material.color.set(palette[node.name])
     if(model==='duck'){
       const name=node.material.name
       if(['Body','Tail','Wing.L','Wing.R'].includes(name))
