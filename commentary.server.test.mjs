@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer,request} from 'node:http'
-import {mkdtempSync,writeFileSync,readFileSync,existsSync,unlinkSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,unlinkSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {openCommentary,handle,extractLines,cleanLines,renderPrompt} from './commentary.mjs'
+import {openCommentary,handle,extractLines,cleanLines,renderPrompt,imageType} from './commentary.mjs'
 import {schedule,raceKey} from './commentary.ts'
 import {zip,unzip} from './zip.ts'
 
@@ -13,6 +13,8 @@ const agent=(...extra)=>({command:node,args:[join(import.meta.dirname,'test/fake
 const digest={laps:2,trackLength:400,duration:10,cars:[],events:[],lapOrder:[],results:[]}
 const key='0123456789abcdef'
 
+// A caster card as the store takes it: who calls the race and with which agent and voice.
+const c=(agent='fake',dub='windows',voice=null,simplify=null)=>({id:'t',name:'測試',persona:'測試主播',gags:[],agent,dub,voice,simplify})
 const testPrompt={host:{persona:'測試主播'},template:['人設：{{persona}}','只輸出 JSON 陣列，t 不超過 {{duration}}','{{digest}}']}
 function setup(config={},prompt=testPrompt){
   const dir=mkdtempSync(join(tmpdir(),'commentary-'))
@@ -23,7 +25,7 @@ function setup(config={},prompt=testPrompt){
   process.env.FAKE_AGENT_COUNT=count
   writeFileSync(file,JSON.stringify({agent:'fake',agents:{fake:agent()},
     tts:{command:node,args:[join(import.meta.dirname,'test/fake-tts.mjs')]},...config}))
-  return {dir,file,count,store:openCommentary({file,promptFile,root:join(dir,'cache')}),calls:()=>existsSync(count)?readFileSync(count,'utf8').length:0}
+  return {dir,file,count,store:openCommentary({file,promptFile,root:join(dir,'cache'),casters:join(dir,'casters')}),calls:()=>existsSync(count)?readFileSync(count,'utf8').length:0}
 }
 async function serve(store,run){
   const server=createServer((req,res)=>{req.url=req.url.replace(/^\/api\/commentary/,'')||'/';void handle(store,req,res)})
@@ -37,8 +39,9 @@ test('creates default config on first read',()=>{
   const file=join(dir,'nested','commentary.json')
   const config=openCommentary({file,root:join(dir,'cache')}).config()
   assert.ok(existsSync(file))
-  assert.equal(config.agent,'claude')
-  assert.equal(config.voice,'Microsoft Zhiwei')
+  // Which agent and voice to use is up to each card, not the config.
+  assert.equal('agent' in config,false)
+  assert.equal('voice' in config,false)
   assert.equal('pitch' in config,false)
   assert.equal(config.rate,'+40%')
   assert.equal(config.timeoutSec,180)
@@ -62,7 +65,7 @@ test('a missing prompt file stops before the agent is asked',async()=>{
   const status=await store.status()
   assert.equal(status.prompt,false)
   assert.match(status.promptFile,/commentary-prompt\.json$/)
-  await assert.rejects(store.generate(key,digest,'fake'),/提示詞/)
+  await assert.rejects(store.generate(key,digest,c('fake')),/提示詞/)
   assert.equal(calls(),0)
 })
 test('extractLines handles fences and prose',()=>{
@@ -79,87 +82,61 @@ test('cleanLines clamps sorts and drops blanks',()=>{
 })
 test('generate caches and shares in-flight calls',async()=>{
   const {store,calls,dir}=setup()
-  const [a,b]=await Promise.all([store.generate(key,digest,'fake'),store.generate(key,digest,'fake')])
-  const c=await store.generate(key,digest,'fake')
+  const [a,b]=await Promise.all([store.generate(key,digest,c('fake')),store.generate(key,digest,c('fake'))])
+  const again=await store.generate(key,digest,c('fake'))
   assert.equal(calls(),1)
   assert.deepEqual(a,b)
-  assert.deepEqual(a,c)
+  assert.deepEqual(a,again)
   assert.deepEqual(a.map(l=>l.text),['x','起跑！'])
   assert.ok(existsSync(join(dir,'cache',key,'script.json')))
 })
 test('the picked dub reaches the voice program',async()=>{
-  const studio={provider:'voicestudio',profile_id:'c42da014',speed:1.3}
+  const studio={provider:'voicestudio',speed:1.3}
   const {store,dir}=setup({dubs:{windows:{provider:'windows'},studio}})
-  await store.generate(key,digest,'fake','studio')
+  await store.generate(key,digest,c('fake','studio','c42da014'))
   const job=JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8'))
-  assert.deepEqual(job.options,studio)
-  assert.equal(job.voice,'Microsoft Zhiwei')
+  assert.deepEqual(job.options,{...studio,profile_id:'c42da014',simplify:false})
 })
-test('another dub re-voices a cached race without asking the agent',async()=>{
+test('a called race keeps its commentary whatever card is picked now',async()=>{
   const {store,calls,dir}=setup({dubs:{windows:{provider:'windows'},studio:{provider:'voicestudio'}}})
-  const input=()=>JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8')).options.provider
-  await store.generate(key,digest,'fake')
-  assert.equal(input(),'windows')
-  writeFileSync(join(dir,'cache',key,'full.mp3'),'old')
-  await store.generate(key,digest,'fake','studio')
-  assert.equal(input(),'voicestudio')
-  assert.equal(existsSync(join(dir,'cache',key,'full.mp3')),false)
+  const first=await store.generate(key,digest,c('fake'))
   unlinkSync(join(dir,'cache',key,'speak-input.json'))
-  await store.generate(key,digest,'fake','studio')
+  assert.deepEqual(await store.generate(key,digest,{...c('fake','studio','bbb',true),id:'other',name:'別人'}),first)
   assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
   assert.equal(calls(),1)
+  assert.deepEqual(JSON.parse(readFileSync(join(dir,'cache',key,'dub.json'),'utf8')).caster,{id:'t',name:'測試'})
 })
-test('a picked voice replaces the configured one, and another voice re-voices',async()=>{
-  const {store,calls,dir}=setup({dubs:{studio:{provider:'voicestudio',profile_id:'aaa',language:'zh'}}})
+test('another card voice is used when the race is voiced again',async()=>{
+  const {store,calls,dir}=setup({dubs:{studio:{provider:'voicestudio'}}})
   const options=()=>JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8')).options
-  await store.generate(key,digest,'fake','studio')
-  assert.deepEqual(options(),{provider:'voicestudio',profile_id:'aaa',language:'zh'})
-  await store.generate(key,digest,'fake','studio','bbb')
-  assert.deepEqual(options(),{provider:'voicestudio',profile_id:'bbb'})
-  unlinkSync(join(dir,'cache',key,'speak-input.json'))
-  await store.generate(key,digest,'fake','studio','bbb')
-  assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
+  await store.generate(key,digest,c('fake','studio','aaa'))
+  assert.deepEqual(options(),{provider:'voicestudio',profile_id:'aaa',simplify:false})
+  await store.redo(key,'voice',digest,c('fake','studio','bbb'))
+  assert.deepEqual(options(),{provider:'voicestudio',profile_id:'bbb',simplify:false})
   assert.equal(calls(),1)
 })
-test('the page switches Simplified on or off, and a change re-voices',async()=>{
-  const {store,calls,dir}=setup({dubs:{studio:{provider:'voicestudio',simplify:true}}})
+test('a card switches Simplified on or off',async()=>{
+  const {store,dir}=setup({dubs:{studio:{provider:'voicestudio'}}})
   const options=()=>JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8')).options
-  await store.generate(key,digest,'fake','studio')
+  await store.generate(key,digest,c('fake','studio','aaa',true))
   assert.equal(options().simplify,true)
-  await store.generate(key,digest,'fake','studio',null,false)
+  await store.redo(key,'voice',digest,c('fake','studio','aaa',false))
   assert.equal(options().simplify,false)
-  unlinkSync(join(dir,'cache',key,'speak-input.json'))
-  await store.generate(key,digest,'fake','studio',null,false)
-  assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
-  assert.equal(calls(),1)
 })
-test('a race voiced before the switch existed is not re-voiced',async()=>{
-  const {store,dir}=setup({dubs:{studio:{provider:'voicestudio',simplify:true}}})
-  await store.generate(key,digest,'fake','studio')
-  writeFileSync(join(dir,'cache',key,'dub.json'),JSON.stringify({dub:'studio',voice:null}))
-  unlinkSync(join(dir,'cache',key,'speak-input.json'))
-  await store.generate(key,digest,'fake','studio',null,true)
-  assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
-})
-test('status lists the Windows voices, with the configured one picked',async()=>{
-  const {store}=setup({voice:'Microsoft Zhiwei',dubs:{windows:{provider:'windows'}}})
+test('status lists the Windows voices',async()=>{
+  const {store}=setup({dubs:{windows:{provider:'windows'}}})
   const {dubs}=await store.status()
-  assert.equal(dubs[0].voice,'MSTTS_V110_zhTW_ZhiweiM')
   assert.deepEqual(dubs[0].voices,[
     {id:'MSTTS_V110_zhTW_ZhiweiM',name:'Microsoft Zhiwei',language:'zh-TW',gender:'male'},
     {id:'MSTTS_V110_zhTW_YatingM',name:'Microsoft Yating',language:'zh-TW',gender:'female'}])
 })
-test('a picked Windows voice is spoken, and another voice re-voices',async()=>{
-  const {store,calls,dir}=setup({voice:'Microsoft Zhiwei',dubs:{windows:{provider:'windows'}}})
+test('a card Windows voice is spoken',async()=>{
+  const {store,dir}=setup({dubs:{windows:{provider:'windows'}}})
   const job=()=>JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8'))
-  await store.generate(key,digest,'fake','windows')
-  assert.equal(job().voice,'Microsoft Zhiwei')
-  await store.generate(key,digest,'fake','windows','MSTTS_V110_zhTW_YatingM')
+  await store.generate(key,digest,c('fake','windows','MSTTS_V110_zhTW_ZhiweiM'))
+  assert.equal(job().voice,'MSTTS_V110_zhTW_ZhiweiM')
+  await store.redo(key,'voice',digest,c('fake','windows','MSTTS_V110_zhTW_YatingM'))
   assert.equal(job().voice,'MSTTS_V110_zhTW_YatingM')
-  unlinkSync(join(dir,'cache',key,'speak-input.json'))
-  await store.generate(key,digest,'fake','windows','MSTTS_V110_zhTW_YatingM')
-  assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
-  assert.equal(calls(),1)
 })
 test('status lists the voices saved in VoiceStudio',async()=>{
   const studio=createServer((req,res)=>{
@@ -171,12 +148,12 @@ test('status lists the voices saved in VoiceStudio',async()=>{
   await new Promise(resolve=>studio.listen(0,'127.0.0.1',resolve))
   try{
     const url=`http://127.0.0.1:${studio.address().port}`
-    const {store}=setup({dubs:{studio:{provider:'voicestudio',url,profile_id:'3e2f195e'},gone:{provider:'voicestudio',url:'http://127.0.0.1:1'},
+    const {store}=setup({dubs:{studio:{provider:'voicestudio',url},gone:{provider:'voicestudio',url:'http://127.0.0.1:1'},
       fixed:{provider:'voicestudio',url,engine:'omnivoice'},windows:{provider:'windows'}}})
     const {dubs}=await store.status()
-    assert.deepEqual(dubs[0],{name:'studio',provider:'voicestudio',found:true,simplify:false,model:{id:'cosyvoice',name:'CosyVoice 3'},
-      voice:'3e2f195e',voices:[{id:'3e2f195e',name:'狗狗工程師',language:'zh'}]})
-    assert.deepEqual(dubs[1],{name:'gone',provider:'voicestudio',found:false,simplify:false,model:null,voices:[]})
+    assert.deepEqual(dubs[0],{name:'studio',provider:'voicestudio',found:true,model:{id:'cosyvoice',name:'CosyVoice 3'},
+      voices:[{id:'3e2f195e',name:'狗狗工程師',language:'zh'}]})
+    assert.deepEqual(dubs[1],{name:'gone',provider:'voicestudio',found:false,model:null,voices:[]})
     assert.deepEqual(dubs[2].model,{id:'omnivoice',name:'OmniVoice'})
     assert.equal(dubs[3].provider,'windows')
   }finally{studio.close()}
@@ -200,9 +177,9 @@ test('status keeps what it found until asked to look again',async()=>{
     assert.deepEqual(await names({refresh:true}),['甲','乙'])
     // Editing the dub in the config file looks again by itself.
     const saved=JSON.parse(readFileSync(file,'utf8'))
-    saved.dubs.studio.profile_id='bbb'
+    saved.dubs.studio.speed=2
     writeFileSync(file,JSON.stringify(saved))
-    assert.equal((await store.status()).dubs[0].voice,'bbb')
+    await store.status()
     assert.equal(asked,3)
     await serve(store,async base=>{
       await fetch(base+'/status?refresh=1')
@@ -238,13 +215,29 @@ test('the Windows voices are listed once until asked to look again',async()=>{
     assert.equal(readFileSync(log,'utf8').length,2)
   }finally{delete process.env.FAKE_TTS_VOICES_LOG}
 })
-test('an unknown dub is refused',async()=>{
-  const {store}=setup()
+const put=(url,body)=>fetch(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
+test('a card is saved only with a configured agent, dub and a sane voice',async()=>{
+  const {store,dir}=setup()
   await serve(store,async base=>{
-    assert.equal((await post(base,{key,digest,agent:'fake',dub:'nope'})).status,400)
-    assert.equal((await post(base,{key,digest,agent:'fake',dub:'windows',voice:'../x'})).status,400)
-    assert.equal((await post(base,{key,digest,agent:'fake',dub:'windows',simplify:'yes'})).status,400)
+    assert.equal((await put(`${base}/cards/caster-1`,{agent:'fake',dub:'nope'})).status,400)
+    assert.equal((await put(`${base}/cards/caster-1`,{agent:'fake',dub:'windows',voice:'../x'})).status,400)
+    assert.equal((await put(`${base}/cards/caster-1`,{agent:'fake',dub:'windows',simplify:'yes'})).status,400)
+    assert.equal((await put(`${base}/cards/ghost`,{agent:'fake',dub:'windows'})).status,404)
+    const saved=await (await put(`${base}/cards/caster-1`,{agent:'fake',dub:'voicestudio',voice:'abc',simplify:true})).json()
+    assert.equal(saved.voice,'abc')
+    // Who the caster is stays as written in the card.
+    const card=JSON.parse(readFileSync(join(dir,'casters','caster-1','card.json'),'utf8'))
+    assert.equal(card.persona,'測試主播')
+    assert.equal(card.dub,'voicestudio')
   })
+})
+test('the prompt file host becomes the first card, and leaves the prompt file',async()=>{
+  const {store,dir}=setup()
+  const [card]=(await store.status()).cards
+  assert.equal(card.id,'caster-1')
+  assert.equal(card.persona,'測試主播')
+  assert.equal(card.agent,'fake')
+  assert.equal(JSON.parse(readFileSync(join(dir,'commentary-prompt.json'),'utf8')).host,undefined)
 })
 test('a failed voice keeps the script so the agent is not asked again',async()=>{
   const {store,calls,dir}=setup()
@@ -252,8 +245,8 @@ test('a failed voice keeps the script so the agent is not asked again',async()=>
   writeFileSync(fail,'')
   process.env.FAKE_TTS_FAIL=fail
   try{
-    await assert.rejects(store.generate(key,digest,'fake'))
-    const clips=await store.generate(key,digest,'fake')
+    await assert.rejects(store.generate(key,digest,c('fake')))
+    const clips=await store.generate(key,digest,c('fake'))
     assert.equal(clips.length,2)
     assert.equal(calls(),1)
   }finally{delete process.env.FAKE_TTS_FAIL}
@@ -261,8 +254,9 @@ test('a failed voice keeps the script so the agent is not asked again',async()=>
 test('rejects unknown agent and bad key',async()=>{
   const {store,calls}=setup()
   await serve(store,async base=>{
-    assert.equal((await post(base,{key,digest,agent:'rm'})).status,400)
-    assert.equal((await post(base,{key:'../x',digest,agent:'fake'})).status,400)
+    assert.equal((await post(base,{key,digest,caster:'../x'})).status,400)
+    assert.equal((await post(base,{key,digest,caster:'ghost'})).status,400)
+    assert.equal((await post(base,{key:'../x',digest,caster:'caster-1'})).status,400)
     assert.equal((await fetch(`${base}/${key}/..%2Fcommentary.json`)).status,404)
   })
   assert.equal(calls(),0)
@@ -270,7 +264,7 @@ test('rejects unknown agent and bad key',async()=>{
 test('refuses other origins',async()=>{
   const {store}=setup()
   await serve(store,async base=>{
-    assert.equal((await post(base,{key,digest,agent:'fake'},{origin:'http://evil.test'})).status,403)
+    assert.equal((await post(base,{key,digest,caster:'caster-1'},{origin:'http://evil.test'})).status,403)
   })
 })
 test('refuses requests whose Host is not this machine',async()=>{
@@ -279,7 +273,7 @@ test('refuses requests whose Host is not this machine',async()=>{
     const status=await new Promise((resolve,reject)=>{
       const req=request(base,{method:'POST',headers:{'content-type':'application/json',host:'evil.test'}},res=>{res.resume();resolve(res.statusCode)})
       req.on('error',reject)
-      req.end(JSON.stringify({key,digest,agent:'fake'}))
+      req.end(JSON.stringify({key,digest,caster:'caster-1'}))
     })
     assert.equal(status,403)
   })
@@ -287,14 +281,14 @@ test('refuses requests whose Host is not this machine',async()=>{
 })
 test('runs one agent at a time and turns other races away',async()=>{
   const {store,calls}=setup({agents:{fake:agent('sleep')},timeoutSec:2})
-  const first=store.generate(key,digest,'fake')
-  await assert.rejects(store.generate('fedcba9876543210',digest,'fake'),/忙線/)
+  const first=store.generate(key,digest,c('fake'))
+  await assert.rejects(store.generate('fedcba9876543210',digest,c('fake')),/忙線/)
   await assert.rejects(first,/逾時/)
   assert.equal(calls(),1)
 })
 test('a script with no usable lines is not cached',async()=>{
   const {store,dir}=setup({agents:{fake:agent('blank')}})
-  await assert.rejects(store.generate(key,digest,'fake'),/沒有台詞/)
+  await assert.rejects(store.generate(key,digest,c('fake')),/沒有台詞/)
   assert.equal(existsSync(join(dir,'cache',key,'lines.json')),false)
 })
 test('a null body is a bad request',async()=>{
@@ -306,7 +300,7 @@ test('a null body is a bad request',async()=>{
 test('serves generated clips over http',async()=>{
   const {store}=setup()
   await serve(store,async base=>{
-    const res=await post(base,{key,digest,agent:'fake'})
+    const res=await post(base,{key,digest,caster:'caster-1'})
     assert.equal(res.status,200)
     const {lines}=await res.json()
     assert.equal(lines[0].file,`/api/commentary/${key}/00.mp3`)
@@ -323,7 +317,8 @@ test('missing agent command is reported',async()=>{
   assert.equal(status.tts,true)
   assert.deepEqual(status.dubs.map(d=>d.name),['windows','voicestudio'])
   await serve(store,async base=>{
-    const res=await post(base,{key,digest,agent:'ghost'})
+    store.saveCard('caster-1',{agent:'ghost',dub:'windows',voice:null,simplify:null})
+    const res=await post(base,{key,digest,caster:'caster-1'})
     assert.equal(res.status,502)
     assert.ok((await res.json()).error)
   })
@@ -331,12 +326,12 @@ test('missing agent command is reported',async()=>{
 test('timeout kills the agent',async()=>{
   const {store}=setup({agents:{fake:agent('sleep')},timeoutSec:1})
   const begin=Date.now()
-  await assert.rejects(store.generate(key,digest,'fake'),/逾時/)
+  await assert.rejects(store.generate(key,digest,c('fake')),/逾時/)
   assert.ok(Date.now()-begin<5000)
 })
 test('merge writes full.mp3 from schedule, starting at the opening',async()=>{
   const {store,dir}=setup()
-  const clips=await store.generate(key,digest,'fake')
+  const clips=await store.generate(key,digest,c('fake'))
   await serve(store,async base=>{
     const res=await post(`${base}/${key}/merge`,{})
     assert.equal(res.status,200)
@@ -353,7 +348,7 @@ const record={version:1,savedAt:'2026-12-22T00:00:00.000Z',config:{version:'r1',
 const enc=value=>new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value))
 async function voicedRace(store){
   const recordKey=await raceKey(record.config)
-  await store.generate(recordKey,digest,'fake')
+  await store.generate(recordKey,digest,c('fake'))
   return recordKey
 }
 
@@ -377,10 +372,9 @@ test('an imported pack replaces the cache under its record key and keeps its voi
   assert.deepEqual(await to.store.importPack(pack),{key:recordKey,commentary:true})
   assert.ok(to.store.cached(recordKey))
   // Another dub is picked on this machine: the imported voice is still used, and nothing is asked.
-  const clips=await to.store.generate(recordKey,digest,'fake','studio','someone')
+  const clips=await to.store.generate(recordKey,digest,c('fake','studio','someone'))
   assert.deepEqual(clips,JSON.parse(readFileSync(join(from.dir,'cache',recordKey,'script.json'),'utf8')))
   assert.equal(to.calls(),0)
-  assert.equal(JSON.parse(readFileSync(join(to.dir,'cache',recordKey,'dub.json'),'utf8')).imported,true)
 })
 
 test('a pack without commentary imports nothing, a broken one is refused',async()=>{
@@ -399,7 +393,7 @@ test('pack and import over http',async()=>{
   const from=setup()
   const recordKey=await voicedRace(from.store)
   await serve(from.store,async base=>{
-    assert.deepEqual(await (await fetch(`${base}/${recordKey}`)).json(),{cached:true})
+    assert.deepEqual(await (await fetch(`${base}/${recordKey}`)).json(),{cached:true,lines:true,caster:{id:'t',name:'測試'}})
     const res=await post(`${base}/pack`,{record})
     assert.equal(res.headers.get('content-type'),'application/zip')
     const pack=new Uint8Array(await res.arrayBuffer())
@@ -412,4 +406,124 @@ test('pack and import over http',async()=>{
       assert.equal(broken.status,400)
     })
   })
+})
+
+const studio={dubs:{windows:{provider:'windows'},studio:{provider:'voicestudio'}}}
+const provider=dir=>JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8')).options.provider
+
+test('redo voice keeps the script and voices it with the dub picked now',async()=>{
+  const {store,calls,dir}=setup(studio)
+  await store.generate(key,digest,c('fake'))
+  writeFileSync(join(dir,'cache',key,'full.mp3'),'old')
+  writeFileSync(join(dir,'cache',key,'lines.json'),JSON.stringify([{t:0,text:'改過的稿'}]))
+  const clips=await store.redo(key,'voice',digest,c('fake','studio'))
+  assert.equal(calls(),1)
+  assert.equal(provider(dir),'voicestudio')
+  assert.deepEqual(clips.map(c=>c.text),['改過的稿'])
+  assert.equal(existsSync(join(dir,'cache',key,'full.mp3')),false)
+  assert.equal(existsSync(join(dir,'cache',key+'.redo')),false)
+})
+
+test('redo script asks the agent again',async()=>{
+  const {store,calls,dir}=setup()
+  await store.generate(key,digest,c('fake'))
+  writeFileSync(join(dir,'cache',key,'dub.json'),JSON.stringify({dub:'windows',imported:true}))
+  writeFileSync(join(dir,'cache',key,'lines.json'),JSON.stringify([{t:0,text:'舊稿'}]))
+  const clips=await store.redo(key,'script',digest,c('fake'))
+  assert.equal(calls(),2)
+  assert.deepEqual(clips.map(c=>c.text),['x','起跑！'])
+  assert.equal(JSON.parse(readFileSync(join(dir,'cache',key,'dub.json'),'utf8')).imported,undefined)
+})
+
+test('a failed redo keeps the commentary there was',async()=>{
+  const {store,dir}=setup()
+  const before=await store.generate(key,digest,c('fake'))
+  const fail=join(dir,'fail')
+  writeFileSync(fail,'')
+  process.env.FAKE_TTS_FAIL=fail
+  try{await assert.rejects(store.redo(key,'script',digest,c('fake')))}
+  finally{delete process.env.FAKE_TTS_FAIL}
+  assert.deepEqual(await store.generate(key,digest,c('fake')),before)
+  assert.equal(existsSync(join(dir,'cache',key+'.redo')),false)
+})
+
+test('redo voice needs a script, and a bad redo is refused over http',async()=>{
+  const {store}=setup()
+  await assert.rejects(store.redo(key,'voice',digest,c('fake')),/講稿/)
+  await serve(store,async base=>{
+    assert.equal((await post(base,{key,digest,caster:'caster-1',redo:'all'})).status,400)
+    assert.deepEqual(await (await fetch(`${base}/${key}`)).json(),{cached:false,lines:false,caster:null})
+  })
+})
+
+
+test('cards are made and rewritten from the page, and must fit',async()=>{
+  const {store,dir}=setup()
+  await serve(store,async base=>{
+    const made=await (await post(`${base}/cards`,{name:' 小貓 ',persona:'冷靜',gags:['喵',' '],agent:'fake',dub:'windows'})).json()
+    assert.equal(made.id,'caster-2')
+    assert.deepEqual([made.name,made.gags],['小貓',['喵']])
+    assert.equal((await post(`${base}/cards`,{name:'',agent:'fake',dub:'windows'})).status,400)
+    assert.equal((await post(`${base}/cards`,{name:'x'.repeat(21),agent:'fake',dub:'windows'})).status,400)
+    assert.equal((await post(`${base}/cards`,{name:'貓',agent:'nope',dub:'windows'})).status,400)
+    const edited=await (await put(`${base}/cards/caster-2`,{persona:'改過'})).json()
+    assert.deepEqual([edited.name,edited.persona,edited.agent],['小貓','改過','fake'])
+    assert.equal(JSON.parse(readFileSync(join(dir,'casters','caster-2','card.json'),'utf8')).persona,'改過')
+  })
+})
+
+// The smallest PNG there is: one transparent pixel.
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64')
+test('imageType goes by the first bytes',()=>{
+  assert.equal(imageType(png),'png')
+  assert.equal(imageType(Buffer.from([0xff,0xd8,0xff,0xe0])),'jpg')
+  assert.equal(imageType(Buffer.from('RIFF\0\0\0\0WEBPVP8 ')),'webp')
+  assert.equal(imageType(Buffer.from('<svg onload=x>')),null)
+})
+test('a card avatar is uploaded, served, replaced and removed',async()=>{
+  const {store,dir}=setup()
+  await serve(store,async base=>{
+    const upload=body=>fetch(`${base}/cards/caster-1/avatar`,{method:'PUT',headers:{'content-type':'application/octet-stream'},body})
+    assert.equal((await upload('<svg/>')).status,400)
+    const card=await (await upload(png)).json()
+    assert.match(card.avatar,/^\/api\/commentary\/cards\/caster-1\/avatar\?v=\d+$/)
+    const got=await fetch(`${base}/cards/caster-1/avatar`)
+    assert.equal(got.headers.get('content-type'),'image/png')
+    assert.deepEqual(Buffer.from(await got.arrayBuffer()),png)
+    await upload(Buffer.from([0xff,0xd8,0xff,0xe0,1,2,3]))
+    assert.deepEqual(readdirSync(join(dir,'casters','caster-1')).sort(),['avatar.jpg','card.json'])
+    const removed=await (await fetch(`${base}/cards/caster-1/avatar`,{method:'DELETE'})).json()
+    assert.equal(removed.avatar,null)
+    assert.equal((await fetch(`${base}/cards/caster-1/avatar`)).status,404)
+  })
+})
+test('a deleted card is gone, and the races it called keep their commentary',async()=>{
+  const {store,dir}=setup()
+  await serve(store,async base=>{
+    await post(base,{key,digest,caster:'caster-1'})
+    assert.equal((await fetch(`${base}/cards/caster-1`,{method:'DELETE'})).status,200)
+    assert.equal(existsSync(join(dir,'casters','caster-1')),false)
+    assert.equal((await fetch(`${base}/cards/caster-1`,{method:'DELETE'})).status,404)
+    const replay=await post(base,{key,digest,caster:'caster-1'})
+    assert.equal(replay.status,200)
+  })
+})
+
+test('the defaults the config once held move onto the cards, then out of the config',async()=>{
+  const {store,dir,file}=setup({voice:'Microsoft Yating',dubs:{windows:{provider:'windows'},studio:{provider:'voicestudio',profile_id:'p1',language:'zh',simplify:true,speed:1}}})
+  const write=(id,card)=>{
+    mkdirSync(join(dir,'casters',id),{recursive:true})
+    writeFileSync(join(dir,'casters',id,'card.json'),JSON.stringify(card))
+  }
+  write('win',{name:'甲'})
+  write('studio',{name:'乙',dub:'studio'})
+  write('set',{name:'丙',agent:'fake',dub:'studio',voice:'mine',simplify:false})
+  const {cards}=await store.status()
+  const kit=id=>{const {agent,dub,voice,simplify}=cards.find(c=>c.id===id);return {agent,dub,voice,simplify}}
+  assert.deepEqual(kit('win'),{agent:'fake',dub:'windows',voice:'MSTTS_V110_zhTW_YatingM',simplify:false})
+  assert.deepEqual(kit('studio'),{agent:'fake',dub:'studio',voice:'p1',simplify:true})
+  assert.deepEqual(kit('set'),{agent:'fake',dub:'studio',voice:'mine',simplify:false})
+  const config=JSON.parse(readFileSync(file,'utf8'))
+  assert.equal('agent' in config || 'voice' in config,false)
+  assert.deepEqual(config.dubs.studio,{provider:'voicestudio',speed:1})
 })

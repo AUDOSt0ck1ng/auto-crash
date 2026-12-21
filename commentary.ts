@@ -1,5 +1,6 @@
 import type {Simulator} from './rulesets/index.ts'
 import type {RaceConfig} from './race.ts'
+import {models} from './vehicles.ts'
 
 // Commentary logic shared by the page, the dev server and the tests. No DOM here.
 export type Line={t:number,text:string}
@@ -13,6 +14,8 @@ export type Digest={laps:number,trackLength:number,duration:number,
   results:{name:string,time:number,hits:number}[]}
 
 const skillNames={warp:'亞空間跳躍',dash:'暴走衝鋒'} as const
+// Cars are named as the garage names them, so no caster needs to know the code names.
+const modelName=(model:string)=>(models as Record<string,{name:string}>)[model]?.name??model
 const round=(n:number)=>Math.round(n*100)/100
 
 // Runs the race headless on its own ruleset and lists what a commentator would talk about.
@@ -49,7 +52,7 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
   const order=race.order
   return {laps:race.laps,trackLength:Math.round(sim.length),
     duration:round(Math.max(...order.map(c=>c.time))),
-    cars:config.cars.map((car,id)=>({id,name:names[id],model:car.model,...car.skill?{skill:skillNames[car.skill]}:{}})),
+    cars:config.cars.map((car,id)=>({id,name:names[id],model:modelName(car.model),...car.skill?{skill:skillNames[car.skill]}:{}})),
     // Grid boxes 1 to 4, left to right as the start camera sees them: car id 0 is in box 1.
     grid:config.cars.map((_,id)=>names[id]),
     events,lapOrder,

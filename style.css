@@ -349,18 +349,22 @@ dialog{padding:16px}
 .confirmRemoval button{padding:6px 10px;font-size:13px;box-shadow:none}
 .confirmRemoval .remove{background:var(--bad);color:var(--on-accent);border-color:var(--bad)}
 .resultActions .confirmRemoval{grid-column:1/-1;justify-content:center}
-#exportDialog{width:min(420px,92vw)}
-#exportDialog>strong{display:block;font:700 18px var(--ui);color:var(--text)}
-#exportDialog .exportName{display:block;margin-top:4px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
-.exportOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
-.exportOptions button{display:grid;gap:4px;align-content:start;text-align:left;padding:14px;background:var(--card);color:var(--text);border:2px solid var(--line);border-radius:var(--radius-sm);box-shadow:none}
-.exportOptions button:not(:disabled):hover,.exportOptions button:focus-visible{border-color:var(--accent)}
-.exportOptions button:disabled{opacity:.55;cursor:not-allowed}
-.exportOptions b{font:700 16px var(--ui)}
-.exportOptions small{font-size:12px;color:var(--muted)}
-.exportOptions em{width:auto;height:auto;border-radius:0;font-style:normal;font-size:12px;color:var(--warn)}
-.exportOptions em:empty{display:none}
-#exportDialog .status{display:block;min-height:1.2em;margin-top:8px;color:var(--bad);font-size:13px}
+.choiceDialog{width:min(420px,92vw)}
+.choiceDialog>strong{display:block;font:700 18px var(--ui);color:var(--text)}
+.choiceDialog .choiceName{display:block;margin-top:4px;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.choiceOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+.choiceOptions button{display:grid;gap:4px;align-content:start;text-align:left;padding:14px;background:var(--card);color:var(--text);border:2px solid var(--line);border-radius:var(--radius-sm);box-shadow:none}
+.choiceOptions button:not(:disabled):hover,.choiceOptions button:focus-visible{border-color:var(--accent)}
+.choiceOptions button:disabled{opacity:.55;cursor:not-allowed}
+.choiceOptions b{font:700 16px var(--ui)}
+.choiceOptions small{font-size:12px;color:var(--muted)}
+.choiceOptions em{width:auto;height:auto;border-radius:0;font-style:normal;font-size:12px;color:var(--warn)}
+.choiceOptions em:empty{display:none}
+.choiceOptions .cost{color:var(--warn)}
+.choiceDialog .redoWho{margin:10px 0 0;font-size:13px;color:var(--text)}
+.choiceDialog .choiceNote{display:block;margin-top:12px;color:var(--muted);font-size:12px;line-height:1.5}
+#history.noCaster .redo{display:none}
+.choiceDialog .status{display:block;min-height:1.2em;margin-top:8px;color:var(--bad);font-size:13px}
 .star[hidden]{display:none}
 .star{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .star .icon{width:18px;height:18px}
@@ -411,30 +415,108 @@ main:has(#paintEditor[open])>:not(#paintEditor){visibility:hidden}
 .broadcast small{font-size:12px}
 .broadcast button{padding:7px 14px;font-size:13px;box-shadow:none}
 .broadcast button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
-#casterSettings .row{display:grid;grid-template-columns:6.5em 1fr;align-items:center;gap:10px;margin-top:14px;font-size:14px}
-#casterSettings .row small{color:var(--muted)}
-#casterSettings .head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#casterSettings{width:min(460px,94vw)}
+#casterSettings .head{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:10px}
+#casterSettings .head strong{font:700 18px var(--ui)}
 #casterSettings .tools{display:flex;align-items:center}
 #casterSettings .tools button{display:grid;place-items:center;padding:6px;box-shadow:none}
 #casterSettings .tools button.busy .icon{animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#casterSettings .head .costHint::after{bottom:auto;top:calc(100% + 8px)}
-#casterSettings .state{color:var(--warn);font-size:13px}
+#casterSettings .head .costHint::after{bottom:auto;top:calc(100% + 8px);left:auto;right:-8px}
 #casterSettings [hidden]{display:none}
-#casterSettings .group{margin-top:14px;padding:0 0 12px 12px;border-left:3px solid var(--accent)}
-#casterSettings .group .row:first-child{margin-top:0}
-#casterSettings .group .row{grid-template-columns:calc(6.5em - 15px) 1fr}
-#casterSettings .switch{display:flex;align-items:center;gap:8px}
-#casterSettings .row button{padding:7px 14px;font-size:13px;box-shadow:none}
-#casterSettings .row button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
-#casterSettings .file span{font-weight:400;font-size:13px;overflow-wrap:anywhere}
-#casterSettings select{pointer-events:auto;font:inherit;color:var(--text);background:var(--btn);border:var(--btn-edge);border-radius:var(--radius-sm);padding:7px}
+/* The caster card: portrait and name on top, the kit as stats, ⓘ for where it all comes from. */
+.casterCard{position:relative;margin-top:14px;background:var(--card);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift-sm);overflow:hidden}
+.casterCard .cardTop{display:grid;grid-template-columns:120px 1fr;gap:14px;padding:14px;border-bottom:var(--edge)}
+.casterCard .portrait{position:relative;width:120px;height:150px;display:grid;place-content:center;justify-items:center;gap:6px;background:var(--btn);border:2px dashed var(--line);border-radius:var(--radius-sm);color:var(--muted)}
+.casterCard .portrait .icon{width:46px;height:46px}
+.casterCard .portrait small{font-size:11px}
+.casterCard .onAir{position:absolute;top:6px;right:6px;padding:2px 7px;border-radius:999px;background:var(--btn);color:var(--muted);font:700 10px var(--ui);letter-spacing:.06em;border:1px solid var(--line)}
+.casterCard.live .onAir{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.casterCard.live .portrait{border-style:solid;border-color:var(--accent);color:var(--ink)}
+.casterCard .who{display:grid;align-content:start;gap:4px;min-width:0}
+.casterCard .hostName{font:var(--display);font-size:26px;line-height:1.1;color:var(--ink)}
+.casterCard .agency{font-size:12px;color:var(--muted)}
+.casterCard .persona{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4;overflow:hidden}
+.casterCard .stats{display:grid;gap:8px;padding:12px 14px}
+.casterCard .row{display:grid;grid-template-columns:5.5em 1fr;align-items:center;gap:10px;margin:0;padding:0;border:0;font-size:14px}
+.casterCard .row small{margin-left:0}
+.casterCard .row small{color:var(--muted)}
+.casterCard .row .model{font-weight:700}
+.casterCard select{pointer-events:auto;font:inherit;color:var(--text);background:var(--btn);border:var(--btn-edge);border-radius:var(--radius-sm);padding:6px 8px;min-width:0}
+.casterCard .switch{display:flex;align-items:center;gap:8px}
+.casterCard .row button{padding:6px 14px;font-size:13px;box-shadow:none}
+.casterCard .row button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.casterCard .state{color:var(--warn);font-size:12px}
+.casterCard .cardFoot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-top:var(--edge);background:var(--btn)}
+.casterCard .cardFoot small{color:var(--muted);font-size:12px}
+.casterCard .problem{color:var(--warn);font-size:12px}
+.casterCard .problem:empty{display:none}
+.casterCard .infoButton{flex:none;width:32px;height:32px;padding:0;border-radius:50%;font-size:16px;line-height:1;box-shadow:none}
+.casterCard .infoButton[aria-expanded=true]{background:var(--accent);color:var(--on-accent)}
+.casterCard .info{display:grid;gap:4px;padding:12px 14px;border-top:var(--edge);font-size:13px}
+.casterCard .info small{margin-top:6px;color:var(--muted);font-size:12px}
+.casterCard .info small:first-child{margin-top:0}
+.casterCard .info p,.casterCard .info ul{margin:0;line-height:1.5}
+.casterCard .info ul{padding-left:1.2em}
+.casterCard .info .file{overflow-wrap:anywhere;font-size:12px}
+@media(max-width:420px){
+.casterCard .cardTop{grid-template-columns:90px 1fr}
+.casterCard .portrait{width:90px;height:112px}
+}
 #closeCaster{display:block;width:100%;margin-top:20px}
+/* Picking among caster cards: small cards in a row, the picked one raised in the accent colour. */
+.cardPicker{display:flex;gap:8px;margin-top:12px;overflow-x:auto;padding:2px 2px 6px}
+.cardPicker[hidden]{display:none}
+.miniCard{flex:none;display:grid;justify-items:center;gap:4px;width:76px;padding:8px 4px;background:var(--card);color:var(--text);border:2px solid var(--line);border-radius:var(--radius-sm);box-shadow:none;font-size:12px}
+.miniCard b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.miniCard .miniPortrait{display:grid;place-items:center;width:40px;height:48px;border-radius:calc(var(--radius-sm) * .6);background:var(--btn);color:var(--muted)}
+.miniCard .miniPortrait .icon{width:20px;height:20px}
+.miniCard[aria-pressed=true]{border-color:var(--accent);background:var(--selected)}
+.miniCard[aria-pressed=true] .miniPortrait{color:var(--ink)}
+.miniCard.add{border-style:dashed;color:var(--muted)}
+.miniCard.add .miniPortrait{font-size:22px;background:none}
+.casterCard .who{position:relative}
+.casterCard .editCard{justify-self:end;margin-bottom:-4px;padding:3px 10px;font-size:12px;box-shadow:none}
+.casterCard .editCard[hidden]{display:none}
+/* The card editor: big enough to write a persona in; avatar on the left, words on the right. */
+#cardEditor{width:min(860px,94vw);max-height:94dvh}
+#cardEditor .editorBody{display:grid;grid-template-columns:180px 1fr;gap:20px;margin-top:14px}
+#cardEditor .editorFace{display:grid;align-content:start;justify-items:center;gap:8px}
+#cardEditor .editorFace .portrait{width:180px;height:225px;display:grid;place-content:center;justify-items:center;gap:6px;overflow:hidden;background:var(--btn);border:2px dashed var(--line);border-radius:var(--radius-sm);color:var(--muted)}
+#cardEditor .editorFace .portrait:has(img){display:block;border-style:solid}
+#cardEditor .editorFace .portrait img{width:100%;height:100%;object-fit:cover;display:block}
+#cardEditor .editorFace .portrait .icon{width:56px;height:56px}
+#cardEditor .editorFace button{width:100%;padding:7px;font-size:13px;box-shadow:none}
+#cardEditor .editorFace button[hidden]{display:none}
+#cardEditor .editorFace>small{color:var(--muted);font-size:11px;text-align:center}
+#cardEditor .editorFields{display:grid;gap:12px;align-content:start;min-width:0}
+#cardEditor .field{display:grid;gap:5px;margin:0;padding:0;border:0}
+#cardEditor .field small{margin-left:0;color:var(--muted);font-size:13px}
+#cardEditor input,#cardEditor textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;line-height:1.6;color:var(--text);background:var(--btn);border:var(--btn-edge);border-radius:var(--radius-sm);padding:10px 12px;resize:vertical}
+#cardEditor .persona{min-height:min(260px,32dvh)}
+#cardEditor .gags{min-height:min(200px,24dvh)}
+#cardEditor .editorActions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+#cardEditor .editorActions .end{display:flex;gap:8px}
+#cardEditor .editorActions .go{width:auto;padding:10px 28px}
+#cardEditor .delete{background:none;color:var(--bad);border-color:var(--bad);box-shadow:none;font-size:13px}
+#cardEditor .delete[hidden]{display:none}
+@media(max-width:640px){
+#cardEditor .editorBody{grid-template-columns:1fr}
+#cardEditor .editorFace{grid-template-columns:110px 1fr;justify-items:stretch;align-items:center}
+#cardEditor .editorFace .portrait{width:110px;height:138px;grid-row:span 3}
+}
+/* An avatar fills the card's portrait and the small cards. */
+.casterCard .portrait .face{display:contents}
+.casterCard .portrait.hasAvatar{display:block;padding:0;overflow:hidden;border-style:solid}
+.casterCard .portrait.hasAvatar img{width:100%;height:100%;object-fit:cover;display:block}
+.miniCard .miniPortrait{overflow:hidden}
+.miniCard .miniPortrait img{width:100%;height:100%;object-fit:cover;display:block}
+#casterSettings .cardNote{display:block;margin-top:10px;color:var(--muted);font-size:12px;line-height:1.5}
 .costHint{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:50%;background:var(--card);color:var(--muted);font-size:12px;cursor:help;vertical-align:1px}
 .costHint::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;padding:6px 10px;border-radius:var(--radius-sm);background:var(--solid);border:var(--edge);color:var(--text);font-size:13px;opacity:0;pointer-events:none;transition:opacity .15s}
 .costHint:hover::after,.costHint:focus::after{opacity:1}
 /* In the caster dialog the long tips wrap and open leftwards, so they stay inside it. */
-#casterSettings .costHint::after{white-space:normal;width:max-content;max-width:16em;left:auto;right:-8px;transform:none}
+#casterSettings .costHint::after{white-space:normal;width:max-content;max-width:16em;left:-8px;right:auto;transform:none}
 .casterWait{position:absolute;inset:0;z-index:5;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0008}
 .casterWait .marquee{width:min(560px,90%);overflow:hidden;white-space:nowrap;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift);padding:14px 0}
 .casterWait .marquee span{display:inline-block;padding-left:100%;font:var(--display);font-size:28px;color:var(--ink);animation:marquee 6s linear infinite}
@@ -469,3 +551,17 @@ main:has(#scrub) #caption{bottom:clamp(170px,24vh,250px)}
 #caption{position:absolute;left:50%;bottom:clamp(140px,20vh,220px);transform:translateX(-50%);max-width:min(720px,90%);margin:0;padding:8px 16px;text-align:center;font-size:20px;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius-sm);box-shadow:var(--lift-sm)}
 #caption[hidden]{display:none}
 .resultActions .wide{grid-column:1/-1;order:1}
+
+/* Dropdowns: where the browser lets the open list be styled, it follows the theme's corners,
+   edges and colours instead of the system's square list. */
+@supports (appearance:base-select){
+  select,::picker(select){appearance:base-select}
+  select{display:inline-flex;align-items:center;gap:6px}
+  select::picker-icon{color:var(--muted);transition:rotate .15s}
+  select:open::picker-icon{rotate:180deg}
+  ::picker(select){margin-block:6px;padding:4px;background:var(--solid);color:var(--text);border:var(--btn-edge);border-radius:var(--radius-sm);box-shadow:var(--lift-sm);max-height:min(50vh,360px)}
+  option{padding:7px 10px;border-radius:calc(var(--radius-sm) * .6);font:inherit;cursor:pointer}
+  option:hover,option:focus-visible{background:var(--btn-hover);outline:none}
+  option:checked{background:var(--selected);font-weight:700}
+  option::checkmark{display:none}
+}

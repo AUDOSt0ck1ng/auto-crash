@@ -14,7 +14,7 @@ import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage,holdSound,see
 import {timeline,clock as timeLabel,type Timeline} from './timeline'
 import {liveStatus} from './telemetry'
 import {themes,theme,setTheme,type Theme} from './theme'
-import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,hasCommentary,packCommentary,importCommentary,type Broadcast,type Status} from './broadcast'
+import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,hasCommentary,commentaryState,packCommentary,importCommentary,saveCard,createCard,uploadAvatar,removeAvatar,deleteCard,pickedCard,type Broadcast,type Status,type Redo,type CardKit,type Card} from './broadcast'
 import {unzip} from './zip'
 import {StaffRoom} from './staffRoom'
 import './style.css'
@@ -75,13 +75,14 @@ let broadcast:Broadcast|undefined
 // What the dev server offers; null when there is none (static build), undefined before asking.
 let casterStatus:Status|null|undefined
 const casterReady=()=>{
-  const {on,agent}=casterSettings()
-  return on && !!casterStatus && casterStatus.tts && casterStatus.prompt && !!casterStatus.agents.find(a=>a.name===agent)?.found
+  const card=pickedCard(casterStatus)
+  return casterSettings().on && !!casterStatus && casterStatus.tts && casterStatus.prompt && !!card && !!casterStatus.agents.find(a=>a.name===card.agent)?.found
 }
 // Why the caster cannot run yet, or undefined when the dev server has everything it needs.
 function casterProblem(status:Status|null|undefined){
   return status===undefined?'檢查中…':!status?'需用 npm run dev 開啟':
-    !status.tts?'找不到語音工具 uv':!status.prompt?'缺少提示詞檔':undefined
+    !status.tts?'找不到語音工具 uv':!status.prompt?'缺少提示詞檔':!pickedCard(status)?'還沒有主播卡':
+    !status.agents.find(a=>a.name===pickedCard(status)!.agent)?.found?`找不到經紀公司 ${pickedCard(status)!.agent}`:undefined
 }
 // Asks the dev server only when commentary is on or a caster control is opened, never in a plain race.
 function askCaster(then:()=>void){
@@ -132,98 +133,285 @@ const languageLabel=(code:string)=>{
 const voiceLabel=(v:{name:string,gender?:string})=>
   v.name.replace(/^Microsoft /,'')+(v.gender==='male'?'（男）':v.gender==='female'?'（女）':'')
 const dubLabel=(name:string)=>({windows:'Windows 語音',voicestudio:'VoiceStudio'} as Record<string,string>)[name]??name
+// A card's face: its avatar, or a mic while it has none.
+function face(avatar:string|null|undefined,label=true){
+  if(!avatar)return ui.mic+(label?'<small>頭像</small>':'')
+  const img=document.createElement('img')
+  img.src=avatar
+  img.alt=''
+  return img.outerHTML
+}
+// Who a caster is: avatar, name, persona and gags, for a new card (card null) or the one given. A
+// new card starts working like from (its agent and voice), changed on the card afterwards. Nothing
+// is kept until 儲存; 刪除 asks again first, as a deleted card cannot come back.
+function cardEditor(card:Card|null,from:Card|undefined,saved:(card:Card)=>void,deleted:(id:string)=>void=()=>{}){
+  const dialog=document.createElement('dialog')
+  dialog.id='cardEditor'
+  dialog.className='choiceDialog'
+  dialog.setAttribute('aria-labelledby','cardEditorTitle')
+  dialog.innerHTML=`<strong id="cardEditorTitle">${card?'編輯主播卡':'新增主播卡'}</strong>
+    <div class="editorBody">
+      <div class="editorFace">
+        <div class="portrait"></div>
+        <button class="pickAvatar">上傳頭像</button>
+        <button class="dropAvatar">移除頭像</button>
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        <small>PNG、JPG、WebP 或 GIF，會縮到 512 px</small>
+      </div>
+      <div class="editorFields">
+        <label class="field"><small>名字</small><input class="name" maxlength="20" required placeholder="例如：阿狗"></label>
+        <label class="field"><small>人設</small><textarea class="persona" maxlength="600" placeholder="個性、口氣、偏好的車款……主播寫講稿時照這個演"></textarea></label>
+        <label class="field"><small>招牌梗（一行一個）</small><textarea class="gags" placeholder="「這不叫擦撞，這叫打招呼！」——輕微側撞的時候用"></textarea></label>
+        ${card?'':'<small class="choiceNote">經紀公司和聲音先沿用目前選的主播，建立後在卡片上改。</small>'}
+      </div>
+    </div>
+    <small class="status" role="status"></small>
+    <div class="editorActions">
+      ${card?'<button class="delete">刪除這張卡</button>':'<span></span>'}
+      <span class="end"><button class="cancel">取消</button><button class="save go">${card?'儲存':'建立'}</button></span>
+    </div>`
+  const name=dialog.querySelector<HTMLInputElement>('.name')!
+  const persona=dialog.querySelector<HTMLTextAreaElement>('.persona')!
+  const gags=dialog.querySelector<HTMLTextAreaElement>('.gags')!
+  const status=dialog.querySelector('.status')!
+  name.value=card?.name??''
+  persona.value=card?.persona??''
+  gags.value=card?.gags.join('\n')??''
+  // The avatar waits for 儲存 too: a picked picture, or null to take the current one away.
+  let picture:Blob|null|undefined,preview:string|null=null
+  const portrait=dialog.querySelector<HTMLElement>('.portrait')!
+  const drop=dialog.querySelector<HTMLButtonElement>('.dropAvatar')!
+  const file=dialog.querySelector<HTMLInputElement>('input[type=file]')!
+  const showFace=()=>{
+    const shown=picture===undefined?card?.avatar:preview
+    portrait.innerHTML=face(shown)
+    drop.hidden=!shown
+  }
+  showFace()
+  dialog.querySelector<HTMLButtonElement>('.pickAvatar')!.onclick=()=>file.click()
+  file.onchange=()=>{
+    const chosen=file.files?.[0]
+    file.value=''
+    if(!chosen)return
+    if(preview)URL.revokeObjectURL(preview)
+    picture=chosen
+    preview=URL.createObjectURL(chosen)
+    showFace()
+  }
+  drop.onclick=()=>{
+    if(preview)URL.revokeObjectURL(preview)
+    picture=null
+    preview=null
+    showFace()
+  }
+  const save=dialog.querySelector<HTMLButtonElement>('.save')!
+  save.onclick=async()=>{
+    const profile={name:name.value.trim(),persona:persona.value.trim(),gags:gags.value.split('\n').map(g=>g.trim()).filter(Boolean)}
+    if(!profile.name)return void(status.textContent='請填名字')
+    save.disabled=true
+    try{
+      const agent=from?.agent??casterStatus?.agents.find(a=>a.found)?.name??casterStatus?.agents[0]?.name??'claude'
+      const kit={agent,dub:from?.dub??'windows',voice:from?.voice??null,simplify:from?.simplify===true}
+      let result=card?await saveCard(card.id,profile):await createCard({...profile,...kit})
+      if(picture)result=await uploadAvatar(result.id,picture)
+      else if(picture===null && card?.avatar)result=await removeAvatar(result.id)
+      saved(result)
+      dialog.close()
+    }catch(error){status.textContent=(error as Error).message}
+    save.disabled=false
+  }
+  const remove=dialog.querySelector<HTMLButtonElement>('.delete')
+  if(remove && card)remove.onclick=()=>{
+    const ask=document.createElement('span')
+    ask.className='confirmRemoval'
+    ask.innerHTML='<small></small><button class="remove">刪除</button><button>不要</button>'
+    ask.querySelector('small')!.textContent=`刪除「${card.name}」？無法復原`
+    const [yes,no]=ask.querySelectorAll('button')
+    no.onclick=()=>{ask.remove();remove.hidden=false;remove.focus()}
+    yes.onclick=async()=>{
+      yes.disabled=true
+      try{
+        await deleteCard(card.id)
+        deleted(card.id)
+        dialog.close()
+      }catch(error){
+        status.textContent=(error as Error).message
+        yes.disabled=false
+      }
+    }
+    remove.hidden=true
+    remove.after(ask)
+    no.focus()
+  }
+  dialog.querySelector<HTMLButtonElement>('.cancel')!.onclick=()=>dialog.close()
+  dialog.onclose=()=>{
+    if(preview)URL.revokeObjectURL(preview)
+    dialog.remove()
+  }
+  main.append(dialog)
+  dialog.showModal()
+  name.focus()
+}
 function casterDialog(){
   const dialog=document.createElement('dialog')
   dialog.id='casterSettings'
   dialog.setAttribute('aria-labelledby','casterTitle')
-  dialog.innerHTML=`<div class="head"><strong id="casterTitle">實況轉播設定</strong>
+  // A caster card: the caster's face and who they are on top, their kit as the card's stats, and
+  // the files they come from behind ⓘ. The portrait is kept for a picture to be uploaded later.
+  // The cards line up above to pick who calls the next new race, with ＋ last to make another.
+  dialog.innerHTML=`<div class="head"><strong id="casterTitle">實況轉播 · 主播卡</strong>
       <span class="tools"><button id="casterRefresh" aria-label="重新查詢語音清單" title="重新查詢">${ui.refresh}</button></span></div>
-    <label class="row"><small>主播所屬公司</small><select id="casterAgent"></select></label>
-    <label class="row"><small>配音</small><select id="casterDub"></select></label>
-    <div id="casterDetails" class="group" hidden>
-      <div class="row studio"><small>生成模型</small><span class="model"></span></div>
-      <label class="row" id="casterLanguageRow"><small>語系</small><select id="casterLanguage"></select></label>
-      <label class="row" id="casterVoiceRow"><small>聲音</small><select id="casterVoice"></select></label>
-      <div class="row studio"><small>台詞轉簡體</small><span class="switch"><button id="casterSimplify" aria-pressed="false" aria-label="台詞轉簡體">關</button></span></div>
-    </div>
-    <div class="row"><small>狀態</small><span class="switch"><button id="casterOn" aria-pressed="false" aria-label="實況轉播開關">關</button><span class="state"></span></span></div>
-    <div class="row file"><small>經紀合約</small><span class="config"></span></div>
-    <div class="row file"><small>主播風格</small><span class="prompt"></span></div>
+    <div class="cardPicker" role="group" aria-label="選擇主播卡" hidden></div>
+    <article class="casterCard">
+      <div class="cardTop">
+        <div class="portrait" aria-hidden="true"><span class="face"></span><span class="onAir">ON AIR</span></div>
+        <div class="who">
+          <button class="editCard" title="編輯名字、人設和招牌梗">✎ 編輯</button>
+          <b class="hostName"></b>
+          <small class="agency"></small>
+          <small class="problem"></small>
+          <p class="persona"></p>
+        </div>
+      </div>
+      <div class="stats">
+        <label class="row"><small>經紀公司</small><select id="casterAgent"></select></label>
+        <label class="row"><small>配音</small><select id="casterDub"></select></label>
+        <label class="row" id="casterVoiceRow"><small>聲音</small><select id="casterVoice"></select></label>
+        <div class="row studio"><small>台詞轉簡體</small><span class="switch"><button id="casterSimplify" aria-pressed="false" aria-label="台詞轉簡體">關</button></span></div>
+      </div>
+      <div class="cardFoot">
+        <small>主播檔案</small>
+        <button class="infoButton" aria-expanded="false" aria-controls="casterInfo" title="主播檔案">ⓘ</button>
+      </div>
+      <div id="casterInfo" class="info" hidden>
+        <small>人設</small><p class="fullPersona"></p>
+        <small>招牌梗</small><ul class="gags"></ul>
+        <small>生成模型</small><p class="model"></p>
+        <small>主播卡</small><p class="file card"></p>
+        <small>轉播設定（所有主播共用）</small><p class="file config"></p>
+        <small>講稿規則（所有主播共用）</small><p class="file prompt"></p>
+      </div>
+    </article>
+    <small class="cardNote">已經有實況的比賽，重播時一律是當初報的主播；換主播只影響新比賽和「重做實況」。</small>
     <button id="closeCaster" class="go">關閉</button>`
   const pick=dialog.querySelector<HTMLSelectElement>('#casterAgent')!
   const dub=dialog.querySelector<HTMLSelectElement>('#casterDub')!
   const voice=dialog.querySelector<HTMLSelectElement>('#casterVoice')!
-  const language=dialog.querySelector<HTMLSelectElement>('#casterLanguage')!
-  const pickedDub=()=>casterStatus?.dubs.find(d=>d.name===casterSettings().dub)
+  const picker=dialog.querySelector<HTMLElement>('.cardPicker')!
+  const card=()=>pickedCard(casterStatus)
+  const pickedDub=()=>casterStatus?.dubs.find(d=>d.name===card()?.dub)
   const simplify=dialog.querySelector<HTMLButtonElement>('#casterSimplify')!
   simplify.after(costHint('送給生成模型唸的台詞先轉成簡體，給唸繁體常唸錯的模型用；字幕不變'))
   // On: the voice reads Simplified text (some models misread Traditional); subtitles stay as written.
-  const simplifyOn=()=>{
-    const value=casterSettings()
-    return value.simplify??casterStatus?.dubs.find(d=>d.name===value.dub)?.simplify??false
+  const simplifyOn=()=>card()?.simplify===true
+  // What keeps the card from calling races, or why a change was not kept.
+  const notice=dialog.querySelector<HTMLElement>('.problem')!
+  // Changes how the picked card works; the card file is the one place it is kept.
+  const change=async(kit:Partial<CardKit>)=>{
+    const current=card()
+    if(!current || !casterStatus)return
+    const {agent,dub,voice,simplify}={...current,...kit}
+    let failed:Error|undefined
+    try{
+      const saved=await saveCard(current.id,{agent,dub,voice,simplify})
+      casterStatus.cards=casterStatus.cards.map(c=>c.id===saved.id?saved:c)
+    }catch(error){failed=error as Error}
+    show()
+    showCasterToggle()
+    if(failed)notice.textContent=failed.message
   }
   const show=()=>{
-    const value=casterSettings(),status=casterStatus
-    pick.disabled=!status
-    pick.replaceChildren(...(status?.agents??[{name:value.agent,found:false}]).map(a=>{
-      const option=new Option(a.found?a.name:`${a.name}（未安裝）`,a.name,false,a.name===value.agent)
+    const value=casterSettings(),status=casterStatus,current=card()
+    const cards=status?.cards??[]
+    picker.hidden=!status
+    const add=document.createElement('button')
+    add.className='miniCard add'
+    add.innerHTML='<span class="miniPortrait" aria-hidden="true">＋</span><b>新增</b>'
+    add.title='新增主播卡'
+    add.onclick=()=>cardEditor(null,card(),made=>{
+      casterStatus?.cards.push(made)
+      saveCaster({...casterSettings(),caster:made.id})
+      show()
+      showCasterToggle()
+    })
+    picker.replaceChildren(...cards.map(c=>{
+      const button=document.createElement('button')
+      button.className='miniCard'
+      button.setAttribute('aria-pressed',String(c.id===current?.id))
+      button.innerHTML=`<span class="miniPortrait" aria-hidden="true">${face(c.avatar,false)}</span><b></b>`
+      button.querySelector('b')!.textContent=c.name||c.id
+      button.onclick=()=>{
+        saveCaster({...casterSettings(),caster:c.id})
+        show()
+        showCasterToggle()
+      }
+      return button
+    }),add)
+    const edit=dialog.querySelector<HTMLButtonElement>('.editCard')!
+    edit.hidden=!current
+    edit.onclick=()=>current && cardEditor(current,current,saved=>{
+      if(casterStatus)casterStatus.cards=casterStatus.cards.map(c=>c.id===saved.id?saved:c)
+      show()
+    },gone=>{
+      if(casterStatus)casterStatus.cards=casterStatus.cards.filter(c=>c.id!==gone)
+      saveCaster({...casterSettings(),caster:casterStatus?.cards[0]?.id??null})
+      show()
+      showCasterToggle()
+    })
+    dialog.querySelector('.casterCard .face')!.innerHTML=face(current?.avatar)
+    dialog.querySelector('.casterCard .portrait')!.classList.toggle('hasAvatar',!!current?.avatar)
+    const usable=!!status && !!current
+    pick.disabled=!usable
+    pick.replaceChildren(...(status?.agents??[]).map(a=>{
+      const option=new Option(a.found?a.name:`${a.name}（未安裝）`,a.name,false,a.name===current?.agent)
       option.disabled=!a.found
       return option
     }))
     // A dub that does not answer stays pickable: VoiceStudio may be started after the page.
-    dub.disabled=!status
-    dub.replaceChildren(...(status?.dubs??[{name:value.dub,found:false}]).map(d=>
-      new Option(d.found?dubLabel(d.name):`${dubLabel(d.name)}（未連線）`,d.name,false,d.name===value.dub)))
+    dub.disabled=!usable
+    dub.replaceChildren(...(status?.dubs??[]).map(d=>
+      new Option(d.found?dubLabel(d.name):`${dubLabel(d.name)}（未連線）`,d.name,false,d.name===current?.dub)))
     // The dub's voices as its server lists them (installed Windows voices, VoiceStudio's saved
-    // ones), picked by language then voice; with none picked, the one in the config file is used.
+    // ones), each with its language. A card with no voice, or one the dub no longer has, is kept
+    // as it is but said so; a card with none takes the first, so the card says what it uses.
     const picked=pickedDub()
     const voices=picked?.voices??[]
     const studio=picked?.provider==='voicestudio'
-    const current=voices.some(v=>v.id===value.voice)?value.voice:picked?.voice??null
-    const languages=[...new Set(voices.map(v=>v.language).filter((l):l is string=>!!l))]
-    const shownLanguage=voices.find(v=>v.id===current)?.language??languages[0]
-    const listed=voices.filter(v=>!languages.length || v.language===shownLanguage)
-    dialog.querySelectorAll<HTMLElement>('#casterDetails .studio').forEach(row=>row.hidden=!studio)
-    dialog.querySelector('#casterDetails .model')!.textContent=picked?.model?.name??(picked?.found?'不明':'未連線')
-    dialog.querySelector<HTMLElement>('#casterLanguageRow')!.hidden=!languages.length
-    dialog.querySelector<HTMLElement>('#casterVoiceRow')!.hidden=!voices.length
-    dialog.querySelector<HTMLElement>('#casterDetails')!.hidden=!studio && !voices.length
-    language.replaceChildren(...languages.map(l=>new Option(languageLabel(l),l,false,l===shownLanguage)))
-    voice.replaceChildren(...(current && !voices.some(v=>v.id===current)?[new Option(`${current}（找不到）`,current,false,true)]:[]),
-      ...listed.map(v=>new Option(voiceLabel(v),v.id,false,v.id===current)))
+    const chosen=current?.voice??null
+    if(usable && !chosen && voices.length)return void change({voice:voices[0].id})
+    dialog.querySelectorAll<HTMLElement>('.casterCard .studio').forEach(row=>row.hidden=!usable || !studio)
+    dialog.querySelector('#casterInfo .model')!.textContent=studio?picked?.model?.name??(picked?.found?'不明':'未連線'):'Windows 內建語音'
+    dialog.querySelector<HTMLElement>('#casterVoiceRow')!.hidden=!usable
+    voice.disabled=!voices.length
+    voice.replaceChildren(...(chosen && !voices.some(v=>v.id===chosen)?[new Option(picked?.found?`${chosen}（找不到）`:`${chosen}（未連線）`,chosen,false,true)]:[]),
+      ...voices.map(v=>new Option(voiceLabel(v)+(v.language?` · ${languageLabel(v.language)}`:''),v.id,false,v.id===chosen)))
     simplify.setAttribute('aria-pressed',String(simplifyOn()))
     simplify.textContent=simplifyOn()?'開':'關'
-    // Switched here as in the menu; while something is missing the switch waits and says what.
+    // Switched on and off in the menu; what is missing for it is said on the card.
     const problem=casterProblem(status)
-    on.setAttribute('aria-pressed',String(value.on))
-    on.textContent=value.on?'開':'關'
-    on.disabled=!status
-    dialog.querySelector('.state')!.textContent=problem??''
+    notice.textContent=problem??''
     dialog.querySelector('.config')!.textContent=status?.configFile??'—'
     dialog.querySelector('.prompt')!.textContent=status?(status.prompt?status.promptFile:`找不到：${status.promptFile}`):'—'
+    dialog.querySelector('.file.card')!.textContent=status?(current?`${status.castersDir}\\${current.id}\\card.json`:`還沒有主播卡：${status.castersDir}`):'—'
+    // Who is on the card.
+    dialog.querySelector('.hostName')!.textContent=current?.name||(status===undefined?'找主播中…':current?current.id:'還沒有主播卡')
+    dialog.querySelector('.agency')!.textContent=current?`${current.agent} 經紀 · ${dubLabel(current.dub)} 配音`:''
+    dialog.querySelector('.persona')!.textContent=current?.persona??''
+    dialog.querySelector('.fullPersona')!.textContent=current?.persona||'—'
+    const gags=dialog.querySelector('.gags')!
+    gags.replaceChildren(...(current?.gags.length?current.gags:['—']).map(g=>{
+      const item=document.createElement('li')
+      item.textContent=g
+      return item
+    }))
+    // On air: switched on with nothing missing.
+    dialog.querySelector('.casterCard')!.classList.toggle('live',value.on && !problem)
   }
-  pick.onchange=()=>{
-    saveCaster({...casterSettings(),agent:pick.value})
-    show()
-  }
-  dub.onchange=()=>{
-    saveCaster({...casterSettings(),dub:dub.value,voice:null,simplify:null})
-    show()
-  }
-  simplify.onclick=()=>{
-    saveCaster({...casterSettings(),simplify:!simplifyOn()})
-    show()
-  }
-  // Another language picks its first voice; the voice is what is kept.
-  language.onchange=()=>{
-    const first=pickedDub()?.voices?.find(v=>v.language===language.value)
-    if(first)saveCaster({...casterSettings(),voice:first.id})
-    show()
-  }
-  voice.onchange=()=>{
-    saveCaster({...casterSettings(),voice:voice.value})
-    show()
-  }
+  pick.onchange=()=>void change({agent:pick.value})
+  // Another dub starts with its first voice, so the card always names the voice it uses.
+  dub.onchange=()=>void change({dub:dub.value,voice:casterStatus?.dubs.find(d=>d.name===dub.value)?.voices?.[0]?.id??null,simplify:false})
+  simplify.onclick=()=>void change({simplify:!simplifyOn()})
+  voice.onchange=()=>void change({voice:voice.value})
   // The server looked the voices up when it started; this asks it to look again (a new VoiceStudio
   // voice or model, a newly installed Windows voice, a VoiceStudio started later).
   const refresh=dialog.querySelector<HTMLButtonElement>('#casterRefresh')!
@@ -238,18 +426,16 @@ function casterDialog(){
       show()
     })
   }
-  const on=dialog.querySelector<HTMLButtonElement>('#casterOn')!
-  on.after(costHint())
-  on.onclick=()=>{
-    const value=casterSettings()
-    saveCaster({...value,on:!value.on})
-    show()
-    showCasterToggle()
+  const info=dialog.querySelector<HTMLButtonElement>('.infoButton')!
+  info.onclick=()=>{
+    const open=info.getAttribute('aria-expanded')!=='true'
+    info.setAttribute('aria-expanded',String(open))
+    dialog.querySelector<HTMLElement>('#casterInfo')!.hidden=!open
   }
   dialog.querySelector<HTMLButtonElement>('#closeCaster')!.onclick=()=>dialog.close()
   dialog.onclose=()=>dialog.remove()
   main.append(dialog)
-  // Ask on every open: the server answers from what it keeps, and the config files may have changed.
+  // Ask on every open: the server answers from what it keeps, and the card files may have changed.
   casterStatus=undefined
   show()
   askCaster(show)
@@ -257,13 +443,14 @@ function casterDialog(){
 }
 // Covers the garage with a marquee while the commentary is written and voiced, with the staff
 // chatting on a mic they forgot was live. "不等主播" or any failure starts the race without commentary.
-function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig){
+// redo makes the race's cached commentary again first; if that fails, the old one is kept.
+function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Redo){
   return new Promise<Broadcast|undefined>(resolve=>{
     const controller=new AbortController()
     const wait=document.createElement('div')
     wait.className='casterWait'
     wait.setAttribute('role','status')
-    wait.innerHTML=`<div class="marquee"><span>正在找主播…</span></div><p class="staffCaption" hidden></p>
+    wait.innerHTML=`<div class="marquee"><span>${redo==='voice'?'重新配音中…':redo==='script'?'主播重寫講稿中…':'正在找主播…'}</span></div><p class="staffCaption" hidden></p>
       <div class="waitActions"><button id="quietStaff">跳過閒聊</button><button id="skipCaster">不等主播</button></div>`
     main.append(wait)
     const line=wait.querySelector<HTMLElement>('.staffCaption')!
@@ -294,7 +481,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig){
       if(quiet.disabled)room.quiet()
       else room.talk(caption)
     })
-    prepare(sim,config,names,casterSettings(),controller.signal).then(async broadcast=>{
+    prepare(sim,config,names,pickedCard(casterStatus)?.id??'none',controller.signal,redo).then(async broadcast=>{
       if(done)return
       quiet.disabled=true
       // Someone notices the mic is live; the race starts once they are cut off.
@@ -307,7 +494,8 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig){
       const sorry=room?.sorry()
       const marquee=wait.querySelector('.marquee span')!
       marquee.textContent=sorry?.text||'這場改為無轉播'
-      const hint=costHint(`轉播講稿生成失敗，這場改為無轉播。可能原因：LLM 的使用額度已用完，或 agent 執行時發生錯誤。錯誤訊息：${(error as Error).message}`)
+      const hint=costHint(redo?`重做實況失敗，原本的實況已保留，這場改為無轉播。錯誤訊息：${(error as Error).message}`
+        :`轉播講稿生成失敗，這場改為無轉播。可能原因：LLM 的使用額度已用完，或 agent 執行時發生錯誤。錯誤訊息：${(error as Error).message}`)
       hint.classList.add('reason')
       wait.querySelector('.marquee')!.after(hint)
       await (sorry?.done??new Promise(resolve=>setTimeout(resolve,1800)))
@@ -330,16 +518,17 @@ function saveFile(data:Blob,name:string){
 function exportDialog(name:string,text:()=>Promise<string|null>){
   const dialog=document.createElement('dialog')
   dialog.id='exportDialog'
+  dialog.className='choiceDialog'
   dialog.setAttribute('aria-labelledby','exportTitle')
-  dialog.innerHTML=`<strong id="exportTitle">匯出比賽紀錄</strong><small class="exportName"></small>
-    <div class="exportOptions">
+  dialog.innerHTML=`<strong id="exportTitle">匯出比賽紀錄</strong><small class="choiceName"></small>
+    <div class="choiceOptions">
       <button class="full" disabled><b>完整</b><small>紀錄＋實況語音，一個 .zip</small><em>檢查中…</em></button>
       <button class="data"><b>只有數據</b><small>比賽紀錄 .json</small></button>
     </div>
     <small class="status" role="status"></small>
     <div class="historyActions"><button class="cancel">取消</button></div>`
-  dialog.querySelector('.exportName')!.textContent=name
-  const [full,data]=dialog.querySelectorAll<HTMLButtonElement>('.exportOptions button')
+  dialog.querySelector('.choiceName')!.textContent=name
+  const [full,data]=dialog.querySelectorAll<HTMLButtonElement>('.choiceOptions button')
   const note=full.querySelector('em')!,status=dialog.querySelector('.status')!
   const read=async()=>{
     const raw=await text()
@@ -386,6 +575,52 @@ function exportButton(name:string,text:()=>Promise<string|null>){
   button.textContent='匯出'
   button.onclick=()=>exportDialog(name,text)
   return button
+}
+// 重做實況 opens a small dialog: 重新配音 keeps the script and voices it with the picked card's voice;
+// 重寫講稿 has the picked card's caster write a new script, and that is voiced again too. go replays the race,
+// making the commentary on the waiting screen; the old one stays if that fails.
+function redoDialog(name:string,record:()=>Promise<RaceRecord|undefined>,go:(redo:Redo)=>void){
+  const dialog=document.createElement('dialog')
+  dialog.id='redoDialog'
+  dialog.className='choiceDialog'
+  dialog.setAttribute('aria-labelledby','redoTitle')
+  dialog.innerHTML=`<strong id="redoTitle">重做實況</strong><small class="choiceName"></small>
+    <p class="redoWho">檢查中…</p>
+    <div class="choiceOptions">
+      <button class="voice" disabled><b>重新配音</b><small>保留現在的講稿，用目前主播卡的聲音重轉語音</small><em>檢查中…</em></button>
+      <button class="script" disabled><b>重寫講稿</b><small>由目前的主播重寫一份講稿，配音也會整個重轉</small><small class="cost">會呼叫主播 agent，會花額度</small><em>檢查中…</em></button>
+    </div>
+    <small class="choiceNote">完成後會取代這場現有的實況；失敗則保留原本的。想留舊版，請先用「匯出」裡的「完整」存一份。</small>
+    <div class="historyActions"><button class="cancel">取消</button></div>`
+  dialog.querySelector('.choiceName')!.textContent=name
+  const [voice,script]=dialog.querySelectorAll<HTMLButtonElement>('.choiceOptions button')
+  const pick=(redo:Redo)=>()=>{
+    dialog.close()
+    go(redo)
+  }
+  voice.onclick=pick('voice')
+  script.onclick=pick('script')
+  dialog.querySelector<HTMLButtonElement>('.cancel')!.onclick=()=>dialog.close()
+  dialog.onclose=()=>dialog.remove()
+  main.append(dialog)
+  dialog.showModal()
+  dialog.querySelector<HTMLButtonElement>('.cancel')!.focus()
+  const allow=(button:HTMLButtonElement,problem?:string)=>{
+    button.disabled=!!problem
+    button.querySelector('em')!.textContent=problem??''
+  }
+  askCaster(async()=>{
+    const found=await record()
+    const state=found && await commentaryState(found.config)
+    if(!dialog.open)return
+    const status=casterStatus,card=pickedCard(status)
+    const server=!status || !state?'需用 npm run dev 開啟':!status.tts?'找不到語音工具 uv':!card?'還沒有主播卡':undefined
+    allow(voice,server??(!state!.lines?'這場還沒有講稿':undefined))
+    allow(script,server??(!status!.prompt?'缺少提示詞檔':!status!.agents.find(a=>a.name===card!.agent)?.found?`找不到經紀公司 ${card!.agent}`:undefined))
+    // Who called it and who will call it again: the card picked in the caster settings.
+    const was=state?.caster?.name??(state?.cached?'舊版主播':'還沒有實況')
+    dialog.querySelector('.redoWho')!.textContent=card?`原本：${was} → 重做：${card.name||card.id}（換主播請到實況轉播設定）`:`原本：${was}`
+  })
 }
 const recordName=(record:RaceRecord)=>recordFileName(record).replace(/\.json$/,'')
 const recordText=(record:RaceRecord)=>async()=>JSON.stringify(record,null,2)
@@ -469,7 +704,14 @@ function historyDialog(){
   const tabs=[...dialog.querySelectorAll<HTMLButtonElement>('.tabs button')]
   const report=(message:string)=>{status.textContent=message}
   // Only races from the recent list go back into it; loaded files and favourites replay without saving.
-  const replay=(record:RaceRecord,save:boolean)=>{dialog.close();start(record.config,save,record.look,true)}
+  const replay=(record:RaceRecord,save:boolean,redo?:Redo)=>{dialog.close();start(record.config,save,record.look,true,{redo})}
+  // 重做實況 needs the dev server: the rows drop it once the page knows there is none.
+  const redoButton=(name:string,record:()=>Promise<RaceRecord|undefined>,go:(redo:Redo)=>void)=>{
+    const button=action('重做實況',()=>redoDialog(name,record,go))
+    button.className='redo'
+    return button
+  }
+  askCaster(()=>dialog.classList.toggle('noCaster',!casterStatus))
   const count=async()=>{
     const list=await (await favorites()).list()
     tabs[1].textContent='我的最愛'+(list?` ${list.length}`:'')
@@ -518,6 +760,7 @@ function historyDialog(){
       catch(error){report(`${entry.name}：${(error as Error).message}`)}
     }
     const item=row(entry.name,memo,[star(true,remove,()=>{item.remove();gone()}),action('重播',()=>open(record=>replay(record,false))),
+      redoButton(entry.name,async()=>readFavorite(await load()).record,redo=>void open(record=>replay(record,false,redo))),
       exportButton(entry.name,load)])
     return item
   }
@@ -561,7 +804,8 @@ function historyDialog(){
     if(tab==='recent'){
       const records=loadHistory()
       if(records.length)return list.replaceChildren(...records.map(record=>row(when(record.savedAt),summary(record),
-        [favoriteButton(record,known??[],report,count),action('重播',()=>replay(record,true)),exportButton(recordName(record),recordText(record))])))
+        [favoriteButton(record,known??[],report,count),action('重播',()=>replay(record,true)),
+          redoButton(recordName(record),async()=>record,redo=>replay(record,true,redo)),exportButton(recordName(record),recordText(record))])))
     }else{
       if(known?.length)return showFavorites(known)
       empty=known?'還沒有我的最愛，在紀錄旁點星號加入':'我的最愛資料無法讀取'
@@ -593,7 +837,7 @@ function historyDialog(){
         return
       }
       dialog.close()
-      start(record.config,false,record.look,true,true)
+      start(record.config,false,record.look,true,{cast:true})
     }
     catch(error){report(error instanceof SyntaxError?'JSON 格式錯誤':(error as Error).message)}
   }
@@ -824,17 +1068,20 @@ function garage(){
 // look is the player's car as a replayed record shows it; new races use the current look.
 let starting=false
 // cast plays the race's cached commentary even with the switch off: a loaded pack brought its own.
-async function start(config:RaceConfig,save=true,look?:Paint,replay=false,cast=false){
+// redo makes that commentary again before the race, also with the switch off.
+type Cast={cast?:boolean,redo?:Redo}
+async function start(config:RaceConfig,save=true,look?:Paint,replay=false,cast:Cast={}){
   // A second click while the first is still loading or finding a caster would start two races.
   if(starting)return
   starting=true
   try{await begin(config,save,look,replay,cast)}finally{starting=false}
 }
-async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean,cast:boolean){
+async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean,{cast=false,redo}:Cast){
   const sim=await simulator(config.version)
   broadcast?.stop()
-  if((casterSettings().on || cast) && casterStatus===undefined)casterStatus=await fetchStatus()
-  broadcast=casterReady() || cast && casterStatus?await findCaster(sim,config):undefined
+  const forced=cast || !!redo
+  if((casterSettings().on || forced) && casterStatus===undefined)casterStatus=await fetchStatus()
+  broadcast=casterReady() || forced && casterStatus?await findCaster(sim,config,redo):undefined
   use(sim)
   closePreview()
   saving=save
@@ -1179,7 +1426,11 @@ function frame(now:number){
           }
           button.disabled=false
         }
-        main.querySelector('.resultActions')!.append(button)
+        const redo=document.createElement('button')
+        redo.className='wide'
+        redo.textContent='重做實況'
+        redo.onclick=()=>redoDialog(recordName(record),async()=>record,how=>start(record.config,!replayed,record.look,true,{redo:how}))
+        main.querySelector('.resultActions')!.append(button,redo)
       }
       main.querySelector<HTMLButtonElement>('.results .go')!.onclick=garage
       main.querySelector('.results')!.append(soundButton)

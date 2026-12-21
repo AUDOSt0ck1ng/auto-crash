@@ -71,3 +71,11 @@ test('resume after a jump: lines begun count as played, the one on air picks up 
   assert.equal(quiet.airing,undefined)
   assert.equal(resume(slots,-10).played.size,0)
 })
+
+test('the digest names cars as the garage does',async()=>{
+  const config=sim.solo(3,0)
+  config.cars[0].model='jeep'
+  config.cars[1].model='duck'
+  const cars=digest(sim,config,['甲','乙','丙']).cars.map(c=>c.model)
+  assert.deepEqual(cars.slice(0,2),['越野吉普','橡皮鴨'])
+})

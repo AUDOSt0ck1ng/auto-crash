@@ -3,7 +3,7 @@
 // the Windows voice or a VoiceStudio backend (through uv) and keeps the result under data/commentary/<race key>/, so replays of the
 // same race never ask an agent again. Which programs run is set only in data/commentary.json.
 import {spawn,spawnSync} from 'node:child_process'
-import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync,createReadStream,rmSync,renameSync} from 'node:fs'
+import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync,createReadStream,rmSync,renameSync,copyFileSync,statSync} from 'node:fs'
 import {dirname,isAbsolute,join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {schedule,raceKey} from './commentary.ts'
@@ -12,6 +12,21 @@ import {zip,unzip} from './zip.ts'
 export const defaultFile='data/commentary.json'
 export const defaultRoot='data/commentary'
 export const defaultPromptFile='data/commentary-prompt.json'
+// One folder per caster card: card.json holds who the caster is (name, persona, gags) and how they
+// work (agent, dub, voice, simplify); an avatar picture will sit beside it.
+export const defaultCasters='data/casters'
+const cardPattern=/^[\w-]{1,32}$/
+// A card's picture: avatar.<ext> beside card.json, told apart by its first bytes, not its name.
+const avatarTypes={png:'image/png',jpg:'image/jpeg',webp:'image/webp',gif:'image/gif'}
+const maxAvatar=4<<20
+export function imageType(bytes){
+  const ascii=(from,to)=>String.fromCharCode(...bytes.subarray(from,to))
+  if(bytes[0]===0x89 && ascii(1,4)==='PNG')return 'png'
+  if(bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff)return 'jpg'
+  if(ascii(0,4)==='RIFF' && ascii(8,12)==='WEBP')return 'webp'
+  if(ascii(0,4)==='GIF8')return 'gif'
+  return null
+}
 const keyPattern=/^[0-9a-f]{16}$/
 const clipPattern=/^(\d{2}|full)\.mp3$/
 const maxBody=1<<18
@@ -20,19 +35,20 @@ const maxBody=1<<18
 const packPattern=/^(\d{2}\.mp3|script\.json|lines\.json|dub\.json)$/
 const maxPack=64<<20
 
+// How this machine runs the commentary, for every caster: the agents' and the voice program's
+// commands, how to reach each dub, and how long to wait. Who calls a race, and with which agent and
+// voice, is written only on the caster cards.
 export const defaults={
-  agent:'claude',
   agents:{
     claude:{command:'claude',args:['-p','--output-format','text','--tools','','--no-session-persistence']},
     codex:{command:'codex',args:['exec','--skip-git-repo-check','--ephemeral','-s','read-only','-']}
   },
   tts:{command:'uv',args:['run','tools/commentary_tts.py']},
-  // 配音: the page picks one of these; each is handed to the tts program as its options.
+  // 配音: a card picks one of these; each is handed to the tts program as its options.
   dubs:{
     windows:{provider:'windows'},
     voicestudio:{provider:'voicestudio',url:'http://127.0.0.1:3900'}
   },
-  voice:'Microsoft Zhiwei',
   rate:'+40%',
   timeoutSec:180
 }
@@ -73,15 +89,14 @@ export function cleanLines(lines,duration){
     .sort((a,b)=>a.t-b.t)
 }
 
-// The whole prompt, caster included, lives in the prompt file, never in this program. The caster is
-// file.host: {name, persona, gags}, so a caster's gags go with them.
+// The whole prompt lives in the prompt file, never in this program; the caster is host, the picked
+// card ({name, persona, gags}), or else file.host from before there were cards.
 // template is a string or an array of lines; {{name}}, {{persona}}, {{gags}} (the host's gags, a
 // string or an array written one per line with a leading dash), {{duration}} (seconds from GO to the
 // last finish), {{opening}} (the most seconds of opening before GO, as negative t), {{maxChars}} (a
 // speech budget of 3 characters a second) and {{digest}} (the race as JSON) are filled in.
-export function renderPrompt(file,digest){
+export function renderPrompt(file,digest,host=file.host??{}){
   const template=Array.isArray(file.template)?file.template.join('\n'):String(file.template??'')
-  const host=file.host??{}
   const gags=Array.isArray(host.gags)?host.gags.map(g=>'- '+g).join('\n'):String(host.gags??'')
   const values={name:host.name??'',persona:host.persona??'',gags,duration:digest.duration,opening,maxChars:Math.floor(digest.duration*3),digest:JSON.stringify(digest)}
   return template.replace(/\{\{(\w+)\}\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match)
@@ -123,24 +138,20 @@ function exists(command){
 
 const voicePattern=/^[\w-]{1,64}$/
 // Windows voices are there on Windows, listed by the tts program's `voices` command with the
-// configured `voice` picked; a VoiceStudio is there when its server answers, and its voices are the
-// profiles saved in it (GET /profiles). Either way the page picks a voice without editing files.
-async function probe(options,settings,windowsVoices){
+// a VoiceStudio is there when its server answers, and its voices are the profiles saved in it
+// (GET /profiles). Either way a card picks its voice without editing files.
+async function probe(options,windowsVoices){
   const provider=options.provider??'windows'
   if(provider==='windows'){
     const voices=await windowsVoices().catch(()=>[])
-    const wanted=String(settings.voice??'').toLowerCase()
-    const voice=voices.find(v=>v.id===settings.voice)??voices.find(v=>wanted && v.name.toLowerCase().includes(wanted))
-    return {provider,found:process.platform==='win32',voice:voice?.id??null,voices}
+    return {provider,found:process.platform==='win32',voices}
   }
-  const simplify=options.simplify===true
   try{
     const profiles=await studioGet(options,'/profiles',1500)
-    return {provider,found:true,simplify,model:await studioModel(options),
-      voice:options.profile_id??null,
+    return {provider,found:true,model:await studioModel(options),
       voices:profiles.filter(p=>voicePattern.test(p?.id))
         .map(p=>({id:p.id,name:String(p.name??p.id),...typeof p.language==='string'&&p.language?{language:p.language}:{}}))}
-  }catch{return {provider,found:false,simplify,model:null,voices:[]}}
+  }catch{return {provider,found:false,model:null,voices:[]}}
 }
 async function studioGet(options,path,ms){
   const headers=options.apiKey?{authorization:`Bearer ${options.apiKey}`}:{}
@@ -157,33 +168,26 @@ async function studioModel(options){
   const display=engines?.backends?.find(b=>b?.id===id)?.display_name
   return {id,name:display?String(display).replace(/\s*\(.*$/,''):id}
 }
-// A voice picked on the page replaces the configured one (Windows: settings.voice; VoiceStudio:
-// profile_id), and so does the page's 轉簡體 switch (null keeps the config's simplify). The cache
-// records what was used, so a change re-voices the race. A picked VoiceStudio voice's own language
-// applies, not the configured one.
-function voiced(options,voice,simplify=null){
+// The tts program's options for a card's voice: Windows takes the voice on its own; VoiceStudio
+// takes it as profile_id, with the card's 轉簡體. record is what dub.json keeps of it.
+function voiced(options,voice,simplify){
   if((options.provider??'windows')==='windows')return {options,record:{voice:voice||null},windowsVoice:voice||null}
   if(options.provider!=='voicestudio')return {options,record:{voice:null}}
-  let used=options
-  if(voice){
-    const {language,...rest}=used
-    used={...rest,profile_id:voice}
-  }
-  if(typeof simplify==='boolean')used={...used,simplify}
-  return {options:used,record:{voice:voice||null,simplify:used.simplify===true}}
+  const used={...options,profile_id:voice,simplify:simplify===true}
+  return {options:used,record:{voice:voice||null,simplify:used.simplify}}
 }
 
-export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,root=defaultRoot}={}){
+export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,root=defaultRoot,casters=defaultCasters}={}){
   const pending=new Map()
   // What each dub offers is looked up once (the server starts it; Windows voices take about a second
   // through uv, VoiceStudio's model about two) and kept until the page asks to look again, or the
   // dub's settings change. A VoiceStudio that did not answer counts as unused until then too.
   const probes=new Map()
   function dubStatus(name,options,settings,refresh){
-    const key=JSON.stringify([options,settings.voice])
+    const key=JSON.stringify(options)
     const kept=probes.get(name)
     if(!refresh && kept?.key===key)return kept.result
-    const result=probe(options,settings,windowsVoices)
+    const result=probe(options,windowsVoices)
     probes.set(name,{key,result})
     return result
   }
@@ -210,26 +214,122 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
     const saved=JSON.parse(readFileSync(file,'utf8'))
     return {...defaults,...saved,agents:saved.agents??defaults.agents,tts:saved.tts??defaults.tts,dubs:saved.dubs??defaults.dubs}
   }
-  function promptText(digest){
+  // A card as the page and the agent see it; what a card leaves out takes the config's defaults.
+  function readCard(id){
+    const path=join(casters,id,'card.json')
+    if(!cardPattern.test(id) || !existsSync(path))return null
+    const value=JSON.parse(readFileSync(path,'utf8'))
+    const gags=Array.isArray(value.gags)?value.gags.map(String):value.gags?[String(value.gags)]:[]
+    const avatar=avatarOf(id)
+    return {id,name:String(value.name??''),persona:String(value.persona??''),gags,
+      // The version makes the page fetch a replaced picture again.
+      avatar:avatar?`/api/commentary/cards/${id}/avatar?v=${Math.floor(statSync(avatar).mtimeMs)}`:null,
+      agent:typeof value.agent==='string'?value.agent:'',dub:typeof value.dub==='string'?value.dub:'',
+      voice:typeof value.voice==='string'?value.voice:null,simplify:value.simplify===true}
+  }
+  function avatarOf(id){
+    const name=Object.keys(avatarTypes).map(ext=>`avatar.${ext}`).find(name=>existsSync(join(casters,id,name)))
+    return name?join(casters,id,name):null
+  }
+  function setAvatar(id,bytes){
+    migrate()
+    if(!readCard(id))throw Error('找不到主播卡')
+    const type=bytes && bytes.length<=maxAvatar?imageType(bytes):null
+    if(!type)throw Error('頭像要是 4 MB 以內的 PNG、JPG、WebP 或 GIF')
+    removeAvatar(id)
+    writeFileSync(join(casters,id,`avatar.${type}`),bytes)
+    return readCard(id)
+  }
+  function removeAvatar(id){
+    for(const ext of Object.keys(avatarTypes))rmSync(join(casters,id,`avatar.${ext}`),{force:true})
+  }
+  // Before there were cards the caster was the prompt file's host: it becomes the first card.
+  function migrate(){
+    if(existsSync(casters) || !existsSync(promptFile))return
+    const prompt=JSON.parse(readFileSync(promptFile,'utf8'))
+    if(!prompt.host)return
+    mkdirSync(join(casters,'caster-1'),{recursive:true})
+    writeFileSync(join(casters,'caster-1','card.json'),JSON.stringify({...prompt.host,name:prompt.host.name||'主播'},null,2)+'\n')
+    delete prompt.host
+    writeFileSync(promptFile,JSON.stringify(prompt,null,2)+'\n')
+  }
+  // The config once held defaults for what a card leaves out: the agent, the Windows voice (a name),
+  // and per dub a VoiceStudio voice, its language and 轉簡體. They are written onto every card that
+  // leaves them out, then taken out of the config, so a card says all it uses.
+  let settling=null
+  const settle=()=>settling??=(async()=>{
+    migrate()
+    if(!existsSync(file))return
+    const saved=JSON.parse(readFileSync(file,'utf8'))
+    const dubs=saved.dubs??{}
+    const old=[saved.agent,saved.voice,...Object.values(dubs).flatMap(d=>[d?.profile_id,d?.language,d?.simplify])]
+    if(old.every(v=>v===undefined))return
+    if(existsSync(casters))for(const id of readdirSync(casters)){
+      const path=join(casters,id,'card.json')
+      if(!existsSync(path))continue
+      const card=JSON.parse(readFileSync(path,'utf8'))
+      const dub=card.dub??'windows'
+      const options=dubs[dub]??{}
+      let voice=card.voice??null
+      if(!voice && (options.provider??'windows')==='windows' && saved.voice){
+        const wanted=String(saved.voice).toLowerCase()
+        const list=await windowsVoices().catch(()=>[])
+        voice=list.find(v=>v.id===saved.voice || v.name.toLowerCase().includes(wanted))?.id??null
+      }else if(!voice)voice=options.profile_id??null
+      writeFileSync(path,JSON.stringify({...card,agent:card.agent??saved.agent??Object.keys(saved.agents??defaults.agents)[0],dub,voice,
+        simplify:typeof card.simplify==='boolean'?card.simplify:options.simplify===true},null,2)+'\n')
+    }
+    delete saved.agent
+    delete saved.voice
+    for(const d of Object.values(dubs))if(d && typeof d==='object'){delete d.profile_id;delete d.language;delete d.simplify}
+    writeFileSync(file,JSON.stringify(saved,null,2)+'\n')
+    probes.clear()
+  })()
+  function cards(){
+    migrate()
+    if(!existsSync(casters))return []
+    return readdirSync(casters).sort().flatMap(id=>{try{return readCard(id)??[]}catch{return []}})
+  }
+  // changes is any of a card's fields, already checked; the rest of card.json stays as it is.
+  function saveCard(id,changes){
+    migrate()
+    const path=join(casters,id,'card.json')
+    if(!cardPattern.test(id) || !existsSync(path))throw Error('找不到主播卡')
+    const value=JSON.parse(readFileSync(path,'utf8'))
+    writeFileSync(path,JSON.stringify({...value,...changes},null,2)+'\n')
+    return readCard(id)
+  }
+  // A new card gets the next free caster-N folder.
+  function createCard(fields){
+    migrate()
+    let n=1
+    while(existsSync(join(casters,`caster-${n}`)))n++
+    const id=`caster-${n}`
+    mkdirSync(join(casters,id),{recursive:true})
+    writeFileSync(join(casters,id,'card.json'),JSON.stringify(fields,null,2)+'\n')
+    return readCard(id)
+  }
+  function promptText(digest,card){
     if(!existsSync(promptFile))throw Error('缺少提示詞檔：'+resolve(promptFile))
-    return renderPrompt(JSON.parse(readFileSync(promptFile,'utf8')),digest)
+    return renderPrompt(JSON.parse(readFileSync(promptFile,'utf8')),digest,card)
   }
   const folder=key=>join(root,key)
   const scriptFile=key=>join(folder(key),'script.json')
-  // Which 配音 voiced the cached clips; races voiced before there was a choice used Windows.
-  const dubFile=key=>join(folder(key),'dub.json')
-  const dubOf=key=>existsSync(dubFile(key))?JSON.parse(readFileSync(dubFile(key),'utf8')):{dub:'windows'}
-  // Races voiced before the 轉簡體 switch have no simplify in dub.json: they keep their clips.
-  // An imported race keeps the voice it came with, whatever this machine would voice it with.
-  const sameDub=(a,b)=>a.imported===true || a.dub===b.dub && (a.voice??null)===(b.voice??null) && (a.simplify===undefined || a.simplify===b.simplify)
-  async function create(key,digest,agent,dub,voice,simplify){
+  // Who called a cached race and with which voice; races called before cards say only the dub.
+  const dubOf=key=>{
+    try{return JSON.parse(readFileSync(join(folder(key),'dub.json'),'utf8'))}catch{return {dub:'windows'}}
+  }
+  // dir is where the race's files go: its cache folder, or a folder beside it while a redo runs.
+  // card is the caster who calls the race, with the agent and voice written on it.
+  async function create(dir,digest,card){
+    const {agent,dub,voice,simplify}=card
     const settings=config()
     const program=settings.agents[agent]
     if(!program)throw Error('未設定的主播：'+agent)
     if(!settings.dubs[dub])throw Error('未設定的配音：'+dub)
     const {options,record,windowsVoice}=voiced(settings.dubs[dub],voice,simplify)
     const agentRun={cwd:tmpdir(),timeoutSec:settings.timeoutSec}
-    const text=promptText(digest)
+    const text=promptText(digest,card)
     const ask=()=>run(program,text,agentRun)
     const read=text=>{
       const lines=cleanLines(extractLines(text),digest.duration)
@@ -238,7 +338,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
     }
     // Only an answer that cannot be read is asked again; a missing or timed-out agent is not.
     // The script cost tokens: keep it, so a voice failure retries only the voice.
-    const linesFile=join(folder(key),'lines.json')
+    const linesFile=join(dir,'lines.json')
     let lines
     if(existsSync(linesFile))lines=JSON.parse(readFileSync(linesFile,'utf8'))
     else{
@@ -246,43 +346,82 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       try{lines=read(first)}catch{lines=read(await ask())}
       writeFileSync(linesFile,JSON.stringify(lines))
     }
-    const job={voice:windowsVoice??settings.voice,rate:settings.rate,options,lines}
-    const speak={command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(folder(key))]}
+    const job={voice:windowsVoice,rate:settings.rate,options,lines}
+    const speak={command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(dir)]}
     const out=await run(speak,JSON.stringify(job),{cwd:process.cwd(),timeoutSec:settings.timeoutSec})
     const clips=JSON.parse(out.slice(out.indexOf('[')))
-    writeFileSync(dubFile(key),JSON.stringify({dub,...record}))
-    writeFileSync(scriptFile(key),JSON.stringify(clips))
+    writeFileSync(join(dir,'dub.json'),JSON.stringify({dub,...record,caster:{id:card.id,name:card.name}}))
+    writeFileSync(join(dir,'script.json'),JSON.stringify(clips))
     return clips
   }
   return {
     config,
+    settle,
     async status({refresh=false}={}){
+      await settle()
       const settings=config()
       if(refresh){
         windowsList=null
         installed.clear()
       }
-      return {enabled:true,agent:settings.agent,
+      return {enabled:true,
         agents:Object.entries(settings.agents).map(([name,program])=>({name,found:found(program.command)})),
         dubs:await Promise.all(Object.entries(settings.dubs).map(async([name,options])=>({name,...await dubStatus(name,options,settings,refresh)}))),
         tts:found(settings.tts.command),configFile:resolve(file),
-        prompt:existsSync(promptFile),promptFile:resolve(promptFile)}
+        prompt:existsSync(promptFile),promptFile:resolve(promptFile),cards:cards(),castersDir:resolve(casters)}
     },
-    generate(key,digest,agent,dub='windows',voice=null,simplify=null){
-      if(!pending.has(key) && existsSync(scriptFile(key))){
-        const wanted={dub,...voiced(config().dubs[dub]??{},voice,simplify).record}
-        if(sameDub(dubOf(key),wanted))return Promise.resolve(JSON.parse(readFileSync(scriptFile(key),'utf8')))
-        // Another 配音 was picked: voice the kept lines again (lines.json stays, so no agent is asked).
-        rmSync(scriptFile(key))
-        rmSync(join(folder(key),'full.mp3'),{force:true})
-      }
+    cards,
+    card:id=>{migrate();return readCard(id)},
+    saveCard,
+    createCard,
+    setAvatar,
+    removeAvatar:id=>{
+      migrate()
+      if(!readCard(id))throw Error('找不到主播卡')
+      removeAvatar(id)
+      return readCard(id)
+    },
+    avatar:id=>cardPattern.test(id)?avatarOf(id):null,
+    // Races it called keep their commentary; only the card goes.
+    deleteCard:id=>{
+      migrate()
+      if(!readCard(id))return false
+      rmSync(join(casters,id),{recursive:true,force:true})
+      return true
+    },
+    // A race keeps the commentary it was first called with, whoever the card picked now is: only a
+    // redo makes it again. card calls a race that has none yet.
+    generate(key,digest,card){
+      if(!pending.has(key) && existsSync(scriptFile(key)))return Promise.resolve(JSON.parse(readFileSync(scriptFile(key),'utf8')))
       // One agent at a time: a burst of skipped races must not start a burst of agents.
       if(pending.size && !pending.has(key))return Promise.reject(Error('主播忙線中，這場先不轉播'))
       if(!pending.has(key)){
         mkdirSync(folder(key),{recursive:true})
-        pending.set(key,create(key,digest,agent,dub,voice,simplify).finally(()=>pending.delete(key)))
+        pending.set(key,create(folder(key),digest,card).finally(()=>pending.delete(key)))
       }
       return pending.get(key)
+    },
+    // Makes a cached race's commentary again with card: 'voice' keeps the script and voices it with
+    // the card's voice; 'script' has the card's caster write a new script and voices that.
+    // The new one is made beside the old, which stays if anything fails.
+    redo(key,how,digest,card){
+      if(pending.size)return Promise.reject(Error(pending.has(key)?'這場的實況正在生成':'主播忙線中，稍後再重做'))
+      const lines=join(folder(key),'lines.json')
+      if(how==='voice' && !existsSync(lines))return Promise.reject(Error('這場沒有講稿可以重新配音'))
+      const temp=folder(key)+'.redo'
+      rmSync(temp,{recursive:true,force:true})
+      mkdirSync(temp,{recursive:true})
+      if(how==='voice')copyFileSync(lines,join(temp,'lines.json'))
+      const job=create(temp,digest,card).then(clips=>{
+        rmSync(folder(key),{recursive:true,force:true})
+        renameSync(temp,folder(key))
+        return clips
+      },error=>{
+        rmSync(temp,{recursive:true,force:true})
+        throw error
+      }).finally(()=>pending.delete(key))
+      pending.set(key,job)
+      return job
     },
     async merge(key){
       const out=join(folder(key),'full.mp3')
@@ -298,6 +437,13 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       return out
     },
     cached:key=>existsSync(scriptFile(key)),
+    hasLines:key=>existsSync(join(folder(key),'lines.json')),
+    // Races called before cards were all called by the prompt file's host, now the first card.
+    callerOf:key=>{
+      if(!existsSync(scriptFile(key)))return null
+      const first=dubOf(key).caster?null:readCard('caster-1')
+      return dubOf(key).caster??(first?{id:first.id,name:first.name}:null)
+    },
     // One file holding the race and its cached commentary, so another machine replays it with the same voice.
     async pack(record){
       const key=await raceKey(record.config)
@@ -323,9 +469,6 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       if(!Array.isArray(script) || !script.length || !script.every(c=>c && Number.isFinite(c.t) && Number.isFinite(c.duration) && typeof c.text==='string'
         && typeof c.file==='string' && /^\d{2}\.mp3$/.test(c.file) && files.has(c.file)))throw Error('實況講稿和音檔對不起來')
       if(pending.has(key))throw Error('這場的實況正在生成，稍後再匯入')
-      let dub={dub:'windows'}
-      try{if(files.has('dub.json'))dub=JSON.parse(new TextDecoder().decode(files.get('dub.json')))}catch{}
-      files.set('dub.json',new TextEncoder().encode(JSON.stringify({...dub,imported:true})))
       // Written aside first, so a failure leaves the old cache as it was.
       const temp=folder(key)+'.import'
       rmSync(temp,{recursive:true,force:true})
@@ -364,6 +507,18 @@ function send(res,status,data){
 }
 const localHost=host=>['localhost','127.0.0.1','[::1]'].includes(URL.parse('http://'+(host??''))?.hostname)
 const url=(key,file)=>`/api/commentary/${key}/${file}`
+// How a card works must name a configured agent and dub, and a voice id the dubs can take.
+const validCard=(settings,{agent,dub,voice,simplify})=>typeof agent==='string' && Object.hasOwn(settings.agents,agent)
+  && typeof dub==='string' && Object.hasOwn(settings.dubs,dub)
+  && (voice===null || typeof voice==='string' && voicePattern.test(voice)) && (simplify===null || typeof simplify==='boolean')
+// A card's fields as stored, or null when who the caster is does not fit: a name of 1 to 20
+// characters, a persona up to 600, up to 20 gags of up to 120 each.
+function cardFields({name,persona='',gags=[],agent,dub,voice=null,simplify=null}){
+  if(typeof name!=='string' || typeof persona!=='string' || !Array.isArray(gags) || !gags.every(g=>typeof g==='string'))return null
+  const fields={name:name.trim(),persona:persona.trim(),gags:gags.map(g=>g.trim()).filter(Boolean),agent,dub,voice,simplify}
+  if(!fields.name || fields.name.length>20 || fields.persona.length>600 || fields.gags.length>20 || fields.gags.some(g=>g.length>120))return null
+  return fields
+}
 const validDigest=d=>d && typeof d==='object' && Number.isFinite(d.duration) && d.duration>0
 
 // Handles a request whose URL is relative to /api/commentary.
@@ -373,11 +528,13 @@ export async function handle(store,req,res){
   if(!localHost(req.headers.host) || origin && URL.parse(origin)?.host!==req.headers.host)return send(res,403,{error:'forbidden'})
   const path=(req.url??'/').split('?')[0]
   const parts=path.split('/').filter(Boolean)
+  await store.settle?.()
   let input
   try{
     // A pack is a zip, not JSON; a pack request carries a whole race record.
     if(req.method==='POST' && path==='/import')input=new Uint8Array(await raw(req,maxPack))
-    else if(req.method==='POST')input=await body(req,path==='/pack'?maxPack:maxBody)
+    else if(req.method==='PUT' && path.endsWith('/avatar'))input=new Uint8Array(await raw(req,maxAvatar))
+    else if(req.method==='POST' || req.method==='PUT')input=await body(req,path==='/pack'?maxPack:maxBody)
   }catch{return send(res,400,{error:'invalid'})}
   try{
     if(req.method==='GET' && parts.length===1 && parts[0]==='status'){
@@ -385,16 +542,46 @@ export async function handle(store,req,res){
       return send(res,200,await store.status({refresh}))
     }
     if(req.method==='POST' && !parts.length){
-      const {key,digest,agent,dub='windows',voice=null,simplify=null}=input && typeof input==='object'?input:{}
-      const settings=store.config()
-      if(!keyPattern.test(key) || !validDigest(digest) || typeof agent!=='string' || !Object.hasOwn(settings.agents,agent)
-        || typeof dub!=='string' || !Object.hasOwn(settings.dubs,dub)
-        || voice!==null && !(typeof voice==='string' && voicePattern.test(voice))
-        || simplify!==null && typeof simplify!=='boolean')return send(res,400,{error:'invalid'})
-      const clips=await store.generate(key,digest,agent,dub,voice,simplify)
+      const {key,digest,caster,redo=null}=input && typeof input==='object'?input:{}
+      if(!keyPattern.test(key) || !validDigest(digest) || typeof caster!=='string' || !cardPattern.test(caster)
+        || redo!==null && redo!=='voice' && redo!=='script')return send(res,400,{error:'invalid'})
+      // A race already called plays as it was, whatever card is picked; a new call needs the card.
+      const card=store.card(caster)
+      if(!card && (redo || !store.cached(key)))return send(res,400,{error:'找不到主播卡：'+caster})
+      if((redo || !store.cached(key)) && !validCard(store.config(),card))return send(res,400,{error:'主播卡的經紀公司或配音沒有設定：'+caster})
+      const clips=await (redo?store.redo(key,redo,digest,card):store.generate(key,digest,card))
       return send(res,200,{lines:clips.map(c=>({...c,file:url(key,c.file)}))})
     }
-    if(req.method==='GET' && parts.length===1 && keyPattern.test(parts[0]))return send(res,200,{cached:store.cached(parts[0])})
+    if(req.method==='GET' && parts.length===1 && keyPattern.test(parts[0]))return send(res,200,{cached:store.cached(parts[0]),lines:store.hasLines(parts[0]),caster:store.callerOf(parts[0])})
+    if(parts.length===3 && parts[0]==='cards' && cardPattern.test(parts[1]) && parts[2]==='avatar'){
+      if(req.method==='GET'){
+        const avatar=store.avatar(parts[1])
+        if(!avatar)return send(res,404,{error:'not found'})
+        res.statusCode=200
+        res.setHeader('content-type',avatarTypes[avatar.split('.').pop()])
+        res.setHeader('cache-control','no-store')
+        return createReadStream(avatar).pipe(res)
+      }
+      try{
+        if(req.method==='PUT')return send(res,200,store.setAvatar(parts[1],input))
+        if(req.method==='DELETE')return send(res,200,store.removeAvatar(parts[1]))
+      }catch(error){return send(res,400,{error:error.message})}
+    }
+    if(req.method==='DELETE' && parts.length===2 && parts[0]==='cards' && cardPattern.test(parts[1]))
+      return store.deleteCard(parts[1])?send(res,200,{deleted:parts[1]}):send(res,404,{error:'找不到主播卡'})
+    // A card is changed or made whole: who the caster is, and how they work.
+    if(req.method==='PUT' && parts.length===2 && parts[0]==='cards' && cardPattern.test(parts[1])){
+      const current=store.card(parts[1])
+      if(!current)return send(res,404,{error:'找不到主播卡'})
+      const fields=cardFields({...current,...(input && typeof input==='object'?input:{})})
+      if(!fields || !validCard(store.config(),fields))return send(res,400,{error:'invalid'})
+      return send(res,200,store.saveCard(parts[1],fields))
+    }
+    if(req.method==='POST' && path==='/cards'){
+      const fields=cardFields(input && typeof input==='object'?input:{})
+      if(!fields || !validCard(store.config(),fields))return send(res,400,{error:'invalid'})
+      return send(res,200,store.createCard(fields))
+    }
     if(req.method==='POST' && path==='/pack'){
       const record=input?.record
       if(!record || typeof record!=='object' || !record.config || typeof record.config!=='object')return send(res,400,{error:'invalid'})
