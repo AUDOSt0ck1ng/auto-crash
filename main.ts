@@ -13,6 +13,7 @@ import {models,rollPart} from './vehicles'
 import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage} from './sound'
 import {liveStatus} from './telemetry'
 import {themes,theme,setTheme,type Theme} from './theme'
+import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,type Broadcast,type Status} from './broadcast'
 import './style.css'
 
 const main=document.querySelector('main')!
@@ -60,6 +61,80 @@ let current:RaceConfig|undefined
 let saving=true
 // How the player's car looks in the race on screen, saved with its record.
 let currentLook:Paint|undefined
+// Live commentary of the race on screen, if the switch is on and a caster was found in time.
+let broadcast:Broadcast|undefined
+// What the dev server offers; null when there is none (static build), undefined before asking.
+let casterStatus:Status|null|undefined
+const casterReady=()=>{
+  const {on,agent}=casterSettings()
+  return on && !!casterStatus && casterStatus.tts && !!casterStatus.agents.find(a=>a.name===agent)?.found
+}
+function casterMenu(){
+  const box=main.querySelector<HTMLElement>('.broadcast')
+  if(!box)return
+  const toggle=box.querySelector<HTMLButtonElement>('#casterToggle')!,pick=box.querySelector<HTMLSelectElement>('#casterAgent')!,note=box.querySelector('#casterNote')!
+  const show=()=>{
+    const value=casterSettings(),status=casterStatus
+    toggle.setAttribute('aria-pressed',String(value.on))
+    toggle.textContent=value.on?'開':'關'
+    toggle.disabled=pick.disabled=!status
+    pick.replaceChildren(...(status?.agents??[{name:value.agent,found:false}]).map(a=>{
+      const option=new Option(a.found?a.name:`${a.name}（未安裝）`,a.name,false,a.name===value.agent)
+      option.disabled=!a.found
+      return option
+    }))
+    note.textContent=casterStatus===undefined?'檢查中…':!status?'需用 npm run dev 開啟':
+      !status.tts?'找不到語音工具 uv':`設定檔：${status.configFile}`
+  }
+  toggle.onclick=()=>{
+    const value=casterSettings()
+    saveCaster({...value,on:!value.on})
+    show()
+  }
+  pick.onchange=()=>{
+    saveCaster({...casterSettings(),agent:pick.value})
+    show()
+  }
+  show()
+  // Asks the dev server only when commentary is on or the menu is opened, never in a plain race.
+  const ask=()=>{
+    if(casterStatus===undefined)void fetchStatus().then(status=>{
+      casterStatus=status
+      show()
+    })
+  }
+  if(casterSettings().on)ask()
+  main.querySelector('#menuButton')?.addEventListener('click',ask)
+}
+// Covers the garage with a marquee while the commentary is written and voiced. Skipping or any
+// failure starts the race without commentary.
+function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig){
+  return new Promise<Broadcast|undefined>(resolve=>{
+    const controller=new AbortController()
+    const wait=document.createElement('div')
+    wait.className='casterWait'
+    wait.setAttribute('role','status')
+    wait.innerHTML='<div class="marquee"><span>正在找主播…</span></div><button>跳過</button>'
+    main.append(wait)
+    let done=false
+    const finish=(value?:Broadcast)=>{
+      if(done)return
+      done=true
+      wait.remove()
+      resolve(value)
+    }
+    wait.querySelector('button')!.onclick=()=>{
+      controller.abort()
+      finish()
+    }
+    prepare(sim,config,names,casterSettings().agent,controller.signal).then(finish,error=>{
+      if(done)return
+      console.warn('Commentary',error)
+      wait.querySelector('.marquee span')!.textContent='主播請假了：'+(error as Error).message
+      setTimeout(finish,1800)
+    })
+  })
+}
 function download(record:RaceRecord){
   const link=document.createElement('a')
   link.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(record,null,2))
@@ -343,6 +418,8 @@ function cruise(dt:number){
   }
 }
 function garage(){
+  broadcast?.stop()
+  broadcast=undefined
   use(newest)
   enterGarage()
   race=new Race(solo(0,0))
@@ -358,6 +435,9 @@ function garage(){
       <div id="menuList" hidden>
         <button id="preview">${ui.camera}預覽鏡頭</button>
         <button id="records" aria-haspopup="dialog">${ui.clock}比賽紀錄</button>
+        <div class="broadcast" role="group" aria-label="實況轉播"><small>實況轉播</small>
+          <button id="casterToggle" aria-pressed="false">關</button><select id="casterAgent" aria-label="主播"></select>
+          <small id="casterNote"></small></div>
         <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
           ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}
         </div>
@@ -413,6 +493,7 @@ function garage(){
     historyDialog()
   }
   main.querySelector<HTMLButtonElement>('#menuButton')!.onclick=()=>toggleMenu()
+  casterMenu()
   main.querySelectorAll<HTMLButtonElement>('.themes button').forEach(button=>{
     button.onclick=()=>{
       setTheme(button.dataset.pick as Theme)
@@ -461,6 +542,9 @@ function garage(){
 // look is the player's car as a replayed record shows it; new races use the current look.
 async function start(config:RaceConfig,save=true,look?:Paint){
   const sim=await simulator(config.version)
+  broadcast?.stop()
+  if(casterSettings().on && casterStatus===undefined)casterStatus=await fetchStatus()
+  broadcast=casterReady()?await findCaster(sim,config):undefined
   use(sim)
   closePreview()
   saving=save
@@ -472,7 +556,7 @@ async function start(config:RaceConfig,save=true,look?:Paint){
   mode=1
   last=performance.now()+3000
   beginSound()
-  main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>
+  main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
     <div class="raceTools"><button id="abortRace">中斷比賽</button>
     <details id="debug"><summary>Debug　[D]</summary>
       <label><input type="checkbox" id="hitboxes"> 顯示碰撞框</label>
@@ -481,6 +565,7 @@ async function start(config:RaceConfig,save=true,look?:Paint){
     </details></div>`
   main.querySelector<HTMLButtonElement>('#abortRace')!.onclick=()=>{
     stopRaceSound()
+    broadcast?.stop()
     closePreview()
     garage()
   }
@@ -660,6 +745,13 @@ function frame(now:number){
       else banner.textContent=count?String(count):'GO!'
     }
     raceSound(race,id,mode===2,count)
+    if(broadcast){
+      const caption=main.querySelector<HTMLElement>('#caption'),text=broadcast.update(race.tick/hz)
+      if(caption && caption.textContent!==(text??'')){
+        caption.textContent=text??''
+        caption.hidden=!text
+      }
+    }
     if(race.done){
       canvas.classList.remove('orbit')
       active=false
@@ -675,6 +767,27 @@ function frame(now:number){
       })
       main.querySelector<HTMLButtonElement>('#replay')!.onclick=()=>start(record.config,!replaying,record.look)
       main.querySelector<HTMLButtonElement>('#exportRecord')!.onclick=()=>download(record)
+      const caster=broadcast
+      if(caster){
+        const button=document.createElement('button')
+        button.className='wide'
+        button.textContent='下載轉播音軌'
+        button.onclick=async()=>{
+          button.disabled=true
+          button.textContent='合併中…'
+          try{
+            const link=document.createElement('a')
+            link.href=await caster.merge()
+            link.download=`auto-crash-commentary-${caster.key}.mp3`
+            link.click()
+            button.textContent='下載轉播音軌'
+          }catch(error){
+            button.textContent='合併失敗：'+(error as Error).message
+          }
+          button.disabled=false
+        }
+        main.querySelector('.resultActions')!.append(button)
+      }
       main.querySelector<HTMLButtonElement>('.results .go')!.onclick=garage
       main.querySelector('.results')!.append(soundButton)
     }else if(Math.floor(old/6)!==Math.floor(tick/6)){
