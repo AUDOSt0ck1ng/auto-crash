@@ -1,0 +1,200 @@
+[
+ {
+  "version": 1,
+  "savedAt": "2026-12-21T00:00:00.000Z",
+  "config": {
+   "version": 15,
+   "laps": 3,
+   "seed": 15152,
+   "cars": [
+    {
+     "model": "duck",
+     "tuning": {},
+     "partSeed": 73245707,
+     "part": 1
+    },
+    {
+     "model": "agile",
+     "tuning": {},
+     "partSeed": 146474310,
+     "part": 0
+    },
+    {
+     "model": "standard",
+     "tuning": {},
+     "partSeed": 219735681,
+     "part": 3
+    },
+    {
+     "model": "duck",
+     "tuning": {},
+     "partSeed": 292964316,
+     "part": 2
+    }
+   ]
+  },
+  "results": [
+   {
+    "id": 0,
+    "time": 43.330038390268854,
+    "hits": 1
+   },
+   {
+    "id": 1,
+    "time": 46.76565565358581,
+    "hits": 6
+   },
+   {
+    "id": 3,
+    "time": 46.923469146367786,
+    "hits": 4
+   },
+   {
+    "id": 2,
+    "time": 48.6462050965865,
+    "hits": 3
+   }
+  ]
+ },
+ {
+  "version": 1,
+  "savedAt": "2026-12-21T00:00:00.000Z",
+  "config": {
+   "version": 15,
+   "laps": 2,
+   "seed": 15169,
+   "cars": [
+    {
+     "model": "agile",
+     "tuning": {},
+     "partSeed": 73245818,
+     "part": 2
+    },
+    {
+     "model": "standard",
+     "tuning": {},
+     "partSeed": 146474295,
+     "part": 0
+    },
+    {
+     "model": "duck",
+     "tuning": {},
+     "partSeed": 219735792,
+     "part": 0,
+     "skill": "dash"
+    }
+   ]
+  },
+  "results": [
+   {
+    "id": 2,
+    "time": 29.203366748814492,
+    "hits": 1
+   },
+   {
+    "id": 1,
+    "time": 30.788757675211205,
+    "hits": 8
+   },
+   {
+    "id": 0,
+    "time": 31.968202984799685,
+    "hits": 9
+   }
+  ]
+ },
+ {
+  "version": 1,
+  "savedAt": "2026-12-21T00:00:00.000Z",
+  "config": {
+   "version": 15,
+   "laps": 1,
+   "seed": 15186,
+   "cars": [
+    {
+     "model": "standard",
+     "tuning": {},
+     "partSeed": 73245801,
+     "part": 3
+    },
+    {
+     "model": "duck",
+     "tuning": {},
+     "partSeed": 146474276,
+     "part": 0
+    },
+    {
+     "model": "agile",
+     "tuning": {},
+     "partSeed": 219735779,
+     "part": 3,
+     "skill": "warp"
+    },
+    {
+     "model": "standard",
+     "tuning": {},
+     "partSeed": 292964286,
+     "part": 3
+    }
+   ]
+  },
+  "results": [
+   {
+    "id": 1,
+    "time": 16.61960087832229,
+    "hits": 1
+   },
+   {
+    "id": 3,
+    "time": 17.33023419777073,
+    "hits": 1
+   },
+   {
+    "id": 2,
+    "time": 17.904527427324247,
+    "hits": 2
+   },
+   {
+    "id": 0,
+    "time": 18.675283769256865,
+    "hits": 2
+   }
+  ]
+ },
+ {
+  "version": 1,
+  "savedAt": "2026-12-21T00:00:00.000Z",
+  "config": {
+   "version": 15,
+   "laps": 3,
+   "seed": 15203,
+   "cars": [
+    {
+     "model": "duck",
+     "tuning": {},
+     "partSeed": 73245784,
+     "part": 4
+    },
+    {
+     "model": "agile",
+     "tuning": {},
+     "partSeed": 146474261,
+     "part": 0,
+     "skill": "warp"
+    }
+   ]
+  },
+  "results": [
+   {
+    "id": 1,
+    "time": 45.42827480973847,
+    "hits": 2
+   },
+   {
+    "id": 0,
+    "time": 45.89139186577893,
+    "hits": 2
+   }
+  ]
+ }
+]

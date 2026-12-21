@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Race,solo,hz} from './race.ts'
-import {createRecord,parseRecord,pushRecord,loadHistory,saveHistory,historyKey,historyLimit,favoritesKey,favoriteKey,loadFavorites,isFavorite,newFavorite,saveFavorite,removeFavorite,setFavoriteMemo,favoriteText,readFavorite} from './history.ts'
+import {createRecord,parseRecord,checkRecord,pushRecord,loadHistory,saveHistory,historyKey,historyLimit,favoritesKey,favoriteKey,loadFavorites,isFavorite,newFavorite,saveFavorite,removeFavorite,setFavoriteMemo,favoriteText,readFavorite} from './history.ts'
 
 function finished(config){
   const race=new Race(structuredClone(config))
@@ -53,15 +53,20 @@ test('imported v22 replays retain the original grid delays',()=>{
   const replay=new Race(parseRecord(saved).config)
   assert.deepEqual(replay.cars.map(c=>c.startTick),[0,12,24,36])
 })
-test('imports reject wrong rulesets, seeds and car settings',()=>{
+test('imports reject wrong rulesets, seeds and car settings',async()=>{
   const good=record(4)
   for(const bad of [null,[],{...good,version:2},{...good,savedAt:'yesterday'},
     {...good,config:{...good.config,version:12}},{...good,config:{...good.config,seed:-1}},
-    {...good,config:{...good.config,seed:1.5}},{...good,config:{...good.config,laps:0}},
-    {...good,config:{...good.config,cars:[{...good.config.cars[0],model:'tank'}]}},
+    {...good,config:{...good.config,seed:1.5}},{...good,config:{...good.config,cars:[]}},
     {...good,results:undefined}]){
     assert.throws(()=>parseRecord(bad))
   }
+  // Race settings are checked by the record's own ruleset.
+  for(const bad of [{...good,config:{...good.config,laps:0}},
+    {...good,config:{...good.config,cars:[{...good.config.cars[0],model:'tank'}]}}]){
+    await assert.rejects(checkRecord(parseRecord(bad)))
+  }
+  assert.deepEqual(await checkRecord(parseRecord(good)),good)
 })
 
 test('favourites list only names and memos, keep each race apart and have no limit',()=>{

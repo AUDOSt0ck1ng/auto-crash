@@ -1,13 +1,13 @@
 import {forest} from './track'
-import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars,dashRules,mass,warpHitLimit,warpLimit,warpInterval} from './race'
-import {duckDashRegen,skillLocked,chargeTicks,type RaceConfig} from './race'
-import {createRecord,loadHistory,parseRecord,pushRecord,recordFileName,saveHistory,historyLimit,isFavorite,newFavorite,readFavorite,type RaceRecord,type FavoriteEntry} from './history'
+import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars,warpLimit,warpInterval} from './race'
+import {duckDashRegen,type RaceConfig} from './race'
+import {createRecord,loadHistory,parseRecord,checkRecord,pushRecord,recordFileName,saveHistory,historyLimit,isFavorite,newFavorite,readFavorite,type RaceRecord,type FavoriteEntry} from './history'
 import {favorites} from './favorites'
+import {simulator,use,newest,active as rules} from './rulesets/index.ts'
 import type {CarConfig} from './vehicles'
 import {render,colors,applyPaint} from './scene'
 import {editPaint,playerPaint,renderEditor} from './paintEditor'
 import {models,rollPart} from './vehicles'
-import {tireFactors} from './tires'
 import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage} from './sound'
 import {liveStatus} from './telemetry'
 import {themes,theme,setTheme,type Theme} from './theme'
@@ -184,10 +184,11 @@ function historyDialog(){
       if(!done)report(cannotSave)
       return done
     }
-    const open=async(use:(record:RaceRecord)=>void)=>{
+    const open=async(act:(record:RaceRecord)=>void)=>{
       const found=readFavorite(await load())
-      if(found.record)use(found.record)
-      else report(`${entry.name}：${found.error}`)
+      if(!found.record)return report(`${entry.name}：${found.error}`)
+      try{act(await checkRecord(found.record))}
+      catch(error){report(`${entry.name}：${(error as Error).message}`)}
     }
     const item=row(entry.name,memo,[star(true,remove,()=>{item.remove();gone()}),action('重播',()=>open(record=>replay(record,false))),
       action('匯出',async()=>{
@@ -255,7 +256,7 @@ function historyDialog(){
     const selected=file.files?.[0]
     file.value=''
     if(!selected)return
-    try{replay(parseRecord(JSON.parse(await selected.text())),false)}
+    try{replay(await checkRecord(parseRecord(JSON.parse(await selected.text()))),false)}
     catch(error){report(error instanceof SyntaxError?'JSON 格式錯誤':(error as Error).message)}
   }
   dialog.querySelector<HTMLButtonElement>('#closeHistory')!.onclick=()=>dialog.close()
@@ -328,6 +329,7 @@ function cruise(dt:number){
   }
 }
 function garage(){
+  use(newest)
   enterGarage()
   race=new Race(solo(0,0))
   cruise(0)
@@ -435,11 +437,14 @@ function garage(){
   }
   refresh()
 }
-function start(config:RaceConfig,save=true){
+// Every race runs on the simulator of its own ruleset, so a replay matches the race it records.
+async function start(config:RaceConfig,save=true){
+  const sim=await simulator(config.version)
+  use(sim)
   closePreview()
   saving=save
   current=structuredClone(config)
-  race=new Race(structuredClone(config))
+  race=new sim.Race(structuredClone(config))
   applyPaint(0,playerPaint(config.cars[0].model))
   active=snap=true
   mode=1
@@ -468,26 +473,26 @@ function skillStatus(c:Race['cars'][number]){
     const bar=ratio===undefined?'':`<progress aria-label="${name}進度" max="1" value="${ratio}"></progress>`
     return `<small class="skill${c.dash?' dash':''}"><span>${name}</span><span>${state}</span>${bar}</small>`
   }
-  if(!finished && !c.dashLeft && !c.charge && skillLocked(c,race))return meter('嚴重漏氣 · 技能停用')
+  if(!finished && !c.dashLeft && !c.charge && rules.skillLocked(c,race))return meter('嚴重漏氣 · 技能停用')
   const seconds=(s:number)=>(Math.ceil(s*10)/10).toFixed(1)+' 秒'
   if(c.dash){
     if(finished)return meter(`發動 ${c.dashCount} 次`)
     if(c.dashLeft)return meter('衝刺 '+seconds(c.dashLeft/hz),c.dashLeft/race.dashDuration)
-    const remaining=dashRules.cap-c.energy
+    const remaining=rules.dashRules.cap-c.energy
     if(remaining<1e-8)return meter('就緒 · 等直線',1)
-    const fraction=c.energy/dashRules.cap
+    const fraction=c.energy/rules.dashRules.cap
     return meter(`${Math.floor(fraction*100)}% · 約 ${seconds(remaining/c.dashRegen)}`,fraction)
   }
   if(race.laps===1)return meter('單圈不觸發')
   if(race.cars.length===1)return meter('單車不觸發')
-  if(finished)return meter(`已用 ${c.warpUses}/${warpLimit(race.laps)} · 成功 ${c.jumpCount} 次`)
-  if(c.charge)return meter(`蓄力 ${seconds(c.charge/hz)} · 撞 ${c.warpHits}/${warpHitLimit}`,1-c.charge/chargeTicks)
+  if(finished)return meter(`已用 ${c.warpUses}/${rules.warpLimit(race.laps)} · 成功 ${c.jumpCount} 次`)
+  if(c.charge)return meter(`蓄力 ${seconds(c.charge/hz)} · 撞 ${c.warpHits}/${rules.warpHitLimit}`,1-c.charge/rules.chargeTicks)
   if(c.jumpCount && race.tick-c.jumpTick<2*hz)return meter(`跳躍 ${c.jumpSeconds} 秒 · ${Math.round(c.exitD-c.entryD)} m`)
-  const interrupted=c.warpHits>=warpHitLimit?'打斷 · ':''
+  const interrupted=c.warpHits>=rules.warpHitLimit?'打斷 · ':''
   if(c.nextWarpLap>race.laps)return meter(interrupted+'本場已用完')
-  const distance=(c.nextWarpLap-1)*length-c.d
+  const distance=(c.nextWarpLap-1)*rules.length-c.d
   if(distance<=0)return meter('就緒 · 等落後',1)
-  const interval=(c.nextWarpLap===2?1:warpInterval)*length
+  const interval=(c.nextWarpLap===2?1:rules.warpInterval)*rules.length
   return meter(`${interrupted}第 ${c.nextWarpLap} 圈 · ${Math.ceil(distance)} m`,1-distance/interval)
 }
 function board(results=false){
@@ -508,15 +513,15 @@ function telemetry(){
     return `<tr><th style="color:${colors[c.id]}">P${order.indexOf(c)+1} ${names[c.id]} · ${models[c.model].name}<small data-grade="${part.grade}"><b>${part.quality}</b> ${part.name}<br>${part.effect}</small></th>
       <td>${(c.v*3.6).toFixed(1)}</td><td>${(c.target*3.6).toFixed(1)}</td>
       <td class="${a<0?'brake':a>0?'accelerate':''}">${a>0?'+':''}${a.toFixed(1)}</td>
-      <td>${c.d.toFixed(1)}</td><td>${c.x.toFixed(1)}</td><td>${mass(c,race).toFixed(2)}</td><td>${c.box.width.toFixed(2)} × ${c.box.length.toFixed(2)}</td><td>${c.hits}</td>
-      <td>${c.tire.toFixed(1)}%</td><td>${(100*tireFactors(c.tire).grip).toFixed(1)}%</td>
+      <td>${c.d.toFixed(1)}</td><td>${c.x.toFixed(1)}</td><td>${rules.mass(c,race).toFixed(2)}</td><td>${c.box.width.toFixed(2)} × ${c.box.length.toFixed(2)}</td><td>${c.hits}</td>
+      <td>${c.tire.toFixed(1)}%</td><td>${(100*rules.tireFactors(c.tire).grip).toFixed(1)}%</td>
       <td class="${usage!==null && usage>1?'brake':''}">${usage===null?'—':(usage*100).toFixed(1)+'%'}</td></tr>
       <tr class="statuses"><td colspan="12">${tags}</td></tr>`
   }).join('')
 }
 function standings(){
   const {laps}=race
-  const lap=Math.min(laps,1+Math.floor(race.cars[0].d/length))
+  const lap=Math.min(laps,1+Math.floor(race.cars[0].d/rules.length))
   const html=`<strong>第 ${lap} / ${laps} 圈</strong>${board()}`
   const panel=main.querySelector('aside')!
   panel.innerHTML=html

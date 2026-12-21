@@ -1,4 +1,5 @@
-import {controlFactor,duckPowerPct,hz,nextLeak,skillLocked,type Race} from './race.ts'
+import {hz,type Race} from './race.ts'
+import {active as rules} from './rulesets/index.ts'
 
 type Car=Race['cars'][number]
 const seconds=(ticks:number)=>(Math.ceil(ticks*10/hz)/10).toFixed(1)+'s'
@@ -23,7 +24,7 @@ export function liveStatus(c:Car,race:Race){
   if(c.dashLeft)add('衝刺 '+seconds(c.dashLeft),'gain')
   if(c.charge)add('瞬移蓄力 '+seconds(c.charge),'skill')
   if(c.jumpTick>=0 && race.tick-c.jumpTick<.85*hz)add('瞬移出場','skill')
-  if(skillLocked(c,race) && !c.dashLeft && !c.charge)add('技能封鎖','skill')
+  if(rules.skillLocked(c,race) && !c.dashLeft && !c.charge)add('技能封鎖','skill')
   if(c.earlyBrake)add('提前煞車','warn')
   else if(c.braking)add('煞車','warn')
   if(c.drifting)add('漂移','warn')
@@ -35,15 +36,15 @@ export function liveStatus(c:Car,race:Race){
   if(race.tick-c.wallTick<hz/2)add('撞牆','bad')
   if(!c.tire)add('胎量耗盡','bad')
   if(c.model==='duck'){
-    const power=duckPowerPct(c,race)
+    const power=rules.duckPowerPct(c,race)
     if(power)add('氣飽飽 · 動力 +'+power+'%','gain')
     add('尺寸 '+percent(c.size),'model')
     add('閃避率 '+percent(1-c.size)+' · 已閃避 '+c.misses+' 次','model')
     if(race.tick-c.missTick<.7*hz)add('閃避','gain')
-    const limit=nextLeak(c.hits,race.cars.length)
+    const limit=rules.nextLeak(c.hits,race.cars.length)
     if(limit)add('再撞 '+(limit-c.hits)+' 次漏氣','model')
     else if(c.size<1)add('漏氣已達上限','model')
-    if(c.size<1)add('漏氣減速 '+percent(1-controlFactor(c.size,race.leakStep)),'bad')
+    if(c.size<1)add('漏氣減速 '+percent(1-rules.controlFactor(c.size,race.leakStep)),'bad')
     if(c.gust)add('氣流擾動 · 加速 −'+percent(c.gust),'bad')
   }
   return tags

@@ -5,7 +5,7 @@ import type {Paint} from './paint'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import duckUrl from './art/duck.glb?url'
 import {portal} from './portal'
-import {chargeTicks} from './race'
+import {active as rules} from './rulesets/index.ts'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {random,hz,type Race} from './race'
@@ -448,7 +448,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     root.scale.setScalar(1)
     const time=race.tick/hz
     if(c.charge && !race.done){
-      const q=1-c.charge/chargeTicks
+      const q=1-c.charge/rules.chargeTicks
       const gate=pose(c.d+7*(1-q*q),c.x)
       entry.show(gate.pos,gate.yaw,time,.18+.92*Math.sqrt(q),.95)
       root.scale.setScalar(Math.min(1,(1-q)*10))
