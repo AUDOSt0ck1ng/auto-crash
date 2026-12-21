@@ -527,3 +527,34 @@ test('the defaults the config once held move onto the cards, then out of the con
   assert.equal('agent' in config || 'voice' in config,false)
   assert.deepEqual(config.dubs.studio,{provider:'voicestudio',speed:1})
 })
+
+test('a voice that keeps making lines is waited for, and its progress is told',async()=>{
+  // Each line comes within the timeout, though all of them together take longer.
+  const {store,dir}=setup({timeoutSec:1})
+  mkdirSync(join(dir,'cache',key),{recursive:true})
+  const lines=Array.from({length:5},(_,i)=>({t:i,text:'句'+i}))
+  writeFileSync(join(dir,'cache',key,'lines.json'),JSON.stringify(lines))
+  process.env.FAKE_TTS_SLOW='400'
+  try{
+    assert.deepEqual(store.progress(key),{phase:null})
+    const made=store.generate(key,digest,c('fake'))
+    const seen=[]
+    while(seen.at(-1)?.phase!==null){
+      await new Promise(resolve=>setTimeout(resolve,150))
+      seen.push(store.progress(key))
+    }
+    assert.equal((await made).length,5)
+    const voicing=seen.filter(p=>p.phase==='voice')
+    assert.ok(voicing.length>1)
+    assert.ok(voicing.every(p=>p.total===5 && p.done<=5))
+    assert.ok(voicing.some(p=>p.done>0 && p.done<5))
+  }finally{delete process.env.FAKE_TTS_SLOW}
+})
+test('a voice with no new line for the timeout is stopped',async()=>{
+  const {store,dir}=setup({timeoutSec:1})
+  mkdirSync(join(dir,'cache',key),{recursive:true})
+  writeFileSync(join(dir,'cache',key,'lines.json'),JSON.stringify([{t:0,text:'句'}]))
+  process.env.FAKE_TTS_SLOW='3000'
+  try{await assert.rejects(store.generate(key,digest,c('fake')),/1 秒沒有進度/)}
+  finally{delete process.env.FAKE_TTS_SLOW}
+})

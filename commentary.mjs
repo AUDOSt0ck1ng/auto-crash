@@ -104,8 +104,10 @@ export function renderPrompt(file,digest,host=file.host??{}){
 
 const quote=arg=>/^[\w\-.:\\/=+@%]+$/.test(arg)?arg:`"${arg.replace(/"/g,'\\"')}"`
 // Runs a configured program with input on stdin. On Windows it goes through the shell, so npm's
-// .cmd shims (codex) work; the whole tree is killed on timeout.
-function run({command,args=[]},input,{cwd,timeoutSec}){
+// .cmd shims (codex) work; the whole tree is killed on timeout. With progress (a function giving a
+// count that grows as work gets done), timeoutSec is how long it may go without progress, not in
+// all: a long job that keeps moving is waited for, a stuck one is not.
+function run({command,args=[]},input,{cwd,timeoutSec,progress}){
   return new Promise((resolve,reject)=>{
     const windows=process.platform==='win32'
     const child=windows?spawn([command,...args].map(quote).join(' '),{cwd,shell:true,windowsHide:true})
@@ -114,14 +116,21 @@ function run({command,args=[]},input,{cwd,timeoutSec}){
     const finish=(error,value)=>{
       if(done)return
       done=true
-      clearTimeout(timer)
+      clearInterval(timer)
       error?reject(error):resolve(value)
     }
-    const timer=setTimeout(()=>{
+    let last=progress?.(),deadline=Date.now()+timeoutSec*1000
+    const timer=setInterval(()=>{
+      const now=progress?.()
+      if(now!==last){
+        last=now
+        deadline=Date.now()+timeoutSec*1000
+      }
+      if(Date.now()<deadline)return
       if(windows)spawnSync('taskkill',['/pid',String(child.pid),'/T','/F'],{windowsHide:true})
       else child.kill('SIGKILL')
-      finish(Error(`${command} 逾時（${timeoutSec} 秒）`))
-    },timeoutSec*1000)
+      finish(Error(progress?`${command} 超過 ${timeoutSec} 秒沒有進度`:`${command} 逾時（${timeoutSec} 秒）`))
+    },Math.min(500,timeoutSec*1000))
     child.stdout.setEncoding('utf8').on('data',d=>{out+=d})
     child.stderr.setEncoding('utf8').on('data',d=>{err+=d})
     child.on('error',error=>finish(Error(`${command} 無法執行：${error.message}`)))
@@ -319,9 +328,24 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
   const dubOf=key=>{
     try{return JSON.parse(readFileSync(join(folder(key),'dub.json'),'utf8'))}catch{return {dub:'windows'}}
   }
+  // How far each race being made has got, for the waiting screen: writing the script, then voicing
+  // it, counted by the clips already in its folder.
+  const making=new Map()
+  function progress(key){
+    const job=making.get(key)
+    if(!job)return {phase:null}
+    if(job.phase!=='voice')return {phase:job.phase}
+    const done=existsSync(job.dir)?readdirSync(job.dir).filter(name=>/^\d{2}\.mp3$/.test(name)).length:0
+    return {phase:'voice',done:Math.min(done,job.total),total:job.total}
+  }
   // dir is where the race's files go: its cache folder, or a folder beside it while a redo runs.
   // card is the caster who calls the race, with the agent and voice written on it.
-  async function create(dir,digest,card){
+  async function create(key,dir,digest,card){
+    making.set(key,{phase:'script',dir})
+    try{return await make(key,dir,digest,card)}
+    finally{making.delete(key)}
+  }
+  async function make(key,dir,digest,card){
     const {agent,dub,voice,simplify}=card
     const settings=config()
     const program=settings.agents[agent]
@@ -348,7 +372,11 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
     }
     const job={voice:windowsVoice,rate:settings.rate,options,lines}
     const speak={command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(dir)]}
-    const out=await run(speak,JSON.stringify(job),{cwd:process.cwd(),timeoutSec:settings.timeoutSec})
+    making.set(key,{phase:'voice',dir,total:lines.length})
+    // Voicing takes as long as it takes (VoiceStudio is about 8 s a line): it is stopped only when
+    // no new line has come for timeoutSec.
+    const out=await run(speak,JSON.stringify(job),{cwd:process.cwd(),timeoutSec:settings.timeoutSec,
+      progress:()=>{const now=progress(key);return now.phase==='voice'?now.done:0}})
     const clips=JSON.parse(out.slice(out.indexOf('[')))
     writeFileSync(join(dir,'dub.json'),JSON.stringify({dub,...record,caster:{id:card.id,name:card.name}}))
     writeFileSync(join(dir,'script.json'),JSON.stringify(clips))
@@ -397,7 +425,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       if(pending.size && !pending.has(key))return Promise.reject(Error('主播忙線中，這場先不轉播'))
       if(!pending.has(key)){
         mkdirSync(folder(key),{recursive:true})
-        pending.set(key,create(folder(key),digest,card).finally(()=>pending.delete(key)))
+        pending.set(key,create(key,folder(key),digest,card).finally(()=>pending.delete(key)))
       }
       return pending.get(key)
     },
@@ -412,7 +440,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       rmSync(temp,{recursive:true,force:true})
       mkdirSync(temp,{recursive:true})
       if(how==='voice')copyFileSync(lines,join(temp,'lines.json'))
-      const job=create(temp,digest,card).then(clips=>{
+      const job=create(key,temp,digest,card).then(clips=>{
         rmSync(folder(key),{recursive:true,force:true})
         renameSync(temp,folder(key))
         return clips
@@ -439,6 +467,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
     cached:key=>existsSync(scriptFile(key)),
     hasLines:key=>existsSync(join(folder(key),'lines.json')),
     // Races called before cards were all called by the prompt file's host, now the first card.
+    progress,
     callerOf:key=>{
       if(!existsSync(scriptFile(key)))return null
       const first=dubOf(key).caster?null:readCard('caster-1')
@@ -596,6 +625,7 @@ export async function handle(store,req,res){
       try{return send(res,200,await store.importPack(input))}
       catch(error){return send(res,400,{error:error.message})}
     }
+    if(req.method==='GET' && parts.length===2 && keyPattern.test(parts[0]) && parts[1]==='progress')return send(res,200,store.progress(parts[0]))
     if(req.method==='POST' && parts.length===2 && parts[1]==='merge'){
       if(!keyPattern.test(parts[0]))return send(res,400,{error:'invalid'})
       await store.merge(parts[0])

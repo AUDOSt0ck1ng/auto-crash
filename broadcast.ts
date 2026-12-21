@@ -143,6 +143,15 @@ export async function prepare(sim:Simulator,config:RaceConfig,names:string[],cas
   return new Broadcast(key,slots,buffers)
 }
 
+// How far the commentary of a race being made has got: the script being written, or n of total
+// lines voiced; phase null when nothing is being made.
+export type Progress={phase:'script'|null}|{phase:'voice',done:number,total:number}
+export async function fetchProgress(config:RaceConfig):Promise<Progress|null>{
+  try{
+    const res=await fetch(`/api/commentary/${await raceKey(config)}/progress`)
+    return res.ok?await res.json():null
+  }catch{return null}
+}
 // What the dev server keeps of a race: its voiced commentary (cached) and its script (lines).
 // null when there is no dev server behind the page.
 // caster: who called it.

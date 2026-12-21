@@ -14,7 +14,7 @@ import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage,holdSound,see
 import {timeline,clock as timeLabel,type Timeline} from './timeline'
 import {liveStatus} from './telemetry'
 import {themes,theme,setTheme,type Theme} from './theme'
-import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,hasCommentary,commentaryState,packCommentary,importCommentary,saveCard,createCard,uploadAvatar,removeAvatar,deleteCard,pickedCard,type Broadcast,type Status,type Redo,type CardKit,type Card} from './broadcast'
+import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,hasCommentary,commentaryState,packCommentary,importCommentary,saveCard,createCard,uploadAvatar,removeAvatar,deleteCard,pickedCard,type Broadcast,type Status,type Redo,type CardKit,type Card} from './broadcast'
 import {unzip} from './zip'
 import {StaffRoom} from './staffRoom'
 import './style.css'
@@ -459,9 +459,17 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
       line.hidden=!text
     }
     let done=false,room:StaffRoom|undefined
+    // A long race takes minutes to voice: the marquee says how far it has got.
+    const marqueeText=wait.querySelector('.marquee span')!
+    const making=redo==='voice'?'重新配音中':'配音中'
+    const watch=setInterval(()=>void fetchProgress(config).then(now=>{
+      if(done || !now?.phase)return
+      marqueeText.textContent=now.phase==='voice'?`${making}… ${now.done}/${now.total} 句`:redo?'主播重寫講稿中…':'主播寫講稿中…'
+    }),2000)
     const finish=(value?:Broadcast)=>{
       if(done)return
       done=true
+      clearInterval(watch)
       room?.stop()
       wait.remove()
       resolve(value)
@@ -493,7 +501,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
       quiet.disabled=true
       const sorry=room?.sorry()
       const marquee=wait.querySelector('.marquee span')!
-      marquee.textContent=sorry?.text||'這場改為無轉播'
+      marquee.textContent=redo?'重做失敗，原本的實況已保留':sorry?.text||'這場改為無轉播'
       const hint=costHint(redo?`重做實況失敗，原本的實況已保留，這場改為無轉播。錯誤訊息：${(error as Error).message}`
         :`轉播講稿生成失敗，這場改為無轉播。可能原因：LLM 的使用額度已用完，或 agent 執行時發生錯誤。錯誤訊息：${(error as Error).message}`)
       hint.classList.add('reason')
