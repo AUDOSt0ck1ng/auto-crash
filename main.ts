@@ -9,6 +9,7 @@ import {models,rollPart} from './vehicles'
 import {tireFactors} from './tires'
 import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage} from './sound'
 import {liveStatus} from './telemetry'
+import {themes,theme,setTheme,type Theme} from './theme'
 import './style.css'
 
 const main=document.querySelector('main')!
@@ -21,6 +22,20 @@ const icons=[
 'M23 3L6 23H18L16 37 34 15H22Z',
 'M30 4L33 8Q29 31 7 33L4 29Q22 26 27 9ZM27 9Q29 26 36 30Q25 33 23 22',
 'M22 35A15 15 0 1 1 35 20V33H28V21A8 8 0 1 0 20 29ZM19 17a3 3 0 1 0 1 6a3 3 0 1 0-1-6']
+// Stroke icons for the garage chrome, drawn on a 24-unit grid.
+const glyph=(path:string)=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`
+const ui={
+  menu:glyph('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  camera:glyph('<rect x="3" y="7" width="13" height="10" rx="1.5"/><path d="M16 11l5-3v8l-5-3"/>'),
+  clock:glyph('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  brush:glyph('<path d="M4 20c3 0 5-2 5-4a2.5 2.5 0 0 0-5 0c0 1.5-1 2.5-2 3"/><path d="M9.5 13.5L20 3l1 1-10.5 10.5"/>'),
+  pin:glyph('<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>'),
+  refresh:glyph('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>'),
+  prev:glyph('<path d="M15 5l-7 7 7 7"/>'),
+  next:glyph('<path d="M9 5l7 7-7 7"/>'),
+  go:glyph('<path d="M5 5l7 7-7 7M12 5l7 7-7 7"/>')
+}
+const fastest=Math.max(...Object.values(models).map(m=>m.top)),grippiest=Math.max(...Object.values(models).map(m=>m.turn))
 let race=new Race(solo(0,0)), mode=0,id=0,zoom=1,snap=true,last=0,active=false
 const modelIds=Object.keys(models) as (keyof typeof models)[]
 const carModels:CarConfig['model'][]=['standard','standard','duck','standard']
@@ -114,12 +129,17 @@ function updateGrid(){
   const marker=main.querySelector<HTMLElement>('#skills em')
   if(marker)marker.style.background=colors[0]
   race.cars.forEach(c=>{c.model=carModels[c.id]})
-  main.querySelector('#team')!.textContent=`車隊設定 · ${carCount} 台 · ${lapCount} 圈`
+  main.querySelector('#team')!.innerHTML=`<small>車隊設定</small>${carCount} 台 · ${lapCount} 圈`
   main.querySelector('#warpHint')!.textContent=carCount===1?'單車不觸發亞空間跳躍':lapCount===1?'單圈不觸發亞空間跳躍':
     `亞空間跳躍最多 ${warpLimit(lapCount)} 次，從第 2 圈起每 ${warpInterval} 圈充能一次`
   const spec=models[carModels[0]]
-  main.querySelector('#modelInfo')!.innerHTML=`<strong>赤焰 · ${spec.name}</strong>
-    <small>極速 ${(spec.top*3.6).toFixed(1)} · 彎速 ${(spec.turn*3.6).toFixed(1)} km/h</small>
+  main.querySelector('#modelName')!.innerHTML=`<em style="background:${colors[0]}"></em><strong>${names[0]}</strong><small>${spec.name}</small>`
+  const stat=(label:string,value:number,ratio:number)=>`<div class="stat"><small>${label}</small><span class="bar"><span style="width:${Math.round(ratio*100)}%"></span></span><span class="value">${value.toFixed(1)}</span></div>`
+  main.querySelector('#modelStats')!.innerHTML=stat('極速',spec.top*3.6,spec.top/fastest)+stat('彎速',spec.turn*3.6,spec.turn/grippiest)
+  const num=(label:string,value:string)=>`<div><small>${label}</small><span class="value">${value}</span></div>`
+  main.querySelector('#modelNums')!.innerHTML=num('極速',(spec.top*3.6).toFixed(1))+num('彎速',(spec.turn*3.6).toFixed(1))+
+    num('變道損失',spec.lanePenalty*100+'%')+num('側擦損失',spec.sideLoss*100+'%')
+  main.querySelector('#modelMore')!.innerHTML=`<small>速度單位 km/h</small>
     <small>變道損失 ${spec.lanePenalty*100}% · 側擦損失 ${spec.sideLoss*100}%</small>
     <small>馬力 ${spec.power} · 重量 ${spec.mass}${carModels[0]==='duck'?'（洩氣時降至 '+spec.mass*.7+'）· 氣飽飽：滿氣動力 +3%，85% 時 +2%，70% 時 +1%，55% 以下無加成且不能發動技能。暴走衝鋒每秒回充 '+duckDashRegen+' 點，衝刺不額外耗胎':''}${spec.awd?' · 四驅：不甩尾、不打滑':''}</small>`
   main.querySelectorAll('#gridSize button').forEach((button,i)=>{
@@ -153,12 +173,36 @@ function garage(){
   active=false
   mode=id=0
   zoom=1
-  main.innerHTML=`<div class="garageInfo">
-  <header><i></i> AUTO CRASH <small>全自動肇事 · 自走車</small></header>
-  <div id="modelPicker"><div><button aria-label="上一款車">▲</button><button aria-label="下一款車">▼</button></div>
-  <div id="modelInfo" aria-live="polite"></div></div>
-  <div class="garageTrack"><button id="paint" aria-haspopup="dialog">車輛塗裝</button><button id="records" aria-haspopup="dialog">比賽紀錄</button><span>${forest.name} · ${Math.round(length)} m</span></div></div>
-  <button id="preview">預覽鏡頭</button>
+  main.innerHTML=`<div class="garage">
+  <div class="topbar">
+    <header class="brand"><i aria-hidden="true"></i><span class="title">AUTO CRASH</span><small>全自動肇事</small></header>
+    <div class="menu">
+      <button id="menuButton" aria-label="選單" aria-expanded="false" aria-controls="menuList">${ui.menu}</button>
+      <div id="menuList" hidden>
+        <button id="preview">${ui.camera}預覽鏡頭</button>
+        <button id="records" aria-haspopup="dialog">${ui.clock}比賽紀錄</button>
+        <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
+          ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="dock">
+    <div class="dockRow">
+      <div id="carCard">
+        <div class="carHead"><button aria-label="上一款車">${ui.prev}</button><div id="modelName" aria-live="polite"></div><button aria-label="下一款車">${ui.next}</button></div>
+        <div id="modelStats"></div>
+        <div id="modelNums"></div>
+        <details><summary>詳細數據</summary><div id="modelMore"></div></details>
+        <button id="paint" aria-haspopup="dialog" title="幫${names[0]}換塗裝">${ui.brush}<span>幫${names[0]}換塗裝</span></button>
+      </div>
+      <div class="trackChip">${ui.pin}<span><small>賽道</small>${forest.name}<span class="value">${Math.round(length)} m</span></span></div>
+    </div>
+    <section class="tray"><div class="label"><strong>選擇一個零件</strong><button id="refresh">${ui.refresh}免費刷新</button></div>
+    <div class="cards"></div>
+    <div class="actions"><button id="team" aria-haspopup="dialog"></button>
+    <button class="go" disabled>開始比賽${ui.go}</button></div></section>
+  </div></div>
   <dialog aria-labelledby="teamTitle">
   <strong id="teamTitle">車隊設定</strong>
   <div id="gridSize" role="group" aria-label="參賽總車數（含玩家）">
@@ -171,11 +215,7 @@ function garage(){
   <small id="warpHint"></small>
   <div class="columns"><small>車輛</small><small>型號</small><small>奇蹟技能</small></div>
   <div id="skills" role="group" aria-label="各車款與技能"></div>
-  <button id="done" class="go">完成</button></dialog>
-  <section><div class="label"><strong>選擇一個零件</strong><button id="refresh">⟳　免費刷新</button></div>
-  <div class="cards"></div>
-  <div class="actions"><button id="team" aria-haspopup="dialog"></button>
-  <button class="go" disabled>開始比賽　❯❯</button></div></section>`
+  <button id="done" class="go">完成</button></dialog>`
   const go=main.querySelector<HTMLButtonElement>('.actions .go')!
   main.querySelector<HTMLButtonElement>('#paint')!.onclick=()=>editPaint(carModels[0],updateGrid)
   const dialog=main.querySelector('dialog')!
@@ -185,7 +225,17 @@ function garage(){
     lapCount=Number(picker.value)
     updateGrid()
   }
-  main.querySelector<HTMLButtonElement>('#records')!.onclick=historyDialog
+  main.querySelector<HTMLButtonElement>('#records')!.onclick=()=>{
+    closeMenu()
+    historyDialog()
+  }
+  main.querySelector<HTMLButtonElement>('#menuButton')!.onclick=()=>toggleMenu()
+  main.querySelectorAll<HTMLButtonElement>('.themes button').forEach(button=>{
+    button.onclick=()=>{
+      setTheme(button.dataset.pick as Theme)
+      main.querySelectorAll('.themes button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
+    }
+  })
   main.querySelector<HTMLButtonElement>('#team')!.onclick=()=>dialog.showModal()
   main.querySelector<HTMLButtonElement>('#done')!.onclick=()=>dialog.close()
   main.querySelectorAll<HTMLButtonElement>('#gridSize button').forEach((button,i)=>{
@@ -195,7 +245,7 @@ function garage(){
       updateGrid()
     }
   })
-  main.querySelectorAll<HTMLButtonElement>('#modelPicker button').forEach((button,i)=>{
+  main.querySelectorAll<HTMLButtonElement>('.carHead button').forEach((button,i)=>{
     button.onclick=()=>switchModel(i?1:-1)
   })
   switchModel(0)
@@ -217,8 +267,11 @@ function garage(){
     }))
   }
   main.querySelector<HTMLButtonElement>('#refresh')!.onclick=refresh
-  main.querySelector('.label')!.append(soundButton)
-  main.querySelector<HTMLButtonElement>('#preview')!.onclick=()=>change(1)
+  main.querySelector('#records')!.after(soundButton)
+  main.querySelector<HTMLButtonElement>('#preview')!.onclick=()=>{
+    closeMenu()
+    change(1)
+  }
   refresh()
 }
 function start(config:RaceConfig){
@@ -277,7 +330,7 @@ function skillStatus(c:Race['cars'][number]){
 }
 function board(results=false){
   return race.order.map((c,i)=>`<div class="row"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${isFinite(c.time)?c.time.toFixed(3)+' s':c.spin?'打轉':race.tick-c.wallTick<42?'撞牆':c.skidding?'打滑':c.earlyBrake?'提前煞車':c.drifting?'甩尾':c.curve?'抓地過彎':c.spec.equipment.name}</small></div>
-    <div class="tire" style="--rubber:${c.tire>=80?'#85edbd':c.tire>=50?'#ffce69':'#ff8974'}">
+    <div class="tire" style="--rubber:var(${c.tire>=80?'--good':c.tire>=50?'--warn':'--bad'})">
       胎量 ${Math.round(c.tire)}%<span><span style="width:${c.tire}%"></span></span>
     </div>${results?`<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name} · ${c.spec.equipment.effect}</small>`:''}${skillStatus(c)}`).join('')
 }
@@ -318,11 +371,24 @@ function hud(){
   main.querySelector('footer')!.innerHTML=views.map((v,i)=>`<button class="${mode===i+1?'selected':''}">${i+1}　${v}</button>`).join('')+`<button>Tab　${names[id]}</button><small>${mode===2?'按 1 返回跟拍':'右鍵拖曳旋轉 · 滾輪縮放'}</small>`
   main.querySelector('footer')!.append(soundButton)
 }
+function toggleMenu(open?:boolean){
+  const list=main.querySelector<HTMLElement>('#menuList'),button=main.querySelector('#menuButton')
+  if(!list || !button)return false
+  const show=open??list.hidden
+  const changed=show===list.hidden
+  list.hidden=!show
+  button.setAttribute('aria-expanded',String(show))
+  return changed
+}
+const closeMenu=()=>toggleMenu(false)
+document.addEventListener('pointerdown',e=>{
+  if(!(e.target instanceof Node) || !main.querySelector('.menu')?.contains(e.target))closeMenu()
+})
 function closePreview(){
   resetOrbit()
   canvas.classList.remove('orbit')
   main.querySelector('.preview')?.remove()
-  main.querySelector('.label')?.append(soundButton)
+  main.querySelector('#records')?.after(soundButton)
   mode=id=0
   zoom=1
   snap=true
@@ -342,6 +408,7 @@ main.addEventListener('click',e=>{
 })
 window.addEventListener('keydown',e=>{
   if(main.querySelector('dialog[open]') || e.target instanceof HTMLSelectElement)return
+  if(e.key==='Escape' && closeMenu())return
   if(race.done || e.ctrlKey || e.metaKey || e.altKey)return
   if(!active && !mode && (e.key==='ArrowUp'||e.key==='ArrowDown')){
     e.preventDefault()
