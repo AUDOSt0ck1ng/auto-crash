@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer,request} from 'node:http'
-import {mkdtempSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
+import {mkdtempSync,writeFileSync,readFileSync,existsSync,unlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {openCommentary,handle,extractLines,cleanLines,renderPrompt} from './commentary.mjs'
@@ -86,6 +86,61 @@ test('generate caches and shares in-flight calls',async()=>{
   assert.deepEqual(a.map(l=>l.text),['x','起跑！'])
   assert.ok(existsSync(join(dir,'cache',key,'script.json')))
 })
+test('the picked dub reaches the voice program',async()=>{
+  const studio={provider:'voicestudio',profile_id:'c42da014',speed:1.3}
+  const {store,dir}=setup({dubs:{windows:{provider:'windows'},studio}})
+  await store.generate(key,digest,'fake','studio')
+  const job=JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8'))
+  assert.deepEqual(job.options,studio)
+  assert.equal(job.voice,'Microsoft Zhiwei')
+})
+test('another dub re-voices a cached race without asking the agent',async()=>{
+  const {store,calls,dir}=setup({dubs:{windows:{provider:'windows'},studio:{provider:'voicestudio'}}})
+  const input=()=>JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8')).options.provider
+  await store.generate(key,digest,'fake')
+  assert.equal(input(),'windows')
+  writeFileSync(join(dir,'cache',key,'full.mp3'),'old')
+  await store.generate(key,digest,'fake','studio')
+  assert.equal(input(),'voicestudio')
+  assert.equal(existsSync(join(dir,'cache',key,'full.mp3')),false)
+  unlinkSync(join(dir,'cache',key,'speak-input.json'))
+  await store.generate(key,digest,'fake','studio')
+  assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
+  assert.equal(calls(),1)
+})
+test('a picked voice replaces the configured one, and another voice re-voices',async()=>{
+  const {store,calls,dir}=setup({dubs:{studio:{provider:'voicestudio',profile_id:'aaa',language:'zh'}}})
+  const options=()=>JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8')).options
+  await store.generate(key,digest,'fake','studio')
+  assert.deepEqual(options(),{provider:'voicestudio',profile_id:'aaa',language:'zh'})
+  await store.generate(key,digest,'fake','studio','bbb')
+  assert.deepEqual(options(),{provider:'voicestudio',profile_id:'bbb'})
+  unlinkSync(join(dir,'cache',key,'speak-input.json'))
+  await store.generate(key,digest,'fake','studio','bbb')
+  assert.equal(existsSync(join(dir,'cache',key,'speak-input.json')),false)
+  assert.equal(calls(),1)
+})
+test('status lists the voices saved in VoiceStudio',async()=>{
+  const studio=createServer((req,res)=>{
+    res.setHeader('content-type','application/json')
+    res.end(req.url==='/profiles'?JSON.stringify([{id:'3e2f195e',name:'狗狗工程師'},{id:'../x',name:'壞'}]):'{}')
+  })
+  await new Promise(resolve=>studio.listen(0,'127.0.0.1',resolve))
+  try{
+    const url=`http://127.0.0.1:${studio.address().port}`
+    const {store}=setup({dubs:{studio:{provider:'voicestudio',url,profile_id:'3e2f195e'},gone:{provider:'voicestudio',url:'http://127.0.0.1:1'}}})
+    const {dubs}=await store.status()
+    assert.deepEqual(dubs[0],{name:'studio',found:true,voice:'3e2f195e',voices:[{id:'3e2f195e',name:'狗狗工程師'}]})
+    assert.deepEqual(dubs[1],{name:'gone',found:false,voices:[]})
+  }finally{studio.close()}
+})
+test('an unknown dub is refused',async()=>{
+  const {store}=setup()
+  await serve(store,async base=>{
+    assert.equal((await post(base,{key,digest,agent:'fake',dub:'nope'})).status,400)
+    assert.equal((await post(base,{key,digest,agent:'fake',dub:'windows',voice:'../x'})).status,400)
+  })
+})
 test('a failed voice keeps the script so the agent is not asked again',async()=>{
   const {store,calls,dir}=setup()
   const fail=join(dir,'fail')
@@ -161,6 +216,7 @@ test('missing agent command is reported',async()=>{
   assert.deepEqual(status.agents.find(a=>a.name==='ghost'),{name:'ghost',found:false})
   assert.equal(status.agents.find(a=>a.name==='fake').found,true)
   assert.equal(status.tts,true)
+  assert.deepEqual(status.dubs.map(d=>d.name),['windows','voicestudio'])
   await serve(store,async base=>{
     const res=await post(base,{key,digest,agent:'ghost'})
     assert.equal(res.status,502)

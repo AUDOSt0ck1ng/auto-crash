@@ -121,17 +121,22 @@ function casterMenu(){
   if(casterSettings().on)askCaster(show)
   main.querySelector('#menuButton')?.addEventListener('click',()=>askCaster(show))
 }
+const dubLabel=(name:string)=>({windows:'Windows 語音',voicestudio:'VoiceStudio'} as Record<string,string>)[name]??name
 function casterDialog(){
   const dialog=document.createElement('dialog')
   dialog.id='casterSettings'
   dialog.setAttribute('aria-labelledby','casterTitle')
   dialog.innerHTML=`<strong id="casterTitle">實況轉播設定</strong>
     <label class="row"><small>主播所屬公司</small><select id="casterAgent"></select></label>
+    <label class="row"><small>配音</small><select id="casterDub"></select></label>
+    <label class="row" id="casterVoiceRow" hidden><small>聲音</small><select id="casterVoice"></select></label>
     <div class="row"><small>狀態</small><span class="state"></span></div>
     <div class="row file"><small>經紀合約</small><span class="config"></span></div>
     <div class="row file"><small>主播風格</small><span class="prompt"></span></div>
     <button id="closeCaster" class="go">關閉</button>`
   const pick=dialog.querySelector<HTMLSelectElement>('#casterAgent')!
+  const dub=dialog.querySelector<HTMLSelectElement>('#casterDub')!
+  const voice=dialog.querySelector<HTMLSelectElement>('#casterVoice')!
   const show=()=>{
     const value=casterSettings(),status=casterStatus
     pick.disabled=!status
@@ -140,6 +145,17 @@ function casterDialog(){
       option.disabled=!a.found
       return option
     }))
+    // A dub that does not answer stays pickable: VoiceStudio may be started after the page.
+    dub.disabled=!status
+    dub.replaceChildren(...(status?.dubs??[{name:value.dub,found:false}]).map(d=>
+      new Option(d.found?dubLabel(d.name):`${dubLabel(d.name)}（未連線）`,d.name,false,d.name===value.dub)))
+    // VoiceStudio's saved voices; with none picked, the one in the config file is used.
+    const picked=status?.dubs.find(d=>d.name===value.dub)
+    const voices=picked?.voices??[]
+    dialog.querySelector<HTMLElement>('#casterVoiceRow')!.hidden=!voices.length
+    const current=voices.some(v=>v.id===value.voice)?value.voice:picked?.voice??null
+    voice.replaceChildren(...(current && !voices.some(v=>v.id===current)?[new Option(`${current}（找不到）`,current,false,true)]:[]),
+      ...voices.map(v=>new Option(v.name,v.id,false,v.id===current)))
     const problem=casterProblem(status)
     const state=dialog.querySelector('.state')!
     state.textContent=problem??(value.on?'已開啟':'已關閉（在選單開啟）')
@@ -151,9 +167,19 @@ function casterDialog(){
     saveCaster({...casterSettings(),agent:pick.value})
     show()
   }
+  dub.onchange=()=>{
+    saveCaster({...casterSettings(),dub:dub.value,voice:null})
+    show()
+  }
+  voice.onchange=()=>{
+    saveCaster({...casterSettings(),voice:voice.value})
+    show()
+  }
   dialog.querySelector<HTMLButtonElement>('#closeCaster')!.onclick=()=>dialog.close()
   dialog.onclose=()=>dialog.remove()
   main.append(dialog)
+  // Look again on every open: VoiceStudio may have been started since the last look.
+  casterStatus=undefined
   show()
   askCaster(show)
   dialog.showModal()
@@ -197,7 +223,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig){
       if(quiet.disabled)room.quiet()
       else room.talk(caption)
     })
-    prepare(sim,config,names,casterSettings().agent,controller.signal).then(async broadcast=>{
+    prepare(sim,config,names,casterSettings().agent,casterSettings().dub,casterSettings().voice,controller.signal).then(async broadcast=>{
       if(done)return
       quiet.disabled=true
       // Someone notices the mic is live; the race starts once they are cut off.

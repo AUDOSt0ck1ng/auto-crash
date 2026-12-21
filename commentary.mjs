@@ -1,9 +1,9 @@
 // Live commentary served by the Vite dev and preview servers. The page sends a digest of a race
 // it has already simulated; this asks the local coding agent for a script, voices each line with
-// the Windows voice (through uv) and keeps the result under data/commentary/<race key>/, so replays of the
+// the Windows voice or a VoiceStudio backend (through uv) and keeps the result under data/commentary/<race key>/, so replays of the
 // same race never ask an agent again. Which programs run is set only in data/commentary.json.
 import {spawn,spawnSync} from 'node:child_process'
-import {existsSync,mkdirSync,readFileSync,writeFileSync,createReadStream} from 'node:fs'
+import {existsSync,mkdirSync,readFileSync,writeFileSync,createReadStream,rmSync} from 'node:fs'
 import {dirname,isAbsolute,join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {schedule} from './commentary.ts'
@@ -22,6 +22,11 @@ export const defaults={
     codex:{command:'codex',args:['exec','--skip-git-repo-check','--ephemeral','-s','read-only','-']}
   },
   tts:{command:'uv',args:['run','tools/commentary_tts.py']},
+  // 配音: the page picks one of these; each is handed to the tts program as its options.
+  dubs:{
+    windows:{provider:'windows'},
+    voicestudio:{provider:'voicestudio',url:'http://127.0.0.1:3900'}
+  },
   voice:'Microsoft Zhiwei',
   rate:'+40%',
   timeoutSec:180
@@ -111,6 +116,28 @@ function exists(command){
   return spawnSync(process.platform==='win32'?'where':'which',[command],{windowsHide:true}).status===0
 }
 
+const voicePattern=/^[\w-]{1,64}$/
+// Windows voices are there on Windows; a VoiceStudio is there when its server answers, and its
+// voices are the profiles saved in it (GET /profiles), so the page can pick one without editing files.
+async function probe(options){
+  if((options.provider??'windows')==='windows')return {found:process.platform==='win32'}
+  try{
+    const headers=options.apiKey?{authorization:`Bearer ${options.apiKey}`}:{}
+    const res=await fetch(new URL('/profiles',options.url),{headers,signal:AbortSignal.timeout(1500)})
+    if(!res.ok)return {found:false,voices:[]}
+    const profiles=await res.json()
+    return {found:true,voice:options.profile_id??null,
+      voices:profiles.filter(p=>voicePattern.test(p?.id)).map(p=>({id:p.id,name:String(p.name??p.id)}))}
+  }catch{return {found:false,voices:[]}}
+}
+// A voice picked on the page replaces the configured one; the cache records both, so a different
+// voice re-voices the race. The profile's own language then applies, not the configured one.
+function voiced(options,voice){
+  if(!voice || options.provider!=='voicestudio')return {options,record:null}
+  const {language,...rest}=options
+  return {options:{...rest,profile_id:voice},record:voice}
+}
+
 export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,root=defaultRoot}={}){
   const pending=new Map()
   function config(){
@@ -119,7 +146,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       writeFileSync(file,JSON.stringify(defaults,null,2)+'\n')
     }
     const saved=JSON.parse(readFileSync(file,'utf8'))
-    return {...defaults,...saved,agents:saved.agents??defaults.agents,tts:saved.tts??defaults.tts}
+    return {...defaults,...saved,agents:saved.agents??defaults.agents,tts:saved.tts??defaults.tts,dubs:saved.dubs??defaults.dubs}
   }
   function promptText(digest){
     if(!existsSync(promptFile))throw Error('缺少提示詞檔：'+resolve(promptFile))
@@ -127,13 +154,19 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
   }
   const folder=key=>join(root,key)
   const scriptFile=key=>join(folder(key),'script.json')
-  async function create(key,digest,agent){
+  // Which 配音 voiced the cached clips; races voiced before there was a choice used Windows.
+  const dubFile=key=>join(folder(key),'dub.json')
+  const dubOf=key=>existsSync(dubFile(key))?JSON.parse(readFileSync(dubFile(key),'utf8')):{dub:'windows'}
+  const sameDub=(a,b)=>a.dub===b.dub && (a.voice??null)===(b.voice??null)
+  async function create(key,digest,agent,dub,voice){
     const settings=config()
     const program=settings.agents[agent]
     if(!program)throw Error('未設定的主播：'+agent)
-    const options={cwd:tmpdir(),timeoutSec:settings.timeoutSec}
+    if(!settings.dubs[dub])throw Error('未設定的配音：'+dub)
+    const {options,record}=voiced(settings.dubs[dub],voice)
+    const agentRun={cwd:tmpdir(),timeoutSec:settings.timeoutSec}
     const text=promptText(digest)
-    const ask=()=>run(program,text,options)
+    const ask=()=>run(program,text,agentRun)
     const read=text=>{
       const lines=cleanLines(extractLines(text),digest.duration)
       if(!lines.length)throw Error('主播沒有台詞')
@@ -149,10 +182,11 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       try{lines=read(first)}catch{lines=read(await ask())}
       writeFileSync(linesFile,JSON.stringify(lines))
     }
-    const job={voice:settings.voice,rate:settings.rate,lines}
+    const job={voice:settings.voice,rate:settings.rate,options,lines}
     const speak={command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(folder(key))]}
     const out=await run(speak,JSON.stringify(job),{cwd:process.cwd(),timeoutSec:settings.timeoutSec})
     const clips=JSON.parse(out.slice(out.indexOf('[')))
+    writeFileSync(dubFile(key),JSON.stringify({dub,voice:record}))
     writeFileSync(scriptFile(key),JSON.stringify(clips))
     return clips
   }
@@ -162,16 +196,23 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
       const settings=config()
       return {enabled:true,agent:settings.agent,
         agents:Object.entries(settings.agents).map(([name,program])=>({name,found:exists(program.command)})),
+        dubs:await Promise.all(Object.entries(settings.dubs).map(async([name,options])=>({name,...await probe(options)}))),
         tts:exists(settings.tts.command),configFile:resolve(file),
         prompt:existsSync(promptFile),promptFile:resolve(promptFile)}
     },
-    generate(key,digest,agent){
-      if(existsSync(scriptFile(key)))return Promise.resolve(JSON.parse(readFileSync(scriptFile(key),'utf8')))
+    generate(key,digest,agent,dub='windows',voice=null){
+      if(!pending.has(key) && existsSync(scriptFile(key))){
+        const wanted={dub,voice:voiced(config().dubs[dub]??{},voice).record}
+        if(sameDub(dubOf(key),wanted))return Promise.resolve(JSON.parse(readFileSync(scriptFile(key),'utf8')))
+        // Another 配音 was picked: voice the kept lines again (lines.json stays, so no agent is asked).
+        rmSync(scriptFile(key))
+        rmSync(join(folder(key),'full.mp3'),{force:true})
+      }
       // One agent at a time: a burst of skipped races must not start a burst of agents.
       if(pending.size && !pending.has(key))return Promise.reject(Error('主播忙線中，這場先不轉播'))
       if(!pending.has(key)){
         mkdirSync(folder(key),{recursive:true})
-        pending.set(key,create(key,digest,agent).finally(()=>pending.delete(key)))
+        pending.set(key,create(key,digest,agent,dub,voice).finally(()=>pending.delete(key)))
       }
       return pending.get(key)
     },
@@ -232,9 +273,12 @@ export async function handle(store,req,res){
   try{
     if(req.method==='GET' && parts.length===1 && parts[0]==='status')return send(res,200,await store.status())
     if(req.method==='POST' && !parts.length){
-      const {key,digest,agent}=input && typeof input==='object'?input:{}
-      if(!keyPattern.test(key) || !validDigest(digest) || typeof agent!=='string' || !Object.hasOwn(store.config().agents,agent))return send(res,400,{error:'invalid'})
-      const clips=await store.generate(key,digest,agent)
+      const {key,digest,agent,dub='windows',voice=null}=input && typeof input==='object'?input:{}
+      const settings=store.config()
+      if(!keyPattern.test(key) || !validDigest(digest) || typeof agent!=='string' || !Object.hasOwn(settings.agents,agent)
+        || typeof dub!=='string' || !Object.hasOwn(settings.dubs,dub)
+        || voice!==null && !(typeof voice==='string' && voicePattern.test(voice)))return send(res,400,{error:'invalid'})
+      const clips=await store.generate(key,digest,agent,dub,voice)
       return send(res,200,{lines:clips.map(c=>({...c,file:url(key,c.file)}))})
     }
     if(req.method==='POST' && parts.length===2 && parts[1]==='merge'){

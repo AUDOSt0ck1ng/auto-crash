@@ -4,15 +4,16 @@ import {digest,raceKey,schedule,due,lead,resume,type Clip,type Slot} from './com
 import {loadVoice,playVoice} from './sound.ts'
 
 // The page side of live commentary: settings, asking the dev server, and playing lines on time.
-export type Status={enabled:true,agent:string,agents:{name:string,found:boolean}[],tts:boolean,configFile:string,prompt:boolean,promptFile:string}
-export type Settings={on:boolean,agent:string}
+export type Status={enabled:true,agent:string,agents:{name:string,found:boolean}[],dubs:{name:string,found:boolean,voice?:string|null,voices?:{id:string,name:string}[]}[],tts:boolean,configFile:string,prompt:boolean,promptFile:string}
+export type Settings={on:boolean,agent:string,dub:string,voice:string|null}
 const settingsKey='auto-crash.commentary'
 
 export function settings():Settings{
   try{
     const saved=JSON.parse(localStorage.getItem(settingsKey)??'{}')
-    return {on:saved.on===true,agent:typeof saved.agent==='string'?saved.agent:'claude'}
-  }catch{return {on:false,agent:'claude'}}
+    return {on:saved.on===true,agent:typeof saved.agent==='string'?saved.agent:'claude',dub:typeof saved.dub==='string'?saved.dub:'windows',
+      voice:typeof saved.voice==='string'?saved.voice:null}
+  }catch{return {on:false,agent:'claude',dub:'windows',voice:null}}
 }
 export function saveSettings(value:Settings){
   try{localStorage.setItem(settingsKey,JSON.stringify(value))}catch{}
@@ -62,10 +63,10 @@ export class Broadcast{
 }
 
 // Simulates the race, asks the server for its commentary and loads every clip before the race starts.
-export async function prepare(sim:Simulator,config:RaceConfig,names:string[],agent:string,signal:AbortSignal){
+export async function prepare(sim:Simulator,config:RaceConfig,names:string[],agent:string,dub:string,voice:string|null,signal:AbortSignal){
   const key=await raceKey(config)
   const res=await fetch('/api/commentary',{method:'POST',signal,headers:{'content-type':'application/json'},
-    body:JSON.stringify({key,agent,digest:digest(sim,config,names)})})
+    body:JSON.stringify({key,agent,dub,voice,digest:digest(sim,config,names)})})
   const data=await res.json()
   if(!res.ok)throw Error(data.error??'主播請假了')
   const slots=schedule(data.lines as Clip[])

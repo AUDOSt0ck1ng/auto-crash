@@ -2,6 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = [
 #   "imageio-ffmpeg>=0.5",
+#   "opencc-python-reimplemented>=0.1.7",
 #   "winrt-runtime>=3",
 #   "winrt-Windows.Foundation>=3",
 #   "winrt-Windows.Foundation.Collections>=3",
@@ -11,11 +12,17 @@
 # ///
 """Commentary voice for auto-crash, run by the dev server through uv.
 
-Voices are the ones built into Windows (Settings > Time & language > Speech), synthesised on this
-machine without any network call.
+Two providers, picked by options.provider (tts.options in data/commentary.json):
+  windows      (default) the voices built into Windows (Settings > Time & language > Speech),
+               synthesised on this machine without any network call.
+  voicestudio  a VoiceStudio backend (POST /generate, one line per call). options: url
+               (default http://127.0.0.1:3900), profile_id, language, engine (VoiceStudio's TTS
+               engine id), speed (default from rate), params (any other /generate form field),
+               apiKey, simplify (true: the voice gets the line in Simplified characters, which
+               the model reads more accurately; the subtitle keeps the line as written).
 
-speak <outDir>        stdin {voice,rate,lines:[{t,text}]}        stdout [{t,text,file,duration}]
-merge <dir> <out.mp3> stdin [{file,start}]                       stdout {"file": name}
+speak <outDir>        stdin {voice,rate,options,lines:[{t,text}]}   stdout [{t,text,file,duration}]
+merge <dir> <out.mp3> stdin [{file,start}]                          stdout {"file": name}
 """
 import asyncio
 import json
@@ -23,10 +30,11 @@ import os
 import re
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 
 import imageio_ffmpeg
-from winrt.windows.media.speechsynthesis import SpeechSynthesizer
-from winrt.windows.storage.streams import DataReader
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
@@ -41,15 +49,22 @@ def duration(path):
     return round(int(h) * 3600 + int(m) * 60 + float(s), 3)
 
 
+def rate_factor(rate):
+    # rate is written like edge-tts ("+10%").
+    return 1 + float(str(rate).strip().rstrip("%") or 0) / 100
+
+
 def synthesizer(voice, rate):
+    from winrt.windows.media.speechsynthesis import SpeechSynthesizer
+
     voices = list(SpeechSynthesizer.all_voices)
     match = next((v for v in voices if voice.lower() in v.display_name.lower()), None)
     if not match:
         raise RuntimeError(f"找不到語音 {voice}，可用：{', '.join(v.display_name for v in voices)}")
     synth = SpeechSynthesizer()
     synth.voice = match
-    # rate is written like edge-tts ("+10%"); Windows takes a multiplier from 0.5 to 6.
-    synth.options.speaking_rate = min(6, max(0.5, 1 + float(rate.strip().rstrip("%") or 0) / 100))
+    # Windows takes a multiplier from 0.5 to 6.
+    synth.options.speaking_rate = min(6, max(0.5, rate_factor(rate)))
     return synth
 
 
@@ -60,6 +75,8 @@ def spoken(text):
 
 
 async def wav(synth, text):
+    from winrt.windows.storage.streams import DataReader
+
     stream = await synth.synthesize_text_to_stream_async(spoken(text))
     reader = DataReader(stream.get_input_stream_at(0))
     await reader.load_async(stream.size)
@@ -68,16 +85,62 @@ async def wav(synth, text):
     return bytes(data)
 
 
+def voicestudio(job):
+    """Returns text -> WAV bytes from VoiceStudio's POST /generate (no streaming: the body is the WAV)."""
+    options = job.get("options") or {}
+    url = options.get("url", "http://127.0.0.1:3900").rstrip("/") + "/generate"
+    form = {k: v for k, v in (options.get("params") or {}).items() if v is not None}
+    for key in ("profile_id", "language", "engine"):
+        if options.get(key):
+            form[key] = options[key]
+    form["speed"] = options.get("speed", round(rate_factor(job.get("rate", "+0%")), 3))
+    headers = {"Authorization": f"Bearer {options['apiKey']}"} if options.get("apiKey") else {}
+
+    if options.get("simplify"):
+        from opencc import OpenCC
+
+        to_simplified = OpenCC("tw2s").convert
+    else:
+        to_simplified = lambda text: text
+
+    def generate(text):
+        text = to_simplified(text)
+        body = urllib.parse.urlencode({**{k: str(v).lower() if isinstance(v, bool) else v for k, v in form.items()}, "text": text}).encode()
+        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request) as response:
+                dropped = response.headers.get("X-OmniVoice-Dropped-Chunks")
+                if dropped:
+                    print(f"VoiceStudio 漏念 {dropped} 段：{text}", file=sys.stderr)
+                return response.read()
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"VoiceStudio {e.code}：{e.read().decode('utf-8', 'replace')[:500]}") from e
+        except urllib.error.URLError as e:
+            raise RuntimeError(f"連不到 VoiceStudio（{url}）：{e.reason}") from e
+
+    return generate
+
+
 async def speak(out_dir, job):
     os.makedirs(out_dir, exist_ok=True)
-    synth = synthesizer(job["voice"], job.get("rate", "+0%"))
+    provider = (job.get("options") or {}).get("provider", "windows")
+    if provider == "voicestudio":
+        generate = voicestudio(job)
+        async def voice(text):
+            return generate(text)
+    elif provider == "windows":
+        synth = synthesizer(job["voice"], job.get("rate", "+0%"))
+        async def voice(text):
+            return await wav(synth, text)
+    else:
+        raise RuntimeError(f"不認得的語音來源：{provider}")
     clips = []
     for i, line in enumerate(job["lines"]):
         name = f"{i:02d}.mp3"
         path = os.path.join(out_dir, name)
         source = path[:-4] + ".wav"
         with open(source, "wb") as f:
-            f.write(await wav(synth, line["text"]))
+            f.write(await voice(line["text"]))
         subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", source, "-ac", "1", "-ar", "24000", "-b:a", "64k", path], check=True)
         os.remove(source)
         clips.append({"t": line["t"], "text": line["text"], "file": name, "duration": duration(path)})

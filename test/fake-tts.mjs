@@ -14,6 +14,7 @@ if(process.env.FAKE_TTS_FAIL && existsSync(process.env.FAKE_TTS_FAIL)){
 }
 if(command==='speak'){
   mkdirSync(dir,{recursive:true})
+  writeFileSync(join(dir,'speak-input.json'),JSON.stringify(job))
   const clips=job.lines.map((line,i)=>{
     const file=String(i).padStart(2,'0')+'.mp3'
     writeFileSync(join(dir,file),'')

@@ -83,6 +83,25 @@ TTS 引擎：原本選定 edge-tts（微軟神經語音，免費、需上網）�
 
 想用別的路徑，就把 `command` 改成完整路徑。
 
+### 配音：Windows 語音或 VoiceStudio
+
+使用者決定加一個語音來源：本機的 VoiceStudio（`POST /generate`，一句呼叫一次；不串流時回應本體就是 WAV，本機呼叫不需驗證）。設定檔的 `dubs` 跟 `agents` 一樣是一張表，「實況轉播設定」的「配音」選單從裡面挑，選擇存在瀏覽器（跟主播一樣）。每個項目原樣交給 `commentary_tts.py speak` 當 `options`：
+
+```json
+"dubs": {
+  "windows": {"provider": "windows"},
+  "voicestudio": {"provider": "voicestudio", "url": "http://127.0.0.1:3900", "profile_id": "3e2f195e", "language": "zh"}
+}
+```
+
+`windows` 用上面的 `voice`、`rate`。VoiceStudio 另可設 `engine`（它自己的 TTS 引擎 id）、`speed`（沒設就由 `rate` 換算，`+40%` 變 1.4）、`params`（其他 `/generate` 表單欄位，如 `seed`、`instruct`）、`apiKey`、`simplify`（`true` 時，送給 VoiceStudio 唸的文字先用 OpenCC `tw2s` 轉成簡體；使用者發現繁體字常被唸錯。字幕仍是原文）。
+
+語速：VoiceStudio 的 `speed` 是先把預估長度除以倍率、再叫模型在這段時間內念完，不是真的加快語速。用 `rate +40%` 換算的 1.4 時，每秒擠到約 8 字，會趕、會吞字；使用者的設定固定 `speed: 1`（每秒約 5.7 字，整場 33 句都排得進去）。狀態檢查會問 VoiceStudio 的 `/.well-known/voicestudio-speech`，連不上時選單標「未連線」但仍可選（VoiceStudio 可能晚點才開）；設定對話框每次打開都重新檢查。實測一句約 3 秒，整場 30 多句可能超過 180 秒，`timeoutSec` 要調高。
+
+VoiceStudio 的聲音不用寫死在設定檔：狀態檢查向 VoiceStudio 要 `GET /profiles`（它存的聲音），選了 VoiceStudio 配音就多一個「聲音」選單列出來，選擇存在瀏覽器。沒選時用設定檔的 `profile_id`。頁面選了聲音就取代 `profile_id`，並拿掉設定的 `language`，改用該聲音自己的語言。聲音 id 只接受英數、`_`、`-`。
+
+每場用哪個配音、哪個聲音記在 `data/commentary/<比賽鍵>/dub.json`（`{dub, voice}`；沒有這個檔的舊快取視為 `windows`）。重播時選了不同的配音或聲音，就刪掉 `script.json`、`full.mp3`，用保留的 `lines.json` 重新配音，不會再問 agent。
+
 ### 提示詞檔 `data/commentary-prompt.json`
 
 使用者決定：**程式裡不放任何提示詞或主播人設**，全部由這個外部檔案提供（在 `data/` 內，不進 git）。檔案不存在時選單顯示「缺少提示詞檔」，也不會呼叫 agent。
@@ -102,7 +121,7 @@ TTS 引擎：原本選定 edge-tts（微軟神經語音，免費、需上網）�
 |---|---|
 | `commentary.ts` | 前端：摘要整理、`schedule()`、播放佇列、字幕、跑馬燈 |
 | `commentary.mjs` | 伺服器外掛：設定讀取、狀態、生成、快取、合併端點 |
-| `tools/commentary_tts.py` | uv 腳本：`speak`（逐句 TTS＋長度）、`merge`（合併） |
+| `tools/commentary_tts.py` | uv 腳本：`speak`（逐句 TTS＋長度，Windows 語音或 VoiceStudio）、`merge`（合併） |
 | `commentary.test.mjs` | `schedule()`、摘要、端點驗證與快取的測試（agent／TTS 以假指令替代） |
 | `main.ts`、`style.css`、`vite.config.mjs` | 開關、開賽流程、結算按鈕、外掛註冊 |
 
