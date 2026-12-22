@@ -23,7 +23,24 @@ try{
       if(response.ok() && /\.(wav|ogg)$/.test(url))audio.add(url)
     })
     await page.goto(server.resolvedUrls.local[0],{waitUntil:'networkidle'})
+    await page.waitForSelector('#refresh')
+    await page.evaluate(()=>globalThis.document.fonts.ready.then(()=>true))
+    assert.equal(await page.evaluate(()=>{
+      const doc=globalThis.document,heights=new Set()
+      for(let i=0;i<30;i++){
+        doc.querySelector('#refresh').click()
+        heights.add(doc.querySelector('.tray').getBoundingClientRect().height)
+      }
+      return heights.size
+    }),1)
     await page.click('#paint')
+    await page.click('#drive')
+    await page.click('#spin')
+    assert.equal(await page.getAttribute('#drive','aria-pressed'),'true')
+    await page.click('#drive')
+    assert.equal(await page.getAttribute('#drive','aria-pressed'),'false')
+    assert.equal(await page.getAttribute('#spin','aria-pressed'),'true')
+    await page.click('#spin')
     await page.getByRole('button',{name:'靈活型'}).click()
     // A tall viewport used to push the entire car behind the studio fog.
     const viewport=page.viewportSize()

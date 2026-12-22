@@ -15,6 +15,8 @@ export type Template={readonly body:Body,readonly paintable:readonly Zone[],read
 // An inflatable shell is assembled from elliptical cross sections along local Y.
 // Each ring gives height, centre Z, X/Z radii and the colour at that section.
 export type ShellPart={
+  sides?:number
+  motion?:{kind:'wheel',radius:number}|{kind:'track',radius:number,halfLength:number,count:number}
   at:[number,number,number],rotate:[number,number,number],mirror:boolean,
   rings:[number,number,number,number,Zone|'black'|'white'][]
 }

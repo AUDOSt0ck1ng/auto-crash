@@ -44,6 +44,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
       <div class="stageControls">
         <div class="lens"><button aria-label="縮小">−</button><button aria-label="重設視角">100%</button><button aria-label="放大">＋</button></div>
         <button id="spin" aria-pressed="false">↻ 自動旋轉</button>
+        <button id="drive" aria-pressed="false">▶ 行駛展示</button>
       </div>
       <small>左右拖曳或按 ← → 旋轉 · 滾輪縮放</small>
     </div>
@@ -108,6 +109,15 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     turntableSound(on)
   }
   spin.onclick=()=>setSpin(!spinning)
+  const drive=el('#drive')
+  let driving=false,elapsed=0
+  drive.onclick=()=>{
+    driving=!driving
+    elapsed=0
+    lastFrame=performance.now()
+    drive.setAttribute('aria-pressed',String(driving))
+    drive.textContent=driving?'Ⅱ 停止行駛':'▶ 行駛展示'
+  }
   function scale(delta:number){
     zoom=Math.min(1.6,Math.max(.65,zoom+delta))
     reset.textContent=Math.round(zoom*100)+'%'
@@ -311,11 +321,11 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   dialog.showModal()
   hangarMusic(true)
   preview=()=>{
-    if(spinning){
-      const now=performance.now()
-      yaw+=Math.min(now-lastFrame,100)*2*Math.PI/24000
-      lastFrame=now
-    }
-    previewPaint(paint(),area,yaw,zoom)
+    const now=performance.now()
+    const dt=Math.min(now-lastFrame,100)/1000
+    lastFrame=now
+    if(spinning)yaw+=dt*Math.PI/12
+    if(driving)elapsed+=dt
+    previewPaint(paint(),area,yaw,zoom,elapsed,driving?dt:0)
   }
 }

@@ -7,19 +7,32 @@ const storage='auto-crash.skinCards'
 const library:SkinCard[]=[]
 const pigeonZones=['body','head','neck','feathers','stripe','tail','blush','beak','rim'] as const
 
-function parseShell(raw:unknown,zones:readonly string[]):ShellPart[]{
+function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']):ShellPart[]{
   const bounded=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=4
   const vector=(v:unknown)=>Array.isArray(v)&&v.length===3&&v.every(bounded)
   if(!Array.isArray(raw)||!raw.length||raw.length>32)throw Error('模型部件數量無效')
+  let links=0
   return raw.map(part=>{
     if(!part||!vector(part.at)||!vector(part.rotate)||typeof part.mirror!=='boolean'||
       !Array.isArray(part.rings)||part.rings.length<3||part.rings.length>48)throw Error('模型部件格式錯誤')
-    const {at,rotate,mirror,rings}=part
+    const {at,rotate,mirror,rings,sides}=part
+    if(sides!==undefined && (!Number.isInteger(sides)||sides<3||sides>16))throw Error('模型截面邊數無效')
     for(const ring of rings){
       if(!Array.isArray(ring)||ring.length!==5||!ring.slice(0,4).every(bounded)||
         ring[2]<0||ring[3]<0||![...zones,'black','white'].includes(ring[4]))throw Error('模型截面格式錯誤')
     }
-    return {at,rotate,mirror,rings}
+    let motion:ShellPart['motion']
+    if(part.motion!==undefined){
+      const {kind,radius,halfLength,count}=part.motion??{}
+      if(body==='duck'||!bounded(radius)||radius<.05)throw Error('模型轉動半徑或車身無效')
+      if(kind==='wheel')motion={kind,radius}
+      else if(kind==='track'&&bounded(halfLength)&&halfLength>0&&Number.isInteger(count)&&count>=4){
+        links+=count
+        if(links>64||rings.length>16)throw Error('履帶模型過於複雜')
+        motion={kind,radius,halfLength,count}
+      }else throw Error('模型動作無效')
+    }
+    return {at,rotate,mirror,rings,...(motion?{motion}:{}),...(sides===undefined?{}:{sides})}
   })
 }
 
@@ -48,13 +61,13 @@ export function parseSkinCard(raw:unknown):SkinCard{
     typeof body!=='string'||!Object.hasOwn(modelLooks,body)||!Array.isArray(paintable)||
     !defaults||typeof defaults!=='object'||Array.isArray(defaults))throw Error('造型卡格式錯誤')
   const {shell}=raw as SkinCard
-  if(shell!==undefined&&(body!=='duck'||ref.model!=='duck'))throw Error('充氣模型僅適用於橡皮鴨')
+  if(shell!==undefined&&body!==ref.model)throw Error('自訂模型的車身須與車款一致')
   const zones:Skin['paintable']=shell!==undefined?paintable:body==='duck'&&paintable.includes('beak')?pigeonZones:modelLooks[body].paintable
   if(paintable.length!==zones.length||!zones.every(z=>paintable.includes(z)&&typeof defaults[z]==='string'))
     throw Error('可塗裝區域須符合車身')
   if(paintable.some(z=>typeof z!=='string'))throw Error('模型色區格式錯誤')
   const card:SkinCard={...ref,version,description:description.trim(),body,paintable:[...zones],defaults:{...defaults},
-    ...(shell===undefined?{}:{shell:parseShell(shell,zones)})}
+    ...(shell===undefined?{}:{shell:parseShell(shell,zones,body)})}
   const issue=problems([card])[0]
   if(issue)throw Error(issue)
   return card

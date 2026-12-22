@@ -1,4 +1,5 @@
 import {paintBird} from './bird'
+import {dashTrail,speedLines} from './dash'
 import {buildShell} from './inflatableShell'
 import {jeepBody} from './jeep'
 import * as T from 'three'
@@ -17,6 +18,7 @@ import {buildForest} from './forest'
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff']
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,antialias:true})
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(54,1,.08,600)
+const drawSpeedLines=speedLines(scene)
 // Keep the track below the fog threshold and clip clouds above the trees.
 const overhead=new T.OrthographicCamera(-1,1,1,-1,45,70)
 overhead.position.set(-radius,60,0)
@@ -153,6 +155,7 @@ function duckBody(base:T.Group,accent:Color){
     pivot.rotation.z=pivot.position.x=0
     fold=lean=0
     animate(0,0,false,0,0,0,0,0)
+    return shell?.bounds
   }
   box(base,dark,0,.62,0,1.72,.24,2.56,.11)
   for(const s of [-1,1])box(base,0xff3349,s*.59,.63,-1.29,.36,.15,.1,.04)
@@ -217,12 +220,12 @@ const treadMaterial=new T.MeshLambertMaterial({color:0x303848})
 
 // Keep each frame below half a tread pitch, even when a frame is dropped.
 // Match the rolling distance at low speed, then ease into the visual limit.
-function wheelStep(radians:number,blocks:number,dt:number){
-  const limit=2*Math.PI/blocks*.44*Math.min(1,60*dt)
-  if(limit<=0 || radians<=0)return 0
+function treadStep(travel:number,pitch:number,dt:number){
+  const limit=pitch*.44*Math.min(1,60*dt)
+  if(limit<=0 || travel<=0)return 0
   const knee=limit*.45
-  if(radians<=knee)return radians
-  return knee+(limit-knee)*(radians-knee)/(radians+limit-2*knee)
+  if(travel<=knee)return travel
+  return knee+(limit-knee)*(travel-knee)/(travel+limit-2*knee)
 }
 const vents=mergeGeometries(Array.from({length:ventCount},(_,i)=>
   new T.CylinderGeometry(.052,.052,.018,8).rotateZ(Math.PI/2)
@@ -385,7 +388,7 @@ const cars=colors.map((color,id)=>{
   const inflatable=duckBody(duck,id===2?0xef273d:color)
   duck.position.y=wheelRadius*(duckWheelScale-1)
   const wheels:T.Group[]=[],rolling:ReturnType<typeof makeWheel>[]=[]
-  let wheelAngle=0,lastDistance=0
+  let wheelAngle=0,lastDistance=0,beltDistance=0
   for(const s of [-1,1]){
     for(const z of [-1.03,1.03]){
       const wheel=new T.Group()
@@ -400,18 +403,44 @@ const cars=colors.map((color,id)=>{
   }
   const entry=portal(),exit=portal()
   scene.add(entry.disc,exit.disc)
+  let custom:ReturnType<typeof buildShell>|undefined
+  const dash=dashTrail(chassis)
+  let customBody:Body|undefined
+  function dressBody(model:Body,parts:ShellPart[]|undefined,palette:Paint['colors']){
+    customBody=parts?model:undefined
+    if(custom?.parts!==parts){
+      if(custom){
+        body.remove(custom.mesh)
+        custom.dispose()
+      }
+      custom=parts?buildShell(parts):undefined
+      if(custom)body.add(custom.mesh)
+    }
+    if(custom)custom.repaint(palette)
+    return custom?.bounds
+  }
   function showModel(model:Body,distance=0,dt=0,reset=false){
-    standard.visible=model==='standard'
-    agile.visible=model==='agile'
+    const replaced=model===customBody
+    if(custom){
+      custom.mesh.visible=replaced
+      if(replaced){
+        const travel=distance-lastDistance
+        if(reset||(!dt&&travel!==0)||!Number.isFinite(custom.pitch))beltDistance=distance
+        else beltDistance+=Math.sign(travel)*treadStep(Math.abs(travel),custom.pitch,dt)
+        custom.roll(beltDistance)
+      }
+    }
+    standard.visible=model==='standard' && !replaced
+    agile.visible=model==='agile' && !replaced
     duck.visible=model==='duck'
-    jeep.visible=model==='jeep'
+    jeep.visible=model==='jeep' && !replaced
     axles.visible=jeep.visible
     const scale=jeep.visible?jeepWheelScale:duck.visible?duckWheelScale:1
     const radius=wheelRadius+(jeep.visible?jeepDepth:roadDepth)/2
     const travel=distance-lastDistance
     lastDistance=distance
     if(reset || !dt)wheelAngle=0
-    else wheelAngle+=wheelStep(travel/(radius*scale),jeep.visible?jeepBlocks:roadBlocks,dt)
+    else wheelAngle+=treadStep(travel/(radius*scale),2*Math.PI/(jeep.visible?jeepBlocks:roadBlocks),dt)
     for(const {rotor,tread,hub} of rolling){
       // Recess the hubs so the wider stance stays inside the 3.10 collision width.
       hub.scale.x=jeep.visible?.91:1
@@ -420,13 +449,14 @@ const cars=colors.map((color,id)=>{
       rotor.rotation.x=wheelAngle
     }
     for(const wheel of wheels){
+      wheel.visible=!replaced
       wheel.scale.set(jeep.visible?scale*jeepWidthScale:scale,scale,scale)
       wheel.position.x=Math.sign(wheel.position.x)*(jeep.visible?jeepHalfTrack:1)
       wheel.position.z=Math.sign(wheel.position.z)*(jeep.visible?1.17:1.03)
       wheel.position.y=.1
     }
   }
-  return {outline:collisionOutline(),showModel,jeep,trail:driftTrail(root,wheels),chassis,root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
+  return {outline:collisionOutline(),showModel,dressBody,jeep,trail:driftTrail(root,wheels),dash,chassis,root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
 })
 // The body each painted car wears, so a skin with a body of its own is drawn in the race.
 const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
@@ -434,8 +464,12 @@ export function applyPaint(id:number,{model:kind,skin,colors:palette}:Paint){
   const car=cars[id], model=template(kind,skin).body
   worn[id]={model:kind,body:model}
   colors[id]=palette.body
-  if(model==='duck')car.inflatable.dress(skin?findSkin(skin)?.shell:undefined,palette)
-  else car[model].repaint(palette)
+  const look=skin?findSkin(skin):undefined
+  const shell=look?.model===kind?look.shell:undefined
+  const bounds=car.dressBody(model,model==='duck'?undefined:shell,palette)
+  car.dash.fit(model==='duck'?car.inflatable.dress(shell,palette):bounds)
+  if(model==='duck'||shell)return
+  car[model].repaint(palette)
   car.root.traverse(node=>{
     if(!(node instanceof T.Mesh))return
     if(node.name==='rim')node.material.color.set(palette.rim)
@@ -443,6 +477,7 @@ export function applyPaint(id:number,{model:kind,skin,colors:palette}:Paint){
   })
 }
 const studio=new T.Scene()
+const studioLines=speedLines(studio)
 studio.background=new T.Color(0x121925)
 studio.fog=new T.Fog(0x121925,12,23)
 const rimLight=new T.DirectionalLight(0xb4daff,2.4)
@@ -488,23 +523,31 @@ for(let i=-4;i<=4;i++){
 studio.add(new T.Mesh(mergeGeometries(panels),new T.MeshBasicMaterial({vertexColors:true})))
 panels.length=0
 const studioCamera=new T.PerspectiveCamera(36,1,.1,150)
-export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number,zoom:number){
-  renderStudio(template(kind,skin).body,area.getBoundingClientRect(),yaw,zoom,.88)
+export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number,zoom:number,time=0,dt=0){
+  renderStudio(template(kind,skin).body,area.getBoundingClientRect(),yaw,zoom,.88,time,dt)
 }
-function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom:number,aim:number){
+function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom:number,aim:number,time=0,dt=0){
   if(!width||!height)return
   cars.forEach(({root},i)=>root.visible=i===0)
   const {root,body}=cars[0]
-  cars[0].showModel(model)
+  const distance=time*6
+  const phase=time*Math.PI/4
+  const turn=Math.sin(phase)**3
+  cars[0].showModel(model,distance,dt,!dt)
+  const dash=dt?T.MathUtils.smoothstep(time,.15,.45)*(1-T.MathUtils.smoothstep(Math.abs(Math.sin(phase)),.32,.72)):0
+  cars[0].dash.draw(dash,time)
+  studioLines(dash,time)
   for(const car of cars)car.trail(null,0)
-  cars[0].chassis.rotation.y=0
-  body.rotation.set(0,0,0)
+  cars[0].chassis.rotation.y=.36*turn
+  body.position.y=.047*Math.sin(distance*1.4)
+  body.rotation.set(-.085*dash,0,(model==='duck'?-.11:-.075)*turn)
   root.position.set(0,0,0)
   root.rotation.y=yaw
+  if(dt)root.translateX(-.42*Math.cos(phase)*Math.min(time,1))
   turntable.rotation.y=yaw+.7
   studioCamera.aspect=width/height
   // Fit narrow viewports optically so the car stays in front of the studio fog.
-  studioCamera.zoom=zoom*Math.min(1,studioCamera.aspect/1.18)
+  studioCamera.zoom=zoom*Math.min(1,studioCamera.aspect/1.18)*(1-.07*dash)
   studioCamera.updateProjectionMatrix()
   studioCamera.position.set(0,3.7,7.5)
   studioCamera.lookAt(0,aim,0)
@@ -544,6 +587,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     root.visible=i<race.cars.length
     entry.disc.visible=exit.disc.visible=false
   })
+  let chaseDash=0
   race.cars.forEach((c,i)=>{
     const {root,body,entry,exit}=cars[i]
     root.scale.setScalar(1)
@@ -591,8 +635,13 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     body.position.y=.047*Math.sin(c.d*1.4+i)+.22*Math.max(0,1-(race.tick-c.wallTick)/24)+(c.model==='duck' ? .72 : .24)*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
     const roll=c.model==='duck'?-.11:-.075
     body.rotation.z=T.MathUtils.damp(body.rotation.z,isBend(c.d)?roll:0,7,dt)
-    body.rotation.x=c.boost?-.06:0
+    const dash=c.dashLeft && !race.done && !Number.isFinite(c.time)
+      ? T.MathUtils.smoothstep(Math.min(race.dashDuration-c.dashLeft,c.dashLeft)/hz,0,.18):0
+    cars[i].dash.draw(dash,time)
+    if(mode===1 && i===id)chaseDash=dash
+    body.rotation.x=-Math.max(c.boost?.06:0,.085*dash)
   })
+  drawSpeedLines(chaseDash,race.tick/hz)
   const car=cars[id].root, aspect=camera.aspect
   if(mode===0){
     camera.fov=48
@@ -609,7 +658,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const delta=car.rotation.y-angle
     angle=snap?car.rotation.y:angle+Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-10*dt))
     const speed=race.cars[id].v
-    camera.fov=58+speed*.31
+    camera.fov=58+speed*.31+7*chaseDash
     const offset=new V(0,3.5,-7)
     const axis=new V(0,1,0)
     const spherical=new T.Spherical().setFromVector3(offset)
