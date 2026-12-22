@@ -1,0 +1,27 @@
+# 專案架構
+
+[遊戲入口](../src/main.ts) 載入樣式後呼叫 `runGame()`。[比賽控制器](../src/game/raceController.ts) 管理目前的比賽、播放時鐘、暫停、鏡頭與畫面切換。車庫、歷史紀錄和結算畫面透過傳入的 `start` 函式啟動比賽或重播。
+
+## 從功能找檔案
+
+| 想改的功能 | 從這裡開始 |
+| --- | --- |
+| 選車、零件、車庫預覽 | [garage.ts](../src/garage/garage.ts) |
+| 塗裝、造型 | [paintEditor.ts](../src/garage/paintEditor.ts) 和 [looks.ts](../src/garage/looks.ts) |
+| 賽道、車體、攝影機與視覺特效 | [rendering](../src/rendering/) 中的 scene.ts、forest.ts 和各車體模型 |
+| 比賽結算、回放時間軸 | [results.ts](../src/game/results.ts) 和 [timeline.ts](../src/game/timeline.ts) |
+| 紀錄、收藏、匯入匯出 | [history](../src/history/) 中的 historyDialog.ts、favorites.ts 和 exportDialog.ts |
+| 主播設定、頭像、配音播放 | [commentary](../src/commentary/) 中的 casterDialog.ts、casterEditor.ts 和 broadcast.ts |
+| 背景音樂、音效、語音混音 | [sound.ts](../src/audio/sound.ts) |
+| 主題、共用圖示、畫面樣式 | [ui](../src/ui/) 和 [樣式入口](../src/styles/style.css)，後者決定 CSS 載入順序 |
+
+## 模擬與重播
+
+[規則版本索引](../rulesets/index.ts) 載入比賽紀錄指定的版本。新比賽使用最新版，遊戲透過 `src/game/` 中的 race.ts、vehicles.ts、track.ts 等檔案引用。重播用保存的設定和亂數種子重跑，已發布的 [rulesets](../rulesets/README.md) 必須維持相容。
+
+## 執行環境與資料
+
+- [Vite 設定](../vite.config.mjs) 在開發與預覽時掛載 [SQLite 收藏](../server/favoritesDb.mjs) 和 [實況服務](../server/commentary.mjs)。收藏、主播卡與語音快取都放在本機 `data/`。
+- 直接提供 `dist/` 的靜態網站時，收藏使用瀏覽器儲存空間，沒有本機實況服務。最近比賽紀錄在兩種模式下都由瀏覽器保存。
+- [assets](../assets/) 存放程式引用的模型、貼圖與音訊。[public](../public/) 中的圖示與工作人員檔案會原樣複製到建置目錄。原始素材放在不入版控的 `origin/`。
+- [tools](../tools/) 收納平衡模擬、語音和音效工具。[tests](../tests/) 收納自動化測試與替身程式。[forest-review](../forest-review/) 保留賽道檢視工具與舊版重播基準。

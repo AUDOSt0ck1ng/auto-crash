@@ -76,9 +76,14 @@ npm run dev
 
 ## 開發與貢獻
 
+先看[專案架構](docs/architecture.md)找到要改的模組，再依[貢獻指南](CONTRIBUTING.md)準備工具和執行檢查。
 
 | 指令                | 用途                                        |
 | ----------------- | ----------------------------------------- |
+| `npm run lint` | 用 ESLint 檢查 TypeScript 和 JavaScript |
+| `npm run lint:py` | 透過 uvx 執行 Ruff 檢查 Python 工具 |
+| `npm run typecheck` | 只執行 TypeScript 型別檢查 |
+| `npm run test:browser` | 用 Chromium 驗證建置後的遊戲，首次執行前請先[安裝瀏覽器](CONTRIBUTING.md) |
 | `npm test`        | 執行自動化測試                                   |
 | `npm run build`   | 檢查 TypeScript 型別並建置到 `dist/`              |
 | `npm run preview` | 建置後在本機預覽，包含本機後端                           |
