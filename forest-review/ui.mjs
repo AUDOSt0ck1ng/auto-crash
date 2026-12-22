@@ -1,5 +1,5 @@
 import {chromium} from 'playwright-core'
-const browser=await chromium.launch({executablePath:process.env.LOCALAPPDATA+'/ms-playwright/chromium-1243/chrome-win64/chrome.exe',args:['--enable-unsafe-swiftshader']})
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']})
 try{
 for(const [device,width,height] of [['phone',390,844],['desktop',1280,720]]){
  const page=await browser.newPage({viewport:{width,height}})

@@ -45,7 +45,7 @@ export function parseRecord(value:unknown):RaceRecord{
 // Loads the record's own ruleset and builds the race once, so invalid settings fail before the replay starts.
 export async function checkRecord(record:RaceRecord){
   const sim=await simulator(record.config.version)
-  try{new sim.Race(structuredClone(record.config))}catch(error){throw Error('比賽設定無效：'+(error as Error).message)}
+  try{new sim.Race(structuredClone(record.config))}catch(error){throw Error('比賽設定無效：'+(error as Error).message,{cause:error})}
   return record
 }
 
