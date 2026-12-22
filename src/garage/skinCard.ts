@@ -1,9 +1,27 @@
-import {modelLooks,skins,findSkin,problems,type Skin,type Model} from './looks.ts'
+import type {Paint} from './paint.ts'
+import {starterId,modelLooks,skins,findSkin,problems,type Skin,type ShellPart} from './looks.ts'
 
 export type SkinCard=Skin & {version:1,revision:number,downloadUrl?:string,sourceUrl?:string}
 export type SkinRef=Pick<SkinCard,'id'|'model'|'name'|'author'|'revision'|'downloadUrl'|'sourceUrl'>
 const storage='auto-crash.skinCards'
 const library:SkinCard[]=[]
+const pigeonZones=['body','head','neck','feathers','stripe','tail','blush','beak','rim'] as const
+
+function parseShell(raw:unknown,zones:readonly string[]):ShellPart[]{
+  const bounded=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=4
+  const vector=(v:unknown)=>Array.isArray(v)&&v.length===3&&v.every(bounded)
+  if(!Array.isArray(raw)||!raw.length||raw.length>32)throw Error('模型部件數量無效')
+  return raw.map(part=>{
+    if(!part||!vector(part.at)||!vector(part.rotate)||typeof part.mirror!=='boolean'||
+      !Array.isArray(part.rings)||part.rings.length<3||part.rings.length>48)throw Error('模型部件格式錯誤')
+    const {at,rotate,mirror,rings}=part
+    for(const ring of rings){
+      if(!Array.isArray(ring)||ring.length!==5||!ring.slice(0,4).every(bounded)||
+        ring[2]<0||ring[3]<0||![...zones,'black','white'].includes(ring[4]))throw Error('模型截面格式錯誤')
+    }
+    return {at,rotate,mirror,rings}
+  })
+}
 
 function link(value:unknown,host:string){
   if(value===undefined||value==='')return undefined
@@ -29,26 +47,97 @@ export function parseSkinCard(raw:unknown):SkinCard{
   if(version!==1||typeof description!=='string'||description.length>200||
     typeof body!=='string'||!Object.hasOwn(modelLooks,body)||!Array.isArray(paintable)||
     !defaults||typeof defaults!=='object'||Array.isArray(defaults))throw Error('造型卡格式錯誤')
-  const zones=modelLooks[body].paintable
+  const {shell}=raw as SkinCard
+  if(shell!==undefined&&(body!=='duck'||ref.model!=='duck'))throw Error('充氣模型僅適用於橡皮鴨')
+  const zones:Skin['paintable']=shell!==undefined?paintable:body==='duck'&&paintable.includes('beak')?pigeonZones:modelLooks[body].paintable
   if(paintable.length!==zones.length||!zones.every(z=>paintable.includes(z)&&typeof defaults[z]==='string'))
     throw Error('可塗裝區域須符合車身')
-  const card:SkinCard={...ref,version,description:description.trim(),body,paintable:[...zones],defaults:{...defaults}}
+  if(paintable.some(z=>typeof z!=='string'))throw Error('模型色區格式錯誤')
+  const card:SkinCard={...ref,version,description:description.trim(),body,paintable:[...zones],defaults:{...defaults},
+    ...(shell===undefined?{}:{shell:parseShell(shell,zones)})}
   const issue=problems([card])[0]
   if(issue)throw Error(issue)
   return card
 }
+export function saveVariant(paint:Paint,name:string,id='local-'+crypto.randomUUID()){
+  const base=paint.skin?findSkin(paint.skin):undefined
+  const look=base??modelLooks[paint.model]
+  const card=parseSkinCard({id,name,version:1,revision:1,model:paint.model,body:look.body,
+    paintable:look.paintable,defaults:paint.colors,shell:base?.shell})
+  installSkin(card)
+  return card
+}
+
+// Preserve old car-specific colours as reusable skins. Stable IDs avoid duplicates on reload.
+export function asLook(paint:Paint,name:string){
+  const skin=paint.skin??starterId(paint.model)
+  const look=findSkin(skin)!
+  if(look.paintable.every(z=>look.defaults[z]===paint.colors[z]))return {...paint,skin}
+  const values=look.paintable.map(z=>paint.colors[z]).join('')
+  let hash=0
+  for(const c of skin+values)hash=(Math.imul(hash,31)+c.charCodeAt(0))>>>0
+  const id='legacy-'+paint.model+'-'+hash.toString(36)
+  const existing=installed(id)
+  if(existing&&(existing.model!==paint.model||existing.shell!==look.shell&&JSON.stringify(existing.shell)!==JSON.stringify(look.shell)||
+    existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
+    return {...paint,skin:saveVariant(paint,name.slice(0,40)).id}
+  }
+  if(!existing)saveVariant(paint,name.slice(0,40),id)
+  return {...paint,skin:id}
+}
+// Preview an embedded skin without persisting it until the player saves the card.
+let staged:SkinCard|undefined
 export function installed(id:string){
-  return library.find(s=>s.id===id)
+  return staged?.id===id?staged:library.find(s=>s.id===id)
+}
+export function stageSkin(skin:SkinCard){
+  const existing=findSkin(skin.id)
+  if(existing){
+    if(!sameSkin(existing,skin))throw Error('本機已有同 ID 的不同造型，未覆蓋原有收藏。')
+    return
+  }
+  staged=skin
+  skins.push(skin)
+}
+export function clearPreview(){
+  if(!staged)return
+  skins.splice(skins.indexOf(staged),1)
+  staged=undefined
+}
+export function savePreview(){
+  if(!staged)return
+  localStorage.setItem(storage,JSON.stringify([...library,staged]))
+  library.push(staged)
+  staged=undefined
+}
+export function sameSkin(a:Skin,b:Skin){
+  const content=(skin:Skin)=>JSON.stringify({...skin,sourceUrl:undefined,downloadUrl:undefined})
+  return content(a)===content(b)
 }
 export function installSkin(card:SkinCard,persist=true){
   const existing=findSkin(card.id)
   if(existing){
-    if(JSON.stringify(existing)===JSON.stringify(card))return
+    // A file and its Discussion can carry identical content with different links.
+    if(sameSkin(existing,card)){
+      if(persist&&card.sourceUrl&&!installed(card.id)?.sourceUrl){
+        const updated={...existing,sourceUrl:card.sourceUrl}
+        localStorage.setItem(storage,JSON.stringify(library.map(s=>s===existing?updated:s)))
+        Object.assign(existing,updated)
+      }
+      return
+    }
     throw Error('已有同 ID 的不同造型，請使用其他 ID')
   }
   if(persist)localStorage.setItem(storage,JSON.stringify([...library,card]))
   library.push(card)
   skins.push(card)
+}
+export function uninstallSkin(id:string){
+  const card=installed(id)
+  if(!card)return
+  localStorage.setItem(storage,JSON.stringify(library.filter(s=>s!==card)))
+  library.splice(library.indexOf(card),1)
+  skins.splice(skins.indexOf(card),1)
 }
 export function restoreSkins(){
   try{
@@ -57,22 +146,4 @@ export function restoreSkins(){
       try{installSkin(parseSkinCard(raw),false)}catch{ /* Skip invalid entries independently. */ }
     }
   }catch{ /* Built-in skins remain available. */ }
-}
-export async function downloadSkin(url:string,model?:Model){
-  const address=link(url,'raw.githubusercontent.com')
-  if(!address)throw Error('請輸入 GitHub Raw 網址')
-  const res=await fetch(address,{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)})
-  if(!res.ok||!res.body)throw Error('下載失敗，請確認網址與檔案權限')
-  const reader=res.body.getReader(),bytes=new Uint8Array(16384)
-  let length=0
-  for(;;){
-    const {done,value}=await reader.read()
-    if(done)break
-    if(length+value.length>bytes.length){await reader.cancel();throw Error('造型卡上限為 16 KB')}
-    bytes.set(value,length)
-    length+=value.length
-  }
-  const card=parseSkinCard(JSON.parse(new TextDecoder().decode(bytes.subarray(0,length))))
-  if(model!==undefined&&card.model!==model)throw Error('造型與車款不符')
-  return {...card,downloadUrl:address}
 }

@@ -1,8 +1,32 @@
+import {execFile} from 'node:child_process'
 const client_id='Iv23lixGpbQ5OfxVBHf5'
 
 // GitHub's device endpoints require a server. Never proxy arbitrary URLs or refresh tokens.
 export function githubLoginPlugin(){
   function setup(server){
+    // Fixed read-only queries against public discussions. Never proxy caller GraphQL or credentials.
+    server.middlewares.use('/api/github/community',(req,res)=>{
+      const params=new URL(req.url,'http://localhost').searchParams
+      const number=params.get('number'),after=params.get('after')||''
+      res.setHeader('Content-Type','application/json')
+      if(req.method!=='GET'||req.headers['x-auto-crash']!=='community'||
+        (number!==null&&!/^[1-9]\d{0,8}$/.test(number))||!/^[a-zA-Z0-9+/=_-]{0,256}$/.test(after)){
+        res.writeHead(400).end('{}')
+        return
+      }
+      const fields='number title body author{login}'
+      const selection=number?'discussion(number:'+number+'){'+fields+'}':
+        'discussions(first:12,after:'+JSON.stringify(after||null)+',orderBy:{field:UPDATED_AT,direction:DESC}){nodes{'+fields+'} pageInfo{hasNextPage endCursor}}'
+      const query='{repository(owner:"AUDOSt0ck1ng",name:"auto-crash"){isPrivate discussionCategories(first:25){nodes{name slug}} '+selection+'}}'
+      execFile('gh',['api','graphql','--hostname','github.com','-f','query='+query],{windowsHide:true,timeout:15000,maxBuffer:4000000},(error,out)=>{
+        try{
+          if(error)throw error
+          const repo=JSON.parse(out).data.repository
+          if(repo.isPrivate!==false)throw Error()
+          res.end(JSON.stringify(repo))
+        }catch{res.writeHead(503).end('{}')}
+      })
+    })
     server.middlewares.use('/api/github/device',async(req,res)=>{
       res.setHeader('Cache-Control','no-store')
       res.setHeader('Content-Type','application/json')

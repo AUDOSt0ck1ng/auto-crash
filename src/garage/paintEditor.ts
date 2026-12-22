@@ -1,7 +1,8 @@
 import {defaultPaint,labels,parsePaint,zones,type Model,type Paint} from './paint'
 import {applyPaint} from '../rendering/scene'
 import {models} from '../game/vehicles'
-import {template,fits} from './looks'
+import {asLook,saveVariant} from './skinCard'
+import {starterId,template,fits,findSkin} from './looks'
 
 const presets=[
   ['草莓牛奶','#ff83aa','#fff5e6'],
@@ -11,59 +12,48 @@ const presets=[
   ['賽博龐克','#8738e0','#2cffff'],
   ['違規停車','#ffce17','#1d2330']
 ]
-// The model's own paint and each skin's colours are kept apart, so neither overwrites the other.
-const key=(model:Model,skin?:string)=>'auto-crash.paint.'+model+(skin===undefined?'':'.'+skin)
-const saved=new Map<string,Paint>()
-export function playerPaint(model:Model,skin?:string){
-  const id=key(model,skin)
-  if(!saved.has(id)){
-    let paint=defaultPaint(model,skin)
-    try{
-      const raw=localStorage.getItem(id)
-      if(raw)paint=parsePaint(JSON.parse(raw),model,skin)
-    }catch{ /* A damaged or unavailable store does not block the game. */ }
-    saved.set(id,paint)
-  }
-  return saved.get(id)!
-}
-
-// The skin the player wears on each model; none means the model's own paint.
 const skinKey=(model:Model)=>'auto-crash.skin.'+model
 export function playerSkin(model:Model){
+  let id:string|null=null
   try{
-    const skin=localStorage.getItem(skinKey(model))
-    // A skin that was removed or belongs to another model falls back to the model's paint.
-    return skin!==null && fits(skin,model)?skin:undefined
-  }catch{return undefined}
+    id=localStorage.getItem(skinKey(model))
+    const skin=id&&fits(id,model)?id:undefined
+    const legacy='auto-crash.paint.'+model+(skin?'.'+skin:'')
+    const raw=localStorage.getItem(legacy)
+    if(raw){
+      const look=asLook(parsePaint(JSON.parse(raw),model,skin),models[model].name+' · 舊配色')
+      localStorage.setItem(skinKey(model),look.skin)
+      localStorage.removeItem(legacy)
+      return look.skin
+    }
+    return skin??starterId(model)
+  }catch{return id&&fits(id,model)?id:starterId(model)}
 }
-export function setPlayerSkin(model:Model,skin?:string){
-  if(skin!==undefined && !fits(skin,model))throw new RangeError('造型不屬於這個車款')
+export function setPlayerSkin(model:Model,skin:string){
+  if(!fits(skin,model))throw new RangeError('造型不屬於這個車款')
   try{
-    if(skin===undefined)localStorage.removeItem(skinKey(model))
-    else localStorage.setItem(skinKey(model),skin)
+    localStorage.setItem(skinKey(model),skin)
     return true
   }catch{return false}
 }
-// What the player's car looks like on this model: the chosen skin's colours, else the paint.
-export const playerLook=(model:Model)=>playerPaint(model,playerSkin(model))
+export const playerLook=(model:Model)=>defaultPaint(model,playerSkin(model))
 
-export function storePaint(paint:Paint){
-  const id=key(paint.model,paint.skin)
-  localStorage.setItem(id,JSON.stringify(paint))
-  saved.set(id,paint)
-}
-export function editPaint(panel:HTMLElement,model:Model,skin:string|undefined,back:(paint?:Paint,original?:Paint)=>void,initial?:Paint,original?:Paint){
+export function editPaint(panel:HTMLElement,initial:Paint,back:(paint?:Paint)=>void){
+  const {model,skin}=initial
   panel.innerHTML=`
-      <div class="paintRow"><strong>${models[model].name} · 編輯塗裝</strong><button id="cancelPaint">取消</button></div>
+      <div class="paintRow"><strong>${models[model].name} · 新增造型</strong><button id="cancelPaint">取消</button></div>
+      <label class="variantName">造型名稱<input maxlength="40" required></label>
       <div class="presets"></div>
       <div class="zones"></div>
       <div class="paintRow"><button id="shuffle">隨機配色</button><button id="resetPaint">恢復預設</button></div>
       <small role="status"></small>
-      <button id="savePaint" class="go">儲存塗裝</button>
+      <button id="savePaint" class="go">另存新造型</button>
     `
   const status=panel.querySelector<HTMLElement>('[role=status]')!
   const button=(id:string)=>panel.querySelector<HTMLButtonElement>('#'+id)!
-  let draft=structuredClone(initial??playerPaint(model,skin))
+  const name=panel.querySelector<HTMLInputElement>('.variantName input')!
+  name.value=(findSkin(skin!)!.name.slice(0,35)+' · 改色')
+  let draft=structuredClone(initial)
   const controls=zones(model,skin).map(zone=>{
     const label=document.createElement('label')
     label.innerHTML=`<input type="color"><span>${labels[zone]}<small></small></span>`
@@ -96,15 +86,15 @@ export function editPaint(panel:HTMLElement,model:Model,skin:string|undefined,ba
   }
   if(skin)button('resetPaint').textContent='重置造型原色'
   button('resetPaint').onclick=()=>{
-    draft=original?structuredClone(original):defaultPaint(model,skin)
+    draft=defaultPaint(model,skin)
     update()
   }
-  if(initial)button('savePaint').textContent=skin?'帶回特殊外觀預覽':'帶回車輛卡預覽'
   button('savePaint').onclick=()=>{
-    if(initial){back(draft,original);return}
-    try{storePaint(draft)}
-    catch{status.textContent='無法儲存，請檢查瀏覽器儲存設定';return}
-    back(draft)
+    if(!name.value.trim()){status.textContent='請輸入造型名稱';name.focus();return}
+    try{
+      const saved=saveVariant(draft,name.value)
+      back(defaultPaint(model,saved.id))
+    }catch(error){status.textContent='無法儲存造型。'+String(error)}
   }
   button('cancelPaint').onclick=()=>back()
   update()

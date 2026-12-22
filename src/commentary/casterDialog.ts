@@ -1,3 +1,4 @@
+import {helpHint} from '../ui/helpHint'
 import {type RaceConfig} from '../game/race'
 import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,saveCard,pickedCard,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
 import {StaffRoom} from './staffRoom'
@@ -24,23 +25,13 @@ export function askCaster(then:()=>void){
     then()
   })
 }
-// A "?" that explains on hover or focus; by default, that commentary calls a paid model.
-function costHint(tip='等一下是真的會花錢烙人的'){
-  const hint=document.createElement('span')
-  hint.className='costHint'
-  hint.tabIndex=0
-  hint.textContent='?'
-  hint.dataset.tip=tip
-  hint.setAttribute('aria-label',hint.dataset.tip)
-  return hint
-}
 // Redraws the menu's on/off switch; the settings dialog switches commentary too.
 let showCasterToggle=()=>{}
 // The menu only switches commentary on and off; the caster and files live in their own dialog.
 export function casterMenu(){
   const toggle=main.querySelector<HTMLButtonElement>('#casterToggle')
   if(!toggle)return
-  toggle.parentElement!.querySelector('small')!.append(costHint())
+  toggle.parentElement!.querySelector('small')!.append(helpHint('等一下是真的會花錢烙人的'))
   const show=()=>{
     const {on}=casterSettings()
     toggle.setAttribute('aria-pressed',String(on))
@@ -114,7 +105,7 @@ export function casterDialog(){
   const card=()=>pickedCard(casterStatus)
   const pickedDub=()=>casterStatus?.dubs.find(d=>d.name===card()?.dub)
   const simplify=dialog.querySelector<HTMLButtonElement>('#casterSimplify')!
-  simplify.after(costHint('送給生成模型唸的台詞先轉成簡體，給唸繁體常唸錯的模型用；字幕不變'))
+  simplify.after(helpHint('送給生成模型唸的台詞先轉成簡體，給唸繁體常唸錯的模型用；字幕不變'))
   // On: the voice reads Simplified text (some models misread Traditional); subtitles stay as written.
   const simplifyOn=()=>card()?.simplify===true
   // What keeps the card from calling races, or why a change was not kept.
@@ -229,7 +220,7 @@ export function casterDialog(){
   // The server looked the voices up when it started; this asks it to look again (a new VoiceStudio
   // voice or model, a newly installed Windows voice, a VoiceStudio started later).
   const refresh=dialog.querySelector<HTMLButtonElement>('#casterRefresh')!
-  refresh.after(costHint('語音清單在伺服器啟動時就查好了；在 VoiceStudio 新增聲音、換模型，或裝了新的 Windows 語音後，按這裡重新查詢'))
+  refresh.after(helpHint('語音清單在伺服器啟動時就查好了；在 VoiceStudio 新增聲音、換模型，或裝了新的 Windows 語音後，按這裡重新查詢'))
   refresh.onclick=()=>{
     refresh.disabled=true
     refresh.classList.add('busy')
@@ -316,7 +307,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
       const sorry=room?.sorry()
       const marquee=wait.querySelector('.marquee span')!
       marquee.textContent=redo?'重做失敗，原本的實況已保留':sorry?.text||'這場改為無轉播'
-      const hint=costHint(redo?`重做實況失敗，原本的實況已保留，這場改為無轉播。錯誤訊息：${(error as Error).message}`
+      const hint=helpHint(redo?`重做實況失敗，原本的實況已保留，這場改為無轉播。錯誤訊息：${(error as Error).message}`
         :`轉播講稿生成失敗，這場改為無轉播。可能原因：LLM 的使用額度已用完，或 agent 執行時發生錯誤。錯誤訊息：${(error as Error).message}`)
       hint.classList.add('reason')
       wait.querySelector('.marquee')!.after(hint)

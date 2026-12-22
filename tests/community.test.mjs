@@ -1,0 +1,65 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {parseCarCard,carPaint,hasCarSkin} from '../src/garage/carCard.ts'
+import {defaultPaint} from '../src/garage/paint.ts'
+import {parseSkinCard} from '../src/garage/skinCard.ts'
+import {discussions,readPost,threadNumber,thumbnail} from '../src/garage/post.ts'
+
+test('v2 cards store only a model and a skin reference alongside metadata',()=>{
+  const card={version:2,name:'Sunny',model:'duck',skin:{id:'starter-duck'}}
+  assert.deepEqual(parseCarCard({...card,author:' ',description:'',paint:{},definition:{}}),card)
+  assert.deepEqual(carPaint(card),defaultPaint('duck','starter-duck'))
+  const skin={id:'cloud',name:'Cloud',revision:2}
+  const custom=parseCarCard({...card,skin:{...skin,author:'',model:'duck'}})
+  assert.deepEqual(custom.skin,skin)
+  assert.equal(hasCarSkin(custom),false)
+  assert.throws(()=>carPaint(custom))
+  for(const bad of [{version:1},{model:'jeep'},{skin:null},{skin:{id:'unknown'}},{skin:{...skin,revision:0}}])
+    assert.throws(()=>parseCarCard({...card,...bad}))
+})
+
+test('discussion links and Markdown accept only project threads and bounded JSON blocks',()=>{
+  assert.equal(threadNumber(discussions+'/42#discussioncomment-1'),42)
+  for(const url of [discussions+'/0',discussions+'/new',discussions+'/42/other',discussions.replace('github.com','github.com.example')+'/42'])
+    assert.equal(threadNumber(url),undefined)
+  const block=data=>['intro','```json',JSON.stringify(data),'```','end'].join('\r\n')
+  const raw={name:'城市鴿',description:'test'}
+  assert.deepEqual(readPost(block(raw)),raw)
+  assert.throws(()=>readPost(JSON.stringify(raw)))
+  assert.throws(()=>readPost(block({...raw,description:'鴿'.repeat(9000)})))
+  assert.equal(thumbnail('<!-- auto-crash-preview https://example.com/pixel -->'),undefined)
+  assert.equal(thumbnail('<!-- auto-crash-preview data:image/webp;base64,AAAA -->'),'data:image/webp;base64,AAAA')
+})
+
+test('standalone shell geometry survives a round trip and rejects malformed sections',()=>{
+  const part={at:[0,0,0],rotate:[0,0,0],mirror:false,rings:[[0,0,0,0,'body'],[1,0,1,1,'body'],[2,0,0,0,'white']]}
+  const raw={name:'Cloud',model:'duck',body:'duck',version:1,revision:1,id:'cloud',shell:[part],
+    paintable:['body','rim'],defaults:{body:'#cccccc',rim:'#ffaabb'}}
+  const skin=parseSkinCard(raw)
+  assert.deepEqual(parseSkinCard(JSON.parse(JSON.stringify(skin))),skin)
+  for(const bad of [{shell:[]},{shell:Array(33).fill(part)},{model:'standard'},
+    {shell:[{...part,at:[Infinity,0,0]}]},{shell:[{...part,rings:[...part.rings,[1,1,1,1,'bill']]}]}])
+    assert.throws(()=>parseSkinCard({...raw,...bad}))
+})
+
+test('all models have selectable starter skins and legacy colours become reusable skins',async t=>{
+  const {asLook,installed,uninstallSkin}=await import('../src/garage/skinCard.ts')
+  const {modelLooks,starterId}=await import('../src/garage/looks.ts')
+  const storage=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{setItem(){}}})
+  t.after(()=>{
+    if(storage)Object.defineProperty(globalThis,'localStorage',storage)
+    else delete globalThis.localStorage
+  })
+  for(const model of Object.keys(modelLooks)){
+    const old=defaultPaint(model)
+    assert.equal(asLook(old,'test').skin,starterId(model))
+    old.colors.body='#123456'
+    const variant=asLook(old,'test')
+    assert.equal(asLook(old,'another card').skin,variant.skin)
+    assert.equal(installed(variant.skin).body,model)
+    assert.deepEqual(defaultPaint(model,variant.skin).colors,old.colors)
+    assert.notEqual(defaultPaint(model,starterId(model)).colors.body,'#123456')
+    uninstallSkin(variant.skin)
+  }
+})

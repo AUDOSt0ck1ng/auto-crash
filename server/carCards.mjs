@@ -43,7 +43,7 @@ export function carCardsPlugin(root='data/cars'){
       req.setEncoding('utf8')
       for await(const chunk of req){
         raw+=chunk
-        if(raw.length>16384)return send(413,{error:'車輛卡過大'})
+        if(Buffer.byteLength(raw)>16384)return send(413,{error:'車輛卡過大'})
       }
       const card=parseCarCard(JSON.parse(raw))
       if(create)mkdirSync(dir,{recursive:true})

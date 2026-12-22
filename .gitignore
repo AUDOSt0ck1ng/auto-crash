@@ -32,3 +32,4 @@ forest-review/*.jpg
 __pycache__/
 .venv/
 .ruff_cache/
+/example/

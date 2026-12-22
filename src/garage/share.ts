@@ -1,22 +1,19 @@
-import {directShare} from './github'
+import {lookThumbnail} from '../rendering/scene'
+import {discussions} from './post'
+import {community,directShare} from './github'
 import {models} from '../game/vehicles'
 import {findSkin} from './looks'
-import type {CarCard} from './carCard'
-import {parseSkinCard,type SkinRef,type SkinCard} from './skinCard'
+import {carPaint,packCar,type CarCard} from './carCard'
 import type {Paint} from './paint'
 
-export const discussions='https://github.com/AUDOSt0ck1ng/auto-crash/discussions'
+export {discussions}
 
-function summary(title:string,lines:string[],create=false){
+function summary(title:string,lines:string[]){
   const dialog=document.createElement('dialog')
   dialog.className='exportSummary'
   dialog.setAttribute('aria-label',title)
   dialog.innerHTML=`<form>
     <strong></strong><ul></ul>
-    ${create?`<label>造型名稱<input required name="name" maxlength="40"></label>
-      <label>作者<input name="author" maxlength="40" placeholder="選填"></label>
-      <label>簡介<input name="description" maxlength="200" placeholder="選填"></label>`:''}
-    <small role="status"></small>
     <div class="paintRow"><button type="button">取消</button><button class="go" type="submit">匯出</button></div>
     <button class="sharePost">分享到 GitHub</button>
   </form>`
@@ -34,73 +31,102 @@ function summary(title:string,lines:string[],create=false){
   return dialog
 }
 
-function output(dialog:HTMLDialogElement,event:SubmitEvent,data:CarCard|SkinCard){
+function output(dialog:HTMLDialogElement,event:SubmitEvent,data:CarCard,preview:Paint,cardId:string){
+  const json=JSON.stringify(data)
   if(event.submitter?.classList.contains('sharePost')){
-    const car='paint' in data
-    const type=car?'車輛卡':'特殊外觀'
-    const model=models[car?data.paint.model:data.model].name
-    const title='【'+type+'】'+data.name+' · '+model
-    const body='適用車款：'+model+'\n\n請將下方 JSON 儲存為 .json 檔，在格納庫選擇「'+
-      (car?'匯入車輛卡':'匯入造型')+'」。\n\n```json\n'+JSON.stringify(data,null,2)+'\n```'
+    const type='車輛卡'
+    const category='車輛卡分享'
+    const model=models[data.model].name
+    const title='【'+type+'】'+data.name.replace(/[\r\n]/g,' ')+'｜'+model
+    const picture=lookThumbnail(preview,preview)
+    const clean=(text:string)=>text.replace(/[<>`\\[\]\r\n]/g,' ').replaceAll('@','＠')
+    const ref=data.skin
+    const details=['造型 · '+clean(ref?.name??findSkin(data.skin.id)!.name),ref?.author&&'造型作者 · '+clean(ref.author),ref?.sourceUrl,ref?.downloadUrl]
+    const body=['適用車款 · '+model,'作者 · '+clean(data.author||'未署名'),...details,clean(data.description??''),
+      '在格納庫的「瀏覽社群」貼上本篇網址即可匯入，也可將下方 JSON 存成檔案。',
+      '歡迎在留言附上車輛照片。',
+      '<details><summary>作品 JSON</summary>','```json\n'+json.replaceAll('`','\\u0060')+'\n```','</details>',
+      picture.startsWith('data:image/webp;')&&picture.length<=40000?'<!-- auto-crash-preview '+picture+' -->':''].filter(Boolean).join('\n\n')
     dialog.setAttribute('aria-label','分享到 GitHub')
-    dialog.innerHTML=`<strong>分享到 GitHub</strong>
-      <p>請確認作者、簡介及配色都可以公開，再選擇手動發文或遊戲內直接發布。</p>
-      <label>標題<input readonly></label>
-      <label>內文<textarea readonly rows="7"></textarea></label>
-      <strong>手動發文</strong><p>複製內文，前往 GitHub 貼上並發布，無須授權遊戲。</p>
-      <button id="copyPost">複製內文</button> <small role="status"></small>
-      <div class="paintRow"><button>關閉</button><a target="_blank" rel="noopener noreferrer">前往 GitHub 發文 ↗</a></div>`
-    const heading=dialog.querySelector('input')!
-    heading.value=title
-    heading.onclick=()=>heading.select()
+    dialog.classList.add('shareSheet')
+    dialog.innerHTML=`<div class="galleryHead"><strong>分享到 GitHub</strong>
+        <button aria-label="關閉" title="關閉">×</button></div>
+      <div class="shareGrid">
+        <div class="sharePreview">
+          <img alt="社群作品預覽">
+          <div class="shareCaption"><span></span><a download="preview.webp">下載預覽圖 ↓</a></div>
+          <strong></strong><p></p>
+          <small></small>
+        </div>
+        <div class="shareTools">
+          <div class="manualPost">
+            <strong>手動發文</strong>
+            <p>複製內文，到 GitHub 貼上並發布。</p>
+            <div class="manualActions">
+              <button id="copyPost" aria-label="複製內文" title="複製內文">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <g><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></g>
+                  <path class="copiedMark" d="m4 12 5 5L20 6"/>
+                </svg>
+              </button>
+              <a target="_blank" rel="noopener noreferrer">前往 GitHub 發文 ↗</a>
+            </div>
+            <small role="status"></small>
+          </div>
+          <details><summary></summary><textarea aria-label="完整貼文內文" readonly rows="6"></textarea></details>
+        </div>
+      </div>`
+    const pic=dialog.querySelector('img')!
+    pic.src=picture
+    dialog.querySelector<HTMLAnchorElement>('a[download]')!.href=picture
+    dialog.querySelector('.shareCaption span')!.textContent=type+' · '+model
+    dialog.querySelector('.sharePreview strong')!.textContent=data.name
+    dialog.querySelector('.sharePreview p')!.textContent=data.description??''
+    dialog.querySelector('.sharePreview small')!.textContent=['作者 · '+(data.author||'未署名'),...details].filter(Boolean).join('\n')
+    const full=dialog.querySelector('details')!
+    full.querySelector('summary')!.textContent='完整內文（含 JSON '+(new Blob([json]).size/1024).toFixed(1)+' KB）'
     const content=dialog.querySelector('textarea')!
     content.value=body
-    const status=dialog.querySelector('small')!
-    dialog.querySelector<HTMLButtonElement>('#copyPost')!.onclick=async()=>{
-      try{await navigator.clipboard.writeText(body);status.textContent='已複製內文'}
-      catch{content.select();status.textContent='請手動複製選取的內文'}
+    const status=dialog.querySelector('.manualPost small')!
+    const copy=dialog.querySelector<HTMLButtonElement>('#copyPost')!
+    copy.onclick=async()=>{
+      try{
+        await navigator.clipboard.writeText(body)
+        status.textContent='已複製內文'
+        copy.classList.add('copied')
+      }catch{
+        full.open=true
+        content.select()
+        copy.classList.remove('copied')
+        status.textContent='已選取內文，請手動複製'
+      }
     }
-    dialog.querySelector<HTMLButtonElement>('.paintRow button')!.onclick=()=>dialog.close()
-    dialog.querySelector('a')!.href=discussions+'/new?category=show-and-tell&title='+encodeURIComponent(title)
-    directShare(dialog,title,body)
-    heading.focus()
+    dialog.querySelector<HTMLButtonElement>('.galleryHead button')!.onclick=()=>dialog.close()
+    const manual=dialog.querySelector<HTMLAnchorElement>('a[target]')!
+    const setCategory=(slug:string)=>manual.href=discussions+'/new?category='+encodeURIComponent(slug)+'&title='+encodeURIComponent(title)
+    setCategory('show-and-tell')
+    void community().then(repo=>{
+      const found=repo.discussionCategories.nodes.find(c=>c.name===category)
+      if(found)setCategory(found.slug)
+    }).catch(()=>{})
+    directShare(dialog,title,body,category,{cardId})
+    dialog.scrollTop=0
+    dialog.querySelector<HTMLButtonElement>('.galleryHead button')!.focus({preventScroll:true})
     return
   }
   const link=document.createElement('a')
   link.download=data.name+'.json'
-  link.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data,null,2))
+  link.href='data:application/json;charset=utf-8,'+encodeURIComponent(json)
   link.click()
   dialog.close()
 }
 
-export function exportCar(card:CarCard & {skinRef?:SkinRef}){
-  const lines=[card.name+' · '+models[card.paint.model].name,'原車塗裝']
-  if(card.applied&&card.special?.skin){
-    lines.push('特殊造型「'+findSkin(card.special.skin)?.name+'」與自訂配色')
-    if(card.skinRef)lines.push(card.skinRef.downloadUrl?'缺少造型時，可從連結下載。':'請一併分享原始造型檔，方便對方匯入。')
-  }else lines.push('不含特殊造型與造型配色。')
+export function exportCar(card:CarCard,cardId:string){
+  const lines=[card.name+' · '+models[card.model].name,'外觀 · '+(card.skin?.name??findSkin(card.skin.id)!.name)]
+  if(card.skin.revision)lines.push('已包含完整造型，匯入時會一併收藏。')
   const dialog=summary('匯出車輛卡',lines)
   dialog.querySelector('form')!.onsubmit=e=>{
     e.preventDefault()
-    output(dialog,e,card)
-  }
-}
-
-export function exportLook(paint:Paint,source?:SkinCard){
-  const look=findSkin(paint.skin!)!
-  const dialog=summary('匯出造型',[
-    '支援車款 · '+models[paint.model].name,
-    source?'「'+source.name+'」的原始造型與原色':'以目前預覽配色建立新造型，作為造型原色。',
-    '不含車輛卡與原車塗裝。'
-  ],!source)
-  const form=dialog.querySelector('form')!
-  if(!source)form.querySelector('input')!.value=look.name
-  form.onsubmit=e=>{
-    e.preventDefault()
-    try{
-      const data=source??parseSkinCard({...Object.fromEntries(new FormData(form)),version:1,revision:1,
-        id:'local-'+crypto.randomUUID(),model:paint.model,body:look.body,paintable:look.paintable,defaults:paint.colors})
-      output(dialog,e,data)
-    }catch(error){dialog.querySelector('small')!.textContent=String(error)}
+    output(dialog,e,packCar(card),carPaint(card),cardId)
   }
 }

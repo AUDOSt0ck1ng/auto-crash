@@ -1,3 +1,5 @@
+import {paintBird} from './bird'
+import {buildShell} from './inflatableShell'
 import {jeepBody} from './jeep'
 import * as T from 'three'
 import {carShell} from './carShell'
@@ -9,7 +11,7 @@ import {active as rules} from '../../rulesets/index.ts'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {random,hz,type Race} from '../game/race'
-import {modelLooks,template,type Body} from '../garage/looks'
+import {findSkin,type ShellPart,modelLooks,template,type Body} from '../garage/looks'
 import {straight,radius,length,forest,gridPosition,sample,isBend,runway} from '../game/track'
 import {buildForest} from './forest'
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff']
@@ -132,7 +134,26 @@ function duckBody(base:T.Group,accent:Color){
   body.traverse(node=>{
     if(node instanceof T.Mesh)node.material=node.material.clone()
   })
-  base.add(body)
+  const pivot=new T.Group()
+  base.add(pivot)
+  pivot.add(body)
+  let shell:ReturnType<typeof buildShell>|undefined
+  function dress(parts:ShellPart[]|undefined,palette:Paint['colors']){
+    if(shell?.parts!==parts){
+      if(shell){
+        pivot.remove(shell.mesh)
+        shell.dispose()
+      }
+      shell=parts?buildShell(parts):undefined
+      if(shell)pivot.add(shell.mesh)
+    }
+    body.visible=!shell
+    if(shell)shell.repaint(palette)
+    else body.traverse(node=>{if(node instanceof T.Mesh)paintBird(node,palette)})
+    pivot.rotation.z=pivot.position.x=0
+    fold=lean=0
+    animate(0,0,false,0,0,0,0,0)
+  }
   box(base,dark,0,.62,0,1.72,.24,2.56,.11)
   for(const s of [-1,1])box(base,0xff3349,s*.59,.63,-1.29,.36,.15,.1,.04)
   box(base,accent,0,.6,-1.31,.58,.1,.07,.03)
@@ -141,12 +162,14 @@ function duckBody(base:T.Group,accent:Color){
     if(node instanceof T.Mesh && node.morphTargetInfluences)shapes.push(node)
   })
   let fold=0,lean=0
-  return (loss:number,speed:number,dash:boolean,time:number,dt:number,wobble:number,brake:number,turn:number)=>{
+  return {dress,animate}
+  function animate(loss:number,speed:number,dash:boolean,time:number,dt:number,wobble:number,brake:number,turn:number){
     const flutter=loss*Math.min(1,speed/35)
     fold=loss===0?0:T.MathUtils.lerp(fold,loss*(dash?1:-brake*.28),1-Math.exp(-12*dt))
     lean=loss===0?0:T.MathUtils.damp(lean,turn*flutter,8,dt)
-    body.rotation.z=wobble+.045*flutter*Math.sin(14*time)+lean*.10
-    body.position.x=.72*Math.sin(body.rotation.z)
+    pivot.rotation.z=wobble+.045*flutter*Math.sin(14*time)+lean*.10
+    pivot.position.x=.72*Math.sin(pivot.rotation.z)
+    if(shell)return shell.deform(loss,fold+.08*flutter*Math.sin(19*time))
     const stage=loss*4
     for(const mesh of shapes){
       const weights=mesh.morphTargetInfluences!,keys=mesh.morphTargetDictionary!
@@ -411,18 +434,12 @@ export function applyPaint(id:number,{model:kind,skin,colors:palette}:Paint){
   const car=cars[id], model=template(kind,skin).body
   worn[id]={model:kind,body:model}
   colors[id]=palette.body
-  if(model!=='duck')car[model].repaint(palette)
+  if(model==='duck')car.inflatable.dress(skin?findSkin(skin)?.shell:undefined,palette)
+  else car[model].repaint(palette)
   car.root.traverse(node=>{
     if(!(node instanceof T.Mesh))return
     if(node.name==='rim')node.material.color.set(palette.rim)
     if(model==='agile' && (node.name==='wing'||node.name==='wingLight'||node.name==='body'))node.material.color.set(palette[node.name])
-    if(model==='duck'){
-      const name=node.material.name
-      if(['Body','Tail','Wing.L','Wing.R'].includes(name))
-        node.material.color.set(palette.body).multiplyScalar(name.startsWith('Wing')?.91:1)
-      if(name==='UpperBill'||name==='LowerBill')
-        node.material.color.set(palette.bill).multiplyScalar(name==='UpperBill'?.65:1)
-    }
   })
 }
 const studio=new T.Scene()
@@ -470,8 +487,9 @@ studio.add(new T.Mesh(mergeGeometries(panels),new T.MeshBasicMaterial({vertexCol
 panels.length=0
 const studioCamera=new T.PerspectiveCamera(36,1,.1,150)
 export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number,zoom:number){
-  const model=template(kind,skin).body
-  const {left,top,width,height}=area.getBoundingClientRect()
+  renderStudio(template(kind,skin).body,area.getBoundingClientRect(),yaw,zoom,.88)
+}
+function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom:number,aim:number){
   if(!width||!height)return
   cars.forEach(({root},i)=>root.visible=i===0)
   const {root,body}=cars[0]
@@ -486,12 +504,29 @@ export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number
   studioCamera.zoom=zoom*Math.min(1,studioCamera.aspect/1.18)
   studioCamera.updateProjectionMatrix()
   studioCamera.position.set(0,3.7,7.5)
-  studioCamera.lookAt(0,.88,0)
+  studioCamera.lookAt(0,aim,0)
   renderer.setViewport(left,innerHeight-top-height,width,height)
   studio.add(root)
   renderer.render(studio,studioCamera)
   scene.add(root)
   renderer.setViewport(0,0,innerWidth,innerHeight)
+}
+// Capture just the WebGL turntable, without the player's UI or desktop.
+export function lookThumbnail(paint:Paint,restore:Paint){
+  // Use a dedicated landscape viewport even when the hangar is tall and narrow.
+  const model=template(paint.model,paint.skin).body
+  const width=Math.min(innerWidth,innerHeight*1.6,640),height=width/1.6
+  const canvas=document.createElement('canvas')
+  canvas.width=512
+  canvas.height=320
+  const ratio=renderer.getPixelRatio()
+  try{
+    applyPaint(0,paint)
+    renderStudio(model,new DOMRect(0,0,width,height),-.72,model==='duck'?1.12:1.1,model==='duck'?1.28:1)
+    const ctx=canvas.getContext('2d')!
+    ctx.drawImage(renderer.domElement,0,0,width*ratio,height*ratio,0,0,canvas.width,canvas.height)
+    return canvas.toDataURL('image/webp',.82)
+  }finally{applyPaint(0,restore)}
 }
 let smokeRace:Race|undefined
 let angle=0
@@ -537,7 +572,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
       const loss=Math.max(0,(1-c.size-.15*q*q)/.6)
       // Gusts shake the deflated body in step with the acceleration they take away.
       const wobble=.09*q*Math.sin(q*18)+.05*c.gust*Math.sin(time*31+i)
-      inflatable(loss,c.v,c.dashLeft>0,time,dt,wobble,T.MathUtils.clamp(-c.acceleration/25,0,1),c.curve?1:c.vx/6)
+      inflatable.animate(loss,c.v,c.dashLeft>0,time,dt,wobble,T.MathUtils.clamp(-c.acceleration/25,0,1),c.curve?1:c.vx/6)
     }
     const coast=Math.min(1,Math.max(0,race.tick/hz-c.time)/1.5)
     const distance=gridPosition(c.d)+18*coast*(2-coast)
