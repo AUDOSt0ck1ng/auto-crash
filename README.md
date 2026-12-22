@@ -60,6 +60,10 @@ npm run dev
 
 ## 本機 AI 實況轉播（選用）
 
+用主播卡設定主播的個性、招牌梗和聲音。下圖是熱血體育台主播「阿狗」的設定。
+
+![阿狗的主播卡，使用 Claude 生成講稿、VoiceStudio 配音](docs/images/a-go.webp)
+
 雙擊啟動器、執行 `npm run dev` 或 `npm run preview` 都能使用本機後端。文字生成工具可能會把比賽摘要和主播設定傳給外部服務，並依使用方案計費。
 
 配音服務和 `npm run staff` 會自動呼叫 `uv run tools/commentary_tts.py`。這支腳本用 PEP 723 在檔頭宣告 Python 版本和依賴，uv 首次執行時會準備環境，無須手動執行 `pip install` 或 `uv sync`。另行重製音效時，請參閱[音效合成說明](audio/SOURCES.md)。
