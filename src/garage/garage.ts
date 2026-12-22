@@ -1,0 +1,248 @@
+import {trackName} from '../game/track'
+import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
+import {duckDashRegen} from '../game/race'
+import type {CarConfig} from '../game/vehicles'
+import {colors,applyPaint} from '../rendering/scene'
+import {editPaint,playerLook,playerSkin,setPlayerSkin} from './paintEditor'
+import {skinsFor,findSkin} from './looks'
+import {models,rollPart} from '../game/vehicles'
+import {soundButton} from '../audio/sound'
+import {themes,theme,setTheme,type Theme} from '../ui/theme'
+import {main,ui,names,closeMenu,toggleMenu} from '../ui/chrome'
+import type {StartRace} from '../game/raceController'
+import {casterMenu,casterDialog} from '../commentary/casterDialog'
+import {historyDialog} from '../history/historyDialog'
+
+const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0]
+const icons=[
+'M12 21Q18 5 35 5Q35 22 19 28ZM14 17L6 18 3 25 12 23M23 26L22 34 15 37 17 28M11 29L5 35M23 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+'M10 5H30M10 35H30M13 6L27 11 13 16 27 21 13 26 27 31 14 35',
+'M23 3L6 23H18L16 37 34 15H22Z',
+'M30 4L33 8Q29 31 7 33L4 29Q22 26 27 9ZM27 9Q29 26 36 30Q25 33 23 22',
+'M22 35A15 15 0 1 1 35 20V33H28V21A8 8 0 1 0 20 29ZM19 17a3 3 0 1 0 1 6a3 3 0 1 0-1-6']
+const fastest=Math.max(...Object.values(models).map(m=>m.top)),grippiest=Math.max(...Object.values(models).map(m=>m.turn))
+const modelIds=Object.keys(models) as (keyof typeof models)[]
+const carModels:CarConfig['model'][]=['standard','standard','duck','standard']
+let carCount=maxCars,lapCount=defaultLaps
+const skills:CarConfig['skill'][]=['warp']
+const choices=[undefined,'warp','dash'] as const
+function configured(seed:number,part:number){
+  const config=solo(seed,part,carCount,lapCount)
+  config.cars.forEach((car,i)=>{
+    car.model=carModels[i]
+    car.skill=skills[i]
+  })
+  return config
+}
+let race:Race
+function carPickers(){
+  const picker=main.querySelector('#skills')!
+  picker.replaceChildren(...names.slice(0,carCount).map((name,i)=>{
+    const label=document.createElement('div')
+    label.innerHTML=`<span><em style="background:${colors[i]}"></em>${name}${i?'':' (你)'}</span>
+      <select class="model" aria-label="${name}的車款">
+        ${modelIds.map(key=>`<option value="${key}">${models[key].name}</option>`).join('')}
+      </select>
+      <select class="ability" aria-label="${name}的技能">
+        <option value="">無技能</option><option value="warp">亞空間跳躍</option><option value="dash">暴走衝鋒</option>
+      </select>`
+    const [model,select]=label.querySelectorAll('select')
+    model.value=carModels[i]
+    model.onchange=()=>{
+      carModels[i]=modelIds[model.selectedIndex]
+      updateGrid()
+    }
+    select.value=skills[i]??''
+    select.onchange=()=>{skills[i]=choices[select.selectedIndex]}
+    return label
+  }))
+}
+function updateGrid(){
+  applyPaint(0,playerLook(carModels[0]))
+  // Only skins of this model are offered; the picker hides while the model has none.
+  const choices=skinsFor(carModels[0]),worn=playerSkin(carModels[0])
+  const pick=main.querySelector<HTMLElement>('.skinPick')!,select=pick.querySelector('select')!
+  pick.hidden=!choices.length
+  select.replaceChildren(new Option('不套造型（塗裝）',''),...choices.map(skin=>new Option(skin.name,skin.id)))
+  select.value=worn??''
+  const paintLabel=worn===undefined?`幫${names[0]}換塗裝`:`調整${findSkin(worn)!.name}配色`
+  const paint=main.querySelector<HTMLButtonElement>('#paint')!
+  paint.title=paintLabel
+  paint.querySelector('span')!.textContent=paintLabel
+  const marker=main.querySelector<HTMLElement>('#skills em')
+  if(marker)marker.style.background=colors[0]
+  race.cars.forEach(c=>{c.model=carModels[c.id]})
+  main.querySelector('#team')!.innerHTML=`<small>比賽設定</small>${carCount} 台 · ${lapCount} 圈`
+  const spec=models[carModels[0]]
+  main.querySelector('#modelName')!.innerHTML=`<em style="background:${colors[0]}"></em><strong>${names[0]}</strong><small>${spec.name}</small>`
+  const stat=(label:string,value:number,ratio:number)=>`<div class="stat"><small>${label}</small><span class="bar"><span style="width:${Math.round(ratio*100)}%"></span></span><span class="value">${value.toFixed(1)}</span></div>`
+  main.querySelector('#modelStats')!.innerHTML=stat('極速',spec.top*3.6,spec.top/fastest)+stat('彎速',spec.turn*3.6,spec.turn/grippiest)
+  const num=(label:string,value:string)=>`<div><small>${label}</small><span class="value">${value}</span></div>`
+  main.querySelector('#modelNums')!.innerHTML=num('極速',(spec.top*3.6).toFixed(1))+num('彎速',(spec.turn*3.6).toFixed(1))+
+    num('變道損失',spec.lanePenalty*100+'%')+num('側擦損失',spec.sideLoss*100+'%')
+  main.querySelector('#modelMore')!.innerHTML=`<small>速度單位 km/h</small>
+    <small>變道損失 ${spec.lanePenalty*100}% · 側擦損失 ${spec.sideLoss*100}%</small>
+    <small>馬力 ${spec.power} · 重量 ${spec.mass}${carModels[0]==='duck'?'（洩氣時降至 '+spec.mass*.7+'）· 氣飽飽：滿氣動力 +3%，85% 時 +2%，70% 時 +1%，55% 以下無加成且不能發動技能。暴走衝鋒每秒回充 '+duckDashRegen+' 點，衝刺不額外耗胎':''}${spec.awd?' · 四驅：不甩尾、不打滑':''}</small>`
+  main.querySelectorAll('#gridSize button').forEach((button,i)=>{
+    button.setAttribute('aria-pressed',String(i+1===carCount))
+  })
+}
+export function switchModel(step:number){
+  carModels[0]=modelIds[(modelIds.indexOf(carModels[0])+step+modelIds.length)%modelIds.length]
+  carPickers()
+  updateGrid()
+}
+// Keep the pack in view while each driver changes pace within its own lane.
+let cruiseTime=0
+const phases=Array.from({length:maxCars},()=>Math.random()*2*Math.PI)
+export function cruise(dt:number){
+  cruiseTime+=Math.min(dt,.1)
+  race.tick=Math.floor(cruiseTime*hz)
+  for(const c of race.cars){
+    const rate=.65+.09*c.id
+    const phase=cruiseTime*rate+phases[c.id]
+    c.d=straight+18*cruiseTime+4*Math.sin(phase)
+    c.v=18+4*rate*Math.cos(phase)
+    c.vx=.24*Math.cos(phase*.8)
+    c.x=c.aim+.3/rate*Math.sin(phase*.8)
+  }
+}
+export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
+  race=preview
+  cruise(0)
+  main.innerHTML=`<div class="garage">
+  <div class="topbar">
+    <header class="brand"><i aria-hidden="true"></i><span class="title">AUTO CRASH</span><small>全自動肇事</small></header>
+    <div class="menu">
+      <button id="menuButton" aria-label="選單" aria-expanded="false" aria-controls="menuList">${ui.menu}</button>
+      <div id="menuList" hidden>
+        <button id="preview">${ui.camera}預覽鏡頭</button>
+        <button id="records" aria-haspopup="dialog">${ui.clock}比賽紀錄</button>
+        <button id="casterOpen" aria-haspopup="dialog">${ui.mic}實況轉播設定</button>
+        <div class="broadcast"><small>實況轉播</small><button id="casterToggle" aria-pressed="false" aria-label="實況轉播開關">關</button></div>
+        <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
+          ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="dock">
+    <div class="dockRow">
+      <div id="carCard">
+        <div class="carHead"><button aria-label="上一款車">${ui.prev}</button><div id="modelName" aria-live="polite"></div><button aria-label="下一款車">${ui.next}</button></div>
+        <div id="modelStats"></div>
+        <div id="modelNums"></div>
+        <label class="skinPick" hidden>造型<select id="skin"></select></label>
+        <details><summary>詳細數據</summary><div id="modelMore"></div></details>
+        <button id="paint" aria-haspopup="dialog" title="幫${names[0]}換塗裝">${ui.brush}<span>幫${names[0]}換塗裝</span></button>
+      </div>
+      <div class="trackChip">${ui.pin}<span><small>賽道</small>${trackName}<span class="value">${Math.round(length)} m</span></span></div>
+    </div>
+    <section class="tray"><div class="label"><strong>選擇一個零件</strong><button id="refresh">${ui.refresh}免費刷新</button></div>
+    <div class="cards"></div>
+    <div class="actions"><button id="team" aria-haspopup="dialog"></button>
+    <button class="go" disabled>開始比賽${ui.go}</button></div></section>
+  </div></div>
+  <dialog aria-labelledby="teamTitle">
+  <strong id="teamTitle">比賽設定</strong>
+  <div id="gridSize" role="group" aria-label="參賽總車數（含玩家）">
+    <small>參賽車數（含你）</small>
+    ${Array.from({length:maxCars},(_,i)=>`<button>${i+1}</button>`).join('')}
+  </div>
+  <label class="lapSetting">比賽圈數
+    <span><input id="lapCount" type="text" inputmode="numeric" maxlength="3" aria-label="比賽圈數"> 圈</span>
+  </label>
+  <button id="shuffleCars" title="隨機分配每台車的車款與技能">${ui.refresh}隨機車款與技能</button>
+  <div class="columns"><small>車輛</small><small>型號</small><small>奇蹟技能</small></div>
+  <div id="skills" role="group" aria-label="各車款與技能"></div>
+  <button id="done" class="go">完成</button></dialog>
+  <dialog class="notice" aria-labelledby="noticeText"><strong id="noticeText"></strong>
+  <button class="go">好啦</button></dialog>`
+  const go=main.querySelector<HTMLButtonElement>('.actions .go')!
+  main.querySelector<HTMLButtonElement>('#paint')!.onclick=()=>editPaint(carModels[0],updateGrid)
+  main.querySelector<HTMLSelectElement>('#skin')!.onchange=e=>{
+    const value=(e.target as HTMLSelectElement).value
+    setPlayerSkin(carModels[0],value||undefined)
+    updateGrid()
+  }
+  const dialog=main.querySelector('dialog')!
+  const noticeBox=main.querySelector<HTMLDialogElement>('dialog.notice')!
+  noticeBox.querySelector('button')!.onclick=()=>noticeBox.close()
+  const notice=(text:string)=>{
+    noticeBox.querySelector('#noticeText')!.textContent=text
+    noticeBox.showModal()
+  }
+  const picker=dialog.querySelector<HTMLInputElement>('#lapCount')!
+  const showLaps=()=>{picker.value=String(lapCount)}
+  showLaps()
+  picker.oninput=()=>{picker.value=picker.value.replace(/\D/g,'')}
+  picker.onchange=()=>{
+    const laps=Number(picker.value)
+    if(laps>maxLaps)notice('跑到過勞?')
+    else if(laps>=1)lapCount=laps
+    showLaps()
+    updateGrid()
+  }
+  main.querySelector<HTMLButtonElement>('#records')!.onclick=()=>{
+    closeMenu()
+    historyDialog(start)
+  }
+  main.querySelector<HTMLButtonElement>('#menuButton')!.onclick=()=>toggleMenu()
+  casterMenu()
+  main.querySelector<HTMLButtonElement>('#casterOpen')!.onclick=()=>{
+    closeMenu()
+    casterDialog()
+  }
+  main.querySelectorAll<HTMLButtonElement>('.themes button').forEach(button=>{
+    button.onclick=()=>{
+      setTheme(button.dataset.pick as Theme)
+      main.querySelectorAll('.themes button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
+    }
+  })
+  main.querySelector<HTMLButtonElement>('#team')!.onclick=()=>dialog.showModal()
+  main.querySelector<HTMLButtonElement>('#done')!.onclick=()=>dialog.close()
+  main.querySelector<HTMLButtonElement>('#shuffleCars')!.onclick=()=>{
+    const any=<T,>(list:readonly T[])=>list[Math.floor(Math.random()*list.length)]
+    for(let i=0;i<carCount;i++){
+      carModels[i]=any(modelIds)
+      skills[i]=any(choices)
+    }
+    carPickers()
+    updateGrid()
+  }
+  main.querySelectorAll<HTMLButtonElement>('#gridSize button').forEach((button,i)=>{
+    button.onclick=()=>{
+      carCount=i+1
+      carPickers()
+      updateGrid()
+    }
+  })
+  main.querySelectorAll<HTMLButtonElement>('.carHead button').forEach((button,i)=>{
+    button.onclick=()=>switchModel(i?1:-1)
+  })
+  switchModel(0)
+  const cards=main.querySelector('.cards')!
+  function refresh(){
+    go.disabled=true
+    const raceSeed=seed()
+    cards.replaceChildren(...draw(seed()).map(index=>{
+      const p=rollPart(index,equipmentSeed(raceSeed,0)),button=document.createElement('button')
+      button.dataset.grade=String(p.grade)
+      button.innerHTML=`<svg viewBox="0 0 40 40"><path d="${icons[index]}"/></svg><span><b>${p.quality}</b> ${p.name}<small>${p.effect}</small></span>`
+      button.onclick=()=>{
+        cards.querySelector('.selected')?.classList.remove('selected')
+        button.classList.add('selected')
+        go.disabled=false
+        go.onclick=()=>start(configured(raceSeed,index))
+      }
+      return button
+    }))
+  }
+  main.querySelector<HTMLButtonElement>('#refresh')!.onclick=refresh
+  main.querySelector('#records')!.after(soundButton)
+  main.querySelector<HTMLButtonElement>('#preview')!.onclick=()=>{
+    closeMenu()
+    previewCamera()
+  }
+  refresh()
+}
