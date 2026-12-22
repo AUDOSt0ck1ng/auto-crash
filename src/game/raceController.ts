@@ -1,0 +1,386 @@
+import {Race,solo,hz} from './race'
+import {type RaceConfig} from './race'
+import {createRecord} from '../history/history'
+import {simulator,use,newest,active as rules} from '../../rulesets/index.ts'
+import {render,colors,applyPaint} from '../rendering/scene'
+import {playerLook} from '../garage/paintEditor'
+import {renderEditor} from '../garage/hangar'
+import type {Paint} from '../garage/paint'
+import {models} from './vehicles'
+import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage,holdSound,seekSound} from '../audio/sound'
+import {timeline,clock as timeLabel,type Timeline} from './timeline'
+import {liveStatus} from './telemetry'
+import {type Broadcast,type Redo} from '../commentary/broadcast'
+import {main,names,views,closeMenu} from '../ui/chrome'
+import {prepareCast} from '../commentary/casterDialog'
+import {showGarage,switchModel,cruise} from '../garage/garage'
+import {showResults} from './results'
+
+let race=new Race(solo(0,0)), mode=0,id=0,zoom=1,snap=true,last=0,active=false
+// The config of the race on screen, kept untouched so the finish can be saved for replay.
+let current:RaceConfig|undefined
+// False while replaying a loaded file or a favourite, which must not push races out of the recent list.
+let saving=true
+// Only a replay can be paused. pausedAt is when it was paused; resuming moves the race clock on by
+// the pause so the race carries on from the same moment.
+let replaying=false,pausedAt:number|undefined
+// A replay's seek bar: the race played through once, for its length, laps and highlights.
+let line:Timeline|undefined
+// How the player's car looks in the race on screen, saved with its record.
+let currentLook:Paint|undefined
+// Live commentary of the race on screen, if the switch is on and a caster was found in time.
+let broadcast:Broadcast|undefined
+function garage(){
+  broadcast?.stop()
+  broadcast=undefined
+  use(newest)
+  enterGarage()
+  race=new Race(solo(0,0))
+  active=false
+  mode=id=0
+  zoom=1
+  showGarage(race,start,()=>change(1))
+}
+export type StartRace=typeof start
+// Every race runs on the simulator of its own ruleset, so a replay matches the race it records.
+// look is the player's car as a replayed record shows it; new races use the current look.
+let starting=false
+// cast plays the race's cached commentary even with the switch off: a loaded pack brought its own.
+// redo makes that commentary again before the race, also with the switch off.
+type Cast={cast?:boolean,redo?:Redo}
+async function start(config:RaceConfig,save=true,look?:Paint,replay=false,cast:Cast={}){
+  // A second click while the first is still loading or finding a caster would start two races.
+  if(starting)return
+  starting=true
+  try{await begin(config,save,look,replay,cast)}finally{starting=false}
+}
+async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean,{cast=false,redo}:Cast){
+  const sim=await simulator(config.version)
+  broadcast?.stop()
+  const forced=cast || !!redo
+  broadcast=await prepareCast(sim,config,forced,redo)
+  use(sim)
+  closePreview()
+  saving=save
+  replaying=replay
+  line=replay?timeline(sim,config,names):undefined
+  if(pausedAt!==undefined)holdSound(false)
+  pausedAt=undefined
+  current=structuredClone(config)
+  race=new sim.Race(structuredClone(config))
+  currentLook=look?.model===config.cars[0].model?look:playerLook(config.cars[0].model)
+  applyPaint(0,currentLook)
+  active=snap=true
+  mode=1
+  // With an opening the cars wait on the grid until it is spoken; the last 3 s are the countdown.
+  last=performance.now()+(broadcast?.lead??3)*1000
+  beginSound()
+  main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
+    <div id="paused" hidden>暫停中</div>${line?scrubBar(line,-(broadcast?.lead??3)):''}
+    <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="abortRace">中斷比賽</button>
+    <details id="debug"><summary>Debug　[D]</summary>
+      <label><input type="checkbox" id="hitboxes"> 顯示碰撞框</label>
+      <table><thead><tr><th>車輛 / 零件</th><th>速度<br>km/h</th><th>目標<br>km/h</th>
+      <th>加速度<br>m/s²</th><th>累積<br>m</th><th>橫移 m<br>內− 外+</th><th>實際<br>重量</th><th>碰撞框 m<br>寬 × 長</th><th>碰撞</th><th>胎量</th><th>抓地力<br>倍率</th><th>抓地力<br>使用率</th></tr></thead><tbody></tbody></table>
+    </details></div>`
+  main.querySelector<HTMLButtonElement>('#pauseRace')?.addEventListener('click',togglePause)
+  wireScrub()
+  main.querySelector<HTMLButtonElement>('#abortRace')!.onclick=()=>{
+    if(pausedAt!==undefined)togglePause()
+    stopRaceSound()
+    broadcast?.stop()
+    closePreview()
+    garage()
+  }
+  main.querySelector('details')!.ontoggle=telemetry
+  hud()
+}
+function togglePause(){
+  if(!active || !replaying || race.done)return
+  const now=performance.now()
+  if(pausedAt===undefined)pausedAt=now
+  else{
+    last+=now-pausedAt
+    pausedAt=undefined
+  }
+  const paused=pausedAt!==undefined
+  holdSound(paused)
+  main.querySelector('#paused')?.toggleAttribute('hidden',!paused)
+  const button=main.querySelector<HTMLButtonElement>('#pauseRace')
+  if(button){
+    button.textContent=paused?'繼續　[空白鍵]':'暫停　[空白鍵]'
+    button.setAttribute('aria-pressed',String(paused))
+  }
+}
+// Seconds since GO on the race clock; negative on the grid.
+const raceSeconds=()=>((pausedAt??performance.now())-last)/1000
+const kindNames={crash:'碰撞',pass:'超車',skill:'技能'}
+// Lap starts and highlights sit over the slider where its thumb would be at that time.
+function scrubBar(line:Timeline,start:number){
+  const at=(t:number)=>((t-start)/(line.duration-start)).toFixed(4)
+  const laps=line.laps.map(({lap,t})=>{
+    const last=lap===current!.laps
+    return `<i class="lap${last?' final':''}" style="--at:${at(t)}" title="${last?'最後一圈':`第 ${lap} 圈`} · ${timeLabel(t)}"></i>`
+  }).join('')
+  const marks=line.moments.map(m=>{
+    const label=`${timeLabel(m.t)} ${kindNames[m.kind]}：${m.lines.join('、')}`
+    return `<button class="mark ${m.kind}" style="--at:${at(m.t)}" data-t="${m.t}" title="${label}" aria-label="跳到 ${label}"></button>`
+  }).join('')
+  return `<div id="scrub" role="group" aria-label="重播進度">
+    <span class="now">${timeLabel(start)}</span>
+    <div class="rail"><div class="marks"><i class="lap go" style="--at:${at(0)}" title="GO"></i>${laps}${marks}</div>
+      <input type="range" min="${start}" max="${line.duration}" step="0.1" value="${start}" aria-label="重播時間" title="拖曳跳轉 · ← → 前後 5 秒"></div>
+    <span class="total">${timeLabel(line.duration)}</span></div>`
+}
+// Dragging pauses the replay and lets it play on afterwards if it was playing.
+function wireScrub(){
+  const bar=main.querySelector<HTMLElement>('#scrub')
+  if(!bar)return
+  const range=bar.querySelector('input')!
+  let resume=false
+  range.addEventListener('pointerdown',()=>{bar.classList.add('held')})
+  range.addEventListener('input',()=>{
+    if(pausedAt===undefined){
+      togglePause()
+      resume=true
+    }
+    seek(Number(range.value))
+  })
+  range.addEventListener('change',()=>{
+    bar.classList.remove('held')
+    if(resume && pausedAt!==undefined)togglePause()
+    resume=false
+  })
+  // A highlight starts a moment early, so the lead-up is seen.
+  bar.querySelectorAll<HTMLButtonElement>('.mark').forEach(mark=>mark.onclick=()=>seek(Number(mark.dataset.t)-1.5))
+}
+// A press on the slider that never moves it fires no change, so letting go anywhere ends the hold.
+window.addEventListener('pointerup',()=>main.querySelector('#scrub')?.classList.remove('held'))
+function updateScrub(seconds:number){
+  const bar=main.querySelector<HTMLElement>('#scrub')
+  if(!bar)return
+  const range=bar.querySelector('input')!
+  if(!bar.classList.contains('held'))range.value=String(seconds)
+  const shown=Number(range.value),min=Number(range.min),max=Number(range.max)
+  bar.style.setProperty('--p',String((shown-min)/(max-min)))
+  const now=bar.querySelector('.now')!,text=timeLabel(shown)
+  if(now.textContent!==text)now.textContent=text
+}
+// Jumps the replay to seconds since GO. Going back runs the race again from the start: the same
+// config on the same ruleset always runs the same way, and a whole race takes a few dozen ms.
+function seek(seconds:number){
+  if(!active || !replaying || !line || race.done)return
+  seconds=Math.max(-(broadcast?.lead??3),Math.min((line.ticks-1)/hz,seconds))
+  const target=Math.max(0,Math.floor(seconds*hz))
+  if(target<race.tick)race=new rules.Race(structuredClone(current!))
+  while(!race.done && race.tick<target)race.step()
+  last=(pausedAt??performance.now())-seconds*1000
+  snap=true
+  seekSound(Math.min(4,Math.max(0,Math.ceil(-seconds))))
+  broadcast?.seek(seconds)
+  if(seconds<.65 && !main.querySelector('#countdown'))main.querySelector('footer')!.insertAdjacentHTML('afterend','<div id="countdown"></div>')
+  standings()
+  updateScrub(seconds)
+}
+function skillStatus(c:Race['cars'][number]){
+  const finished=isFinite(c.time)
+  if(!c.warp && !c.dash)return finished?'':'<small class="skill empty">無技能</small>'
+  const name=c.dash?'暴走衝鋒':'亞空間跳躍'
+  function meter(state:string,ratio?:number){
+    const bar=ratio===undefined?'':`<progress aria-label="${name}進度" max="1" value="${ratio}"></progress>`
+    return `<small class="skill${c.dash?' dash':''}"><span>${name}</span><span>${state}</span>${bar}</small>`
+  }
+  if(!finished && !c.dashLeft && !c.charge && rules.skillLocked(c,race))return meter('嚴重漏氣 · 技能停用')
+  const seconds=(s:number)=>(Math.ceil(s*10)/10).toFixed(1)+' 秒'
+  if(c.dash){
+    if(finished)return meter(`發動 ${c.dashCount} 次`)
+    if(c.dashLeft)return meter('衝刺 '+seconds(c.dashLeft/hz),c.dashLeft/race.dashDuration)
+    const remaining=rules.dashRules.cap-c.energy
+    if(remaining<1e-8)return meter('就緒 · 等直線',1)
+    const fraction=c.energy/rules.dashRules.cap
+    return meter(`${Math.floor(fraction*100)}% · 約 ${seconds(remaining/c.dashRegen)}`,fraction)
+  }
+  if(race.laps===1)return meter('單圈不觸發')
+  if(race.cars.length===1)return meter('單車不觸發')
+  if(finished)return meter(`已用 ${c.warpUses}/${rules.warpLimit(race.laps)} · 成功 ${c.jumpCount} 次`)
+  if(c.charge)return meter(`蓄力 ${seconds(c.charge/hz)} · 撞 ${c.warpHits}/${rules.warpHitLimit}`,1-c.charge/rules.chargeTicks)
+  if(c.jumpCount && race.tick-c.jumpTick<2*hz)return meter(`跳躍 ${c.jumpSeconds} 秒 · ${Math.round(c.exitD-c.entryD)} m`)
+  const interrupted=c.warpHits>=rules.warpHitLimit?'打斷 · ':''
+  if(c.nextWarpLap>race.laps)return meter(interrupted+'本場已用完')
+  const distance=(c.nextWarpLap-1)*rules.length-c.d
+  if(distance<=0)return meter('就緒 · 等落後',1)
+  const interval=(c.nextWarpLap===2?1:rules.warpInterval)*rules.length
+  return meter(`${interrupted}第 ${c.nextWarpLap} 圈 · ${Math.ceil(distance)} m`,1-distance/interval)
+}
+function board(results=false){
+  return race.order.map((c,i)=>`<div class="row"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${isFinite(c.time)?c.time.toFixed(3)+' s':c.spin?'打轉':race.tick-c.wallTick<42?'撞牆':c.skidding?'打滑':c.earlyBrake?'提前煞車':c.drifting?'甩尾':c.curve?'抓地過彎':c.spec.equipment.name}</small></div>
+    <div class="tire" style="--rubber:var(${c.tire>=80?'--good':c.tire>=50?'--warn':'--bad'})">
+      胎量 ${Math.round(c.tire)}%<span><span style="width:${c.tire}%"></span></span>
+    </div>${results?`<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name} · ${c.spec.equipment.effect}</small>`:''}${skillStatus(c)}`).join('')
+}
+function telemetry(){
+  const debug=main.querySelector('details')
+  if(!debug?.open)return
+  const order=race.order
+  debug.querySelector('tbody')!.innerHTML=race.cars.map(c=>{
+    const a=c.acceleration
+    const part=c.spec.equipment
+    const usage=c.capacity>0 && !isFinite(c.time)?c.demand/c.capacity:null
+    const tags=liveStatus(c,race).map(t=>`<span class="${t.tone}">${t.text}</span>`).join('')
+    return `<tr><th style="color:${colors[c.id]}">P${order.indexOf(c)+1} ${names[c.id]} · ${models[c.model].name}<small data-grade="${part.grade}"><b>${part.quality}</b> ${part.name}<br>${part.effect}</small></th>
+      <td>${(c.v*3.6).toFixed(1)}</td><td>${(c.target*3.6).toFixed(1)}</td>
+      <td class="${a<0?'brake':a>0?'accelerate':''}">${a>0?'+':''}${a.toFixed(1)}</td>
+      <td>${c.d.toFixed(1)}</td><td>${c.x.toFixed(1)}</td><td>${rules.mass(c,race).toFixed(2)}</td><td>${c.box.width.toFixed(2)} × ${c.box.length.toFixed(2)}</td><td>${c.hits}</td>
+      <td>${c.tire.toFixed(1)}%</td><td>${(100*rules.tireFactors(c.tire).grip).toFixed(1)}%</td>
+      <td class="${usage!==null && usage>1?'brake':''}">${usage===null?'—':(usage*100).toFixed(1)+'%'}</td></tr>
+      <tr class="statuses"><td colspan="12"><div class="tags">${tags}</div></td></tr>`
+  }).join('')
+}
+function standings(){
+  const {laps}=race
+  const lap=Math.min(laps,1+Math.floor(race.cars[0].d/rules.length))
+  const html=`<strong>第 ${lap} / ${laps} 圈</strong>${board()}`
+  const panel=main.querySelector('aside')!
+  panel.innerHTML=html
+  telemetry()
+}
+const canvas=document.querySelector('canvas')!
+const orbit={yaw:0,pitch:0}
+function resetOrbit(){
+  orbit.yaw=orbit.pitch=0
+}
+function hud(){
+  canvas.classList.toggle('orbit',mode===1)
+  if(active)standings()
+  main.querySelector('footer')!.innerHTML=views.map((v,i)=>`<button class="${mode===i+1?'selected':''}">${i+1}　${v}</button>`).join('')+`<button>Tab　${names[id]}</button><small>${mode===2?'按 1 返回跟拍':'右鍵拖曳旋轉 · 滾輪縮放'}</small>`
+  main.querySelector('footer')!.append(soundButton)
+}
+function closePreview(){
+  resetOrbit()
+  canvas.classList.remove('orbit')
+  main.querySelector('.preview')?.remove()
+  main.querySelector('#records')?.after(soundButton)
+  mode=id=0
+  zoom=1
+  snap=true
+}
+function change(key:number){
+  if(!active && !mode){
+    main.insertAdjacentHTML('beforeend','<div class="preview"><button id="back">‹ 返回選件　Esc</button><footer></footer></div>')
+    main.querySelector<HTMLButtonElement>('#back')!.onclick=closePreview
+  }
+  if(key===3) id=(id+1)%race.cars.length
+  else mode=key
+  snap=true
+  hud()
+}
+main.addEventListener('click',e=>{
+  if(e.target!==soundButton && e.target instanceof HTMLButtonElement && e.target.closest('footer'))change([...main.querySelectorAll('footer button')].indexOf(e.target)+1)
+})
+window.addEventListener('keydown',e=>{
+  if(main.querySelector('dialog[open]') || main.querySelector('.casterWait') || e.target instanceof HTMLSelectElement)return
+  if(e.key==='Escape' && closeMenu())return
+  if(race.done || e.ctrlKey || e.metaKey || e.altKey)return
+  if(!active && !mode && (e.key==='ArrowUp'||e.key==='ArrowDown')){
+    e.preventDefault()
+    if(!e.repeat)switchModel(e.key==='ArrowUp'?-1:1)
+    return
+  }
+  if(active && replaying && e.code==='Space'){
+    e.preventDefault()
+    if(!e.repeat)togglePause()
+    return
+  }
+  // Also when the seek bar has focus, so its own tiny steps never run.
+  if(active && replaying && (e.key==='ArrowLeft' || e.key==='ArrowRight')){
+    e.preventDefault()
+    seek(raceSeconds()+(e.key==='ArrowLeft'?-5:5))
+    return
+  }
+  if(active && e.code==='KeyD' && !e.repeat){
+    const debug=main.querySelector('details')!
+    debug.open=!debug.open
+    return
+  }
+  if(!active && e.key==='Escape')return closePreview()
+  if(!['1','2','4','Tab'].includes(e.key) || (!mode && e.key==='Tab'))return
+  e.preventDefault()
+  if(!e.repeat)change(e.key==='Tab'?3:e.key==='4'?2:Number(e.key))
+})
+let drag:{id:number,x:number,y:number}|undefined
+canvas.addEventListener('contextmenu',e=>{
+  if(canvas.classList.contains('orbit'))e.preventDefault()
+})
+canvas.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary || (e.pointerType==='mouse'?e.button!==2:e.button!==0) || !canvas.classList.contains('orbit'))return
+  canvas.classList.add("dragging")
+  canvas.setPointerCapture(e.pointerId)
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY}
+})
+canvas.addEventListener('lostpointercapture',()=>{
+  canvas.classList.remove('dragging')
+  drag=undefined
+})
+canvas.addEventListener('pointermove',e=>{
+  if(drag?.id!==e.pointerId || !canvas.classList.contains('orbit'))return
+  orbit.yaw-=(e.clientX-drag.x)*.008
+  orbit.pitch=Math.max(-.65,Math.min(1.1,orbit.pitch+(e.clientY-drag.y)*.006))
+  drag.x=e.clientX
+  drag.y=e.clientY
+})
+canvas.addEventListener('wheel',e=>{
+  if(!mode || race.done)return
+  e.preventDefault()
+  if(mode===1)zoom=Math.min(4,Math.max(.7,zoom+Math.sign(e.deltaY)*.09))
+},{passive:false})
+let previous=0
+function frame(now:number){
+  if(renderEditor()){
+    previous=now
+    requestAnimationFrame(frame)
+    return
+  }
+  let count=0
+  if(!active && !race.done)cruise((now-previous)/1000)
+  // A paused replay keeps drawing, so the camera still moves, but its clock stands still.
+  const clock=pausedAt??now
+  if(active){
+    const tick=Math.floor((clock-last)*hz/1000)
+    const old=race.tick
+    while(!race.done && race.tick<tick)race.step()
+    // 4 is the wait before the countdown (the opening): red lights, no number, no beep.
+    count=Math.min(4,Math.max(0,Math.ceil((last-clock)/1000)))
+    const banner=main.querySelector('#countdown')
+    if(banner){
+      if(clock>last+650)banner.remove()
+      else banner.textContent=count>3?'':count?String(count):'GO!'
+    }
+    raceSound(race,id,mode===2,count)
+    if(race.done){
+      canvas.classList.remove('orbit')
+      active=false
+      const record=createRecord(current!,race,undefined,currentLook)
+      showResults(record,saving,board(true),start,garage,broadcast)
+    }else if(Math.floor(old/6)!==Math.floor(tick/6)){
+      standings()
+    }
+  }
+  // Commentary runs on seconds since GO: silent through the countdown, and it keeps going on the
+  // results screen so the closing line is heard.
+  if(active)updateScrub((clock-last)/1000)
+  if(broadcast && (active || race.done)){
+    const caption=main.querySelector<HTMLElement>('#caption'),text=broadcast.update((clock-last)/1000)
+    if(caption && caption.textContent!==(text??'')){
+      caption.textContent=text??''
+      caption.hidden=!text
+    }
+  }
+  render(race,mode,id,zoom,pausedAt===undefined?(now-previous)/1000:0,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'))
+  snap=false
+  previous=now
+  requestAnimationFrame(frame)
+}
+export function runGame(){
+  garage()
+  requestAnimationFrame(frame)
+}

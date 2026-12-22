@@ -1,0 +1,120 @@
+/* Pit wall: broadcast captions, one signal colour, slanted ends */
+[data-theme=pitwall] .brand{border:0;border-left:8px solid var(--accent)}
+[data-theme=pitwall] .brand i{display:none}
+[data-theme=pitwall] .brand small{color:var(--muted)}
+[data-theme=pitwall] .tray{border:0;border-top:3px solid var(--accent)}
+[data-theme=pitwall] .label strong::before{content:"PIT STOP";font:var(--display);font-size:16px;color:var(--accent);letter-spacing:1px;margin-right:10px}
+[data-theme=pitwall] .go{clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%);border:0}
+[data-theme=pitwall] .bar span{background:var(--text)}
+/* Pit wall layout (draft A): a dark band on top with the car strip, the pit tray along the bottom */
+[data-theme=pitwall] .garage{display:grid;grid-template-rows:auto auto auto 1fr auto;grid-template-columns:minmax(0,1fr);padding:0;--gutter:max(16px,calc((100% - 960px)/2))}
+[data-theme=pitwall] .dock,[data-theme=pitwall] .dockRow{display:contents}
+[data-theme=pitwall] .topbar{grid-row:1;align-items:center;gap:4px;background:var(--solid);padding:12px var(--gutter) 8px;pointer-events:auto}
+[data-theme=pitwall] .brand{margin-right:auto;height:40px;padding:0 10px;background:none;gap:0;align-content:center}
+[data-theme=pitwall] .brand .title{font-size:24px;line-height:22px}
+[data-theme=pitwall] .brand small{grid-column:1/-1;font-size:10px;line-height:14px}
+[data-theme=pitwall] #menuButton{width:44px;height:44px;padding:0;display:grid;place-items:center;background:none;border:0}
+[data-theme=pitwall] #menuButton:hover{background:var(--btn-hover)}
+[data-theme=pitwall] #menuList{top:52px;background:var(--solid)}
+[data-theme=pitwall] #carCard{grid-row:2;width:auto;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;padding:0 var(--gutter);background:var(--solid);border:0;border-top:var(--edge);border-bottom:3px solid var(--accent)}
+[data-theme=pitwall] .carHead{border:0}
+[data-theme=pitwall] .carHead button{width:40px;height:72px}
+[data-theme=pitwall] #modelName{width:110px;flex:none;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;display:grid;grid-template-columns:auto 1fr;column-gap:8px}
+[data-theme=pitwall] #modelName em{width:10px;height:10px;margin:0;border-radius:0;align-self:center;transform:none}
+[data-theme=pitwall] #modelName small{grid-column:1/-1;font-size:11px;font-weight:700;color:var(--muted)}
+[data-theme=pitwall] #modelStats{display:none}
+[data-theme=pitwall] #modelNums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-left:var(--edge)}
+[data-theme=pitwall] #modelNums div{padding:14px 0 0 12px;min-width:0}
+[data-theme=pitwall] #modelNums small{display:block;font-size:11px;white-space:nowrap}
+[data-theme=pitwall] #modelNums .value{display:block;font-size:24px;font-weight:700;line-height:28px}
+[data-theme=pitwall] #paint{grid-area:1/5;align-self:center;width:48px;height:44px;padding:0;border:0;border-left:var(--edge);background:none;color:var(--accent)}
+[data-theme=pitwall] #paint:hover{background:var(--btn-hover)}
+[data-theme=pitwall] #paint span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+[data-theme=pitwall] #carCard .skinPick{grid-area:1/4;align-self:center;min-width:0;padding:0 16px;border-left:var(--edge)}
+[data-theme=pitwall] #skin{width:clamp(110px,13vw,154px);height:36px;padding:0 8px;text-overflow:ellipsis}
+[data-theme=pitwall] #carCard details{display:contents}
+[data-theme=pitwall] #carCard details:not([open]) #modelMore{display:none}
+[data-theme=pitwall] #carCard details[open]::details-content{display:contents}
+[data-theme=pitwall] #carCard summary{grid-area:1/3;align-self:center;padding:12px 16px;white-space:nowrap}
+[data-theme=pitwall] #carCard summary:hover,[data-theme=pitwall] #carCard details[open] summary{color:var(--accent)}
+[data-theme=pitwall] #modelMore{grid-column:1/-1;padding:10px 12px;border-top:var(--edge);line-height:1.6}
+[data-theme=pitwall] #modelMore small{display:inline;margin-right:18px}
+@media(max-width:839px){
+  [data-theme=pitwall] #carCard{grid-template-columns:minmax(0,1fr) auto 48px;padding-bottom:6px}
+  [data-theme=pitwall] .carHead{grid-area:1/1/2/4;width:190px;justify-content:space-between}
+  [data-theme=pitwall] #modelNums{grid-area:1/1/2/4;margin-left:190px}
+  [data-theme=pitwall] #carCard .skinPick{grid-area:2/1;border:0;padding:0 10px 0 4px;max-width:300px}
+  [data-theme=pitwall] #skin{width:0}
+  [data-theme=pitwall] #carCard summary{grid-area:2/2;padding:12px 8px}
+  [data-theme=pitwall] #paint{grid-area:2/3;justify-self:end;height:36px}
+  [data-theme=pitwall] #modelMore small{display:block;margin:0}
+}
+[data-theme=pitwall] .trackChip{grid-row:3;justify-self:start;margin:12px var(--gutter) 0;padding:6px 10px;border:0;align-items:center;font-size:13px}
+[data-theme=pitwall] .trackChip .icon{margin:0;color:var(--accent)}
+[data-theme=pitwall] .trackChip small{display:none}
+[data-theme=pitwall] .trackChip .value{display:inline;margin-left:8px;font-size:15px;font-weight:600;color:#c9ccd4}
+[data-theme=pitwall] .tray{grid-row:5;background:var(--solid);padding:16px var(--gutter) 20px}
+
+/* Paddock: race-programme paper with hard offset shadows */
+[data-theme=paddock] .brand{padding-left:10px}
+[data-theme=paddock] #paint{background:#fff}
+[data-theme=paddock] .cards .selected{box-shadow:var(--lift-sm);transform:translate(-1px,-2px)}
+
+/* Toy box: chunky plastic blocks */
+[data-theme=toybox] .brand{position:relative;background:#ffc928;transform:rotate(-3deg);padding:6px 20px 8px}
+[data-theme=toybox] .brand i{display:none}
+[data-theme=toybox] .brand small{position:absolute;right:-16px;bottom:-16px;background:var(--accent);color:#fff;border:var(--edge);border-radius:10px;padding:1px 10px;font:900 14px var(--ui);letter-spacing:1px;transform:rotate(6deg)}
+[data-theme=toybox] #menuButton{border-radius:50%;background:#fff}
+[data-theme=toybox] .carHead button{width:40px;height:40px;margin:6px;border-radius:50%;background:var(--card);color:var(--text)}
+[data-theme=toybox] .tray{position:relative;padding-top:30px}
+[data-theme=toybox] .label strong{position:absolute;left:50%;top:-20px;transform:translateX(-50%) rotate(-2deg);margin:0;white-space:nowrap;background:#3ba7ff;color:#fff;border:var(--edge);border-radius:14px;padding:3px 18px;font-size:18px}
+[data-theme=toybox] #refresh{position:absolute;right:14px;top:10px}
+[data-theme=toybox] .label{min-height:12px}
+[data-theme=toybox] .cards button{box-shadow:var(--lift-sm)}
+[data-theme=toybox] .cards [data-grade="0"]{background:#f1eef6}
+[data-theme=toybox] .cards [data-grade="1"]{background:#cff5dd}
+[data-theme=toybox] .cards [data-grade="2"]{background:#cfe8ff}
+[data-theme=toybox] .cards [data-grade="3"]{background:#eadcff}
+[data-theme=toybox] .cards [data-grade="4"]{background:#ffe6c2}
+[data-theme=toybox] .cards .selected{background:var(--selected);transform:rotate(-3deg) translateY(-4px)}
+[data-theme=toybox] .cards svg{stroke:var(--text)}
+[data-theme=toybox] .bar{height:8px}
+[data-theme=toybox] .bar span{background:var(--accent)}
+
+@media(max-width:760px),(max-height:700px){
+.tray{padding:12px}
+[data-theme=toybox] .tray{padding-top:28px}
+.cards{gap:6px;margin:8px 0 10px}
+.cards button{flex-direction:column;gap:3px;text-align:center;font-size:14px;padding:8px 4px}
+.cards svg{width:28px}
+.cards small{font-size:11px}
+.label strong{font-size:16px}
+[data-theme=pitwall] .label strong::before{display:none}
+.go{font-size:17px}
+footer button{padding:7px 3px;font-size:12px}
+footer small{display:none}
+aside{padding:9px;font-size:13px;width:190px}
+.row{padding:3px 0}
+.brand small{letter-spacing:1px}
+#modelStats{padding-top:8px}
+}
+@media(max-width:499px){
+[data-theme=pitwall] #modelNums{margin-left:clamp(152px,46vw,190px)}
+[data-theme=pitwall] .carHead{width:clamp(152px,46vw,190px)}
+[data-theme=pitwall] #modelName{width:auto}
+[data-theme=pitwall] .carHead button{width:34px}
+[data-theme=pitwall] #modelNums div{padding-left:6px}
+[data-theme=pitwall] #modelNums{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-theme=pitwall] #modelNums div:nth-child(n+3){display:none}
+}
+@media(max-width:520px){
+.dockRow{align-items:stretch}
+.trackChip{flex-direction:column;justify-content:flex-end;gap:2px}
+.actions{grid-template-columns:2fr 3fr;gap:6px}
+#refresh{font-size:12px}
+}
+@media(max-height:560px){
+.dock{width:min(480px,54%);margin:0 0 0 auto;gap:8px}
+.dockRow .trackChip,#carCard details,#modelStats{display:none}
+.tray{max-height:62vh;overflow:auto;pointer-events:auto}
+}

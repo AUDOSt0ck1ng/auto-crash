@@ -5,7 +5,7 @@ import {readFileSync,readdirSync,renameSync,rmSync,mkdtempSync,existsSync} from 
 import {join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
-import {readStaff,clipName} from '../staff.ts'
+import {readStaff,clipName} from '../src/commentary/staff.ts'
 
 const root=resolve(import.meta.dirname,'..')
 const folder=join(root,'public','staff')

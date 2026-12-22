@@ -117,7 +117,8 @@ def voicestudio(job):
 
         to_simplified = OpenCC("tw2s").convert
     else:
-        to_simplified = lambda text: text
+        def to_simplified(text):
+            return text
 
     def generate(text):
         text = to_simplified(text)

@@ -1,0 +1,48 @@
+import {loadHistory,pushRecord,saveHistory,type RaceRecord} from '../history/history'
+import {favorites} from '../history/favorites'
+import {soundButton} from '../audio/sound'
+import {type Broadcast} from '../commentary/broadcast'
+import {main} from '../ui/chrome'
+import type {StartRace} from './raceController'
+import {exportDialog,recordName,recordText,redoDialog} from '../history/exportDialog'
+import {favoriteButton} from '../history/historyDialog'
+
+export function showResults(record:RaceRecord,save:boolean,table:string,start:StartRace,garage:()=>void,caster?:Broadcast){
+  const saved=save && saveHistory(pushRecord(loadHistory(),record)),replayed=!save
+  main.innerHTML=`<section class="results"><strong>最終排名</strong>${table}
+    <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replayed?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
+    <div class="resultActions"><button id="replay">重播此場</button><button id="exportRecord">匯出</button></div>
+    <button class="go">重新開始</button></section>`
+  const note=main.querySelector('.results .seed')!
+  void favorites().then(store=>store.list()).then(known=>{
+    main.querySelector('.resultActions')?.append(favoriteButton(record,known??[],message=>{note.textContent=message},undefined,true))
+  })
+  main.querySelector<HTMLButtonElement>('#replay')!.onclick=()=>start(record.config,!replayed,record.look,true)
+  main.querySelector<HTMLButtonElement>('#exportRecord')!.onclick=()=>exportDialog(recordName(record),recordText(record))
+  if(caster){
+    const button=document.createElement('button')
+    button.className='wide'
+    button.textContent='下載轉播音軌'
+    button.onclick=async()=>{
+      button.disabled=true
+      button.textContent='合併中…'
+      try{
+        const link=document.createElement('a')
+        link.href=await caster.merge()
+        link.download=`auto-crash-commentary-${caster.key}.mp3`
+        link.click()
+        button.textContent='下載轉播音軌'
+      }catch(error){
+        button.textContent='合併失敗：'+(error as Error).message
+      }
+      button.disabled=false
+    }
+    const redo=document.createElement('button')
+    redo.className='wide'
+    redo.textContent='重做實況'
+    redo.onclick=()=>redoDialog(recordName(record),async()=>record,how=>start(record.config,!replayed,record.look,true,{redo:how}))
+    main.querySelector('.resultActions')!.append(button,redo)
+  }
+  main.querySelector<HTMLButtonElement>('.results .go')!.onclick=garage
+  main.querySelector('.results')!.append(soundButton)
+}

@@ -1,11 +1,11 @@
 import {chromium} from 'playwright-core'
-const browser=await chromium.launch({executablePath:process.env.LOCALAPPDATA+'/ms-playwright/chromium-1243/chrome-win64/chrome.exe',args:['--enable-unsafe-swiftshader']})
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']})
 try{
 for(const [device,width,height] of [['phone',390,844],['desktop',1280,720]]){
  const page=await browser.newPage({viewport:{width,height}})
  page.setDefaultTimeout(10000)
  page.on('pageerror',console.error)
- await page.route('**/main.ts*',async route=>{
+ await page.route('**/raceController.ts*',async route=>{
    const res=await route.fetch()
    await route.fulfill({response:res,body:(await res.text()).replace('beginSound();','beginSound();window.advance=ms=>last-=ms;')})
  })

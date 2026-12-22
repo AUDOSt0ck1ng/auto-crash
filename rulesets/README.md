@@ -2,7 +2,7 @@
 
 每個規則版本是一個資料夾 `vN/`，裡面是那一版完整的模擬器：`race.ts`、`vehicles.ts`、`tires.ts`、`events.ts`、`track.ts`、賽道 JSON，以及把遊戲要讀的東西集中轉出的 `rules.ts`。比賽紀錄只存設定和規則版本號，重播時由 `index.ts` 載入同一版的資料夾重跑，所以結果與當時完全相同。舊版資料夾只在重播該版時才載入。
 
-根目錄的 `race.ts` 等檔案只轉出最新版，供新比賽、車庫畫面、平衡模擬和測試使用。比賽進行中，排名欄、Debug 面板和場景改讀 `index.ts` 的 `active`，也就是正在跑的那一版。
+`src/game/` 的 `race.ts` 等檔案只轉出最新版，供新比賽、車庫畫面、平衡模擬和測試使用。比賽進行中，排名欄、Debug 面板和場景改讀 `index.ts` 的 `active`，也就是正在跑的那一版。
 
 ## 規則
 
@@ -14,7 +14,7 @@
 改物理、數值、賽道、AI 或隨機數時：
 
 1. 把最新的資料夾複製成 `v(N+1)/`，把 `race.ts` 的 `ruleset` 改成 N+1，只改新資料夾。
-2. 在 `index.ts` 加上 N+1 的載入項，並讓最新版指向新資料夾；根目錄的 `race.ts`、`vehicles.ts`、`tires.ts`、`events.ts`、`track.ts` 也改轉出新資料夾。
+2. 在 `index.ts` 加上 N+1 的載入項，並讓最新版指向新資料夾；`src/game/` 的 `race.ts`、`vehicles.ts`、`tires.ts`、`events.ts`、`track.ts` 也改轉出新資料夾。
 3. 規則定案後執行 `npm run golden -- N+1` 產生標準比賽，再執行 `npm run freeze -- N+1` 凍結。之後這個資料夾就不能再改。
 
 ## 待處理

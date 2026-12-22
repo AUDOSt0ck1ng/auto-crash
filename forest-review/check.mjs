@@ -1,7 +1,7 @@
 import {chromium} from 'playwright-core'
 import fs from 'node:fs'
 const tag=process.argv[2]||'after'
-const b=await chromium.launch({executablePath:process.env.LOCALAPPDATA+'/ms-playwright/chromium-1243/chrome-win64/chrome.exe',args:['--enable-unsafe-swiftshader']})
+const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']})
 try{
 const p=await b.newPage({viewport:{width:960,height:540}})
 p.on('pageerror',console.error)
@@ -11,8 +11,8 @@ await p.route('**/scene.ts*',async r=>{
  await r.fulfill({response:res,body:(await res.text())+'\nwindow.bench={renderer,scene,camera};'})
 })
 await p.route('**/main.ts*',r=>r.fulfill({contentType:'text/javascript',body:`
-import {render} from '/scene.ts'
-import {Race,solo} from '/race.ts'
+import {render} from '/src/rendering/scene.ts'
+import {Race,solo} from '/src/game/race.ts'
 document.body.style.margin=0
 const cfg=solo(42,1);cfg.cars[2].model='duck'
 const race=new Race(cfg)
@@ -24,8 +24,8 @@ await p.goto('http://localhost:5173/')
 await p.waitForFunction(()=>window.ready,null,{timeout:12000})
 const stats=await p.evaluate(async()=>{
  const t=performance.now()
- for(let i=0;i<20;i++){await new Promise(requestAnimationFrame);show(60)}
- return {load:ready,fps:20000/(performance.now()-t),...bench.renderer.info.render}
+ for(let i=0;i<20;i++){await new Promise(requestAnimationFrame);window.show(60)}
+ return {load:window.ready,fps:20000/(performance.now()-t),...window.bench.renderer.info.render}
 })
 console.log(stats)
 fs.writeFileSync('forest-review/'+tag+'-stats.json',JSON.stringify(stats))

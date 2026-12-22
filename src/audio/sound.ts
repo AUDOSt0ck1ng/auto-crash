@@ -1,0 +1,268 @@
+import {length,type Race} from '../game/race'
+import menuUrl from '../../assets/audio/music/menu.ogg?url'
+
+const clips=import.meta.glob<string>('../../assets/audio/sfx/*.wav',
+  {query:'?url',import:'default',eager:true})
+const buffers=new Map<string,AudioBuffer>()
+let ctx:AudioContext, master:GainNode
+let muted=false
+// Loop the decoded samples directly. HTMLAudioElement can insert silence while seeking to zero.
+const hangarUrl=Object.values(import.meta.glob<string>('../../assets/audio/music/hangar.{ogg,mp3,wav}',
+  {query:'?url',import:'default',eager:true}))[0]
+type Music={url:string,buffer?:AudioBuffer,loading:boolean,offset:number}
+const menu:Music={url:menuUrl,loading:false,offset:0}
+const hangar:Music={url:hangarUrl,loading:false,offset:0}
+let active=menu,insideHangar=false,failed=false
+let menuNode:AudioBufferSourceNode|undefined,menuStarted=0
+export function hangarMusic(open:boolean){
+  insideHangar=open
+  syncMusic()
+}
+let inGarage=false
+let playing=false
+// Changed in place, never rebuilt: this runs on pointerdown, and replacing the element under the
+// pointer would lose the click (the button would not toggle and the menu would close).
+function updateButton(){
+  const waiting=inGarage && !muted && !playing
+  soundButton.querySelector('.muted')!.setAttribute('display',muted?'inline':'none')
+  soundButton.querySelector('.loud')!.setAttribute('display',muted?'none':'inline')
+  soundButton.querySelector('span')!.textContent=muted?'聲音 關':waiting?'點擊開啟聲音':'聲音 開'
+  soundButton.setAttribute('aria-pressed',String(!muted && !waiting))
+}
+function syncMusic(){
+  const track=insideHangar && hangarUrl && !failed?hangar:menu
+  const paused=!inGarage || muted || document.hidden
+  if(paused || active!==track){
+    if(menuNode){
+      active.offset=(ctx.currentTime-menuStarted)%menuNode.buffer!.duration
+      menuNode.stop()
+      menuNode.disconnect()
+      menuNode=undefined
+    }
+    active=track
+  }
+  if(!paused && !menuNode && window.AudioContext){
+    initAudio()
+    if(track.buffer && ctx.state==='running'){
+      const gain=ctx.createGain()
+      gain.gain.value=.3
+      menuNode=ctx.createBufferSource()
+      menuNode.buffer=track.buffer
+      menuNode.loop=true
+      menuNode.connect(gain).connect(ctx.destination)
+      menuStarted=ctx.currentTime-track.offset
+      menuNode.start(0,track.offset)
+    }else if(!track.buffer && !track.loading){
+      track.loading=true
+      fetch(track.url).then(r=>r.arrayBuffer()).then(data=>ctx.decodeAudioData(data))
+        .then(buffer=>{
+          track.buffer=buffer
+          track.loading=false
+          syncMusic()
+        }).catch(error=>{
+          track.loading=false
+          console.warn('Music',track.url,error)
+          if(track===hangar){
+            failed=true
+            syncMusic()
+          }
+        })
+    }
+  }
+  playing=!!menuNode && ctx.state==='running'
+  updateButton()
+}
+export function enterGarage(){
+  inGarage=true
+  syncMusic()
+}
+export const soundButton=document.createElement('button')
+soundButton.id='sound'
+soundButton.title='音樂與音效開關 (M)'
+soundButton.innerHTML=`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/>
+  <g class="muted"><path d="M16 9.5l5 5M21 9.5l-5 5"/></g>
+  <g class="loud"><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></g></svg><span></span>`
+function volume(){
+  syncMusic()
+  if(ctx)master.gain.setTargetAtTime(muted||document.hidden?0:.62,ctx.currentTime,.015)
+}
+volume()
+document.addEventListener('visibilitychange',volume)
+function initAudio(){
+  if(!ctx){
+    ctx=new AudioContext()
+    ctx.onstatechange=syncMusic
+    master=ctx.createGain()
+    master.connect(ctx.destination)
+    master.gain.value=muted||document.hidden?0:.62
+    for(const [file,url] of Object.entries(clips)){
+      const name=file.split('/').pop()!.slice(0,-4)
+      fetch(url).then(r=>r.arrayBuffer()).then(data=>ctx.decodeAudioData(data))
+        .then(buffer=>buffers.set(name,buffer)).catch(err=>console.warn(file,err))
+    }
+  }
+}
+function unlock(){
+  if(!window.AudioContext)return
+  initAudio()
+  if(ctx.state==='suspended' && !held)void ctx.resume()
+}
+// A paused replay freezes every race sound mid-way, commentary included; a click on the page must
+// not wake it up.
+let held=false
+export function holdSound(on:boolean){
+  held=on
+  if(ctx)void (on?ctx.suspend():ctx.resume())
+}
+soundButton.onclick=()=>{
+  unlock()
+  muted=!muted && (!inGarage || playing)
+  volume()
+  play('ui_click',.25)
+}
+window.addEventListener('pointerdown',e=>{
+  unlock()
+  if(!soundButton.contains(e.target as Node))syncMusic()
+},true)
+window.addEventListener('keydown',e=>{
+  unlock()
+  if(e.code==='KeyM'&&!(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)){
+    if(!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)soundButton.click()
+  }else if(!soundButton.contains(e.target as Node))syncMusic()
+},true)
+window.addEventListener('click',e=>{
+  if(!soundButton.contains(e.target as Node))syncMusic()
+  if(e.target instanceof Element && e.target.closest('button') && !soundButton.contains(e.target))play('ui_click',.2)
+},true)
+
+function source(name:string,level:number,loop=false){
+  const buffer=buffers.get(name)
+  if(!buffer)return
+  const node=ctx.createBufferSource(), gain=ctx.createGain()
+  node.buffer=buffer
+  node.loop=loop
+  gain.gain.value=level
+  node.connect(gain).connect(master)
+  node.start()
+  return {node,gain}
+}
+function play(name:string,level:number){
+  if(!muted && !document.hidden)source(name,level)
+}
+const loops=new Map<string,NonNullable<ReturnType<typeof source>>>()
+function mix(name:string,level:number,rate=1){
+  const track=loops.get(name)??source(name,0,true)
+  if(!track)return
+  loops.set(name,track)
+  track.gain.gain.setTargetAtTime(level,ctx.currentTime,.06)
+  track.node.playbackRate.setTargetAtTime(rate,ctx.currentTime,.09)
+}
+
+let previous:Pick<Race['cars'][number],'d'|'size'|'hits'|'walls'|'boost'|'time'>[]=[]
+let lastPass=0
+let count=4
+export function beginSound(){
+  inGarage=false
+  syncMusic()
+  menu.offset=0
+  count=4
+  lastPass=0
+  previous=[]
+}
+export function raceSound(race:Race,id:number,overview:boolean,remaining:number){
+  if(remaining!==count){
+    count=remaining
+    play(count?'countdown':'race_start',.44)
+  }
+  const car=race.cars[id]
+  const speed=Math.min(1,car.v/50)
+  const level=overview ? .42 : 1
+  mix('engine_idle',count ? .3 : 0)
+  mix('engine_running',count||isFinite(car.time)?0:level*(.15+.14*speed),.65+speed*1.1)
+  mix('wind_speed',level*.26*speed**2)
+  mix('slipstream',level*.24*car.draft)
+  mix('tire_skid',car.skidding?level*.48:car.drifting?level*.32:car.curve && car.acceleration<-5?level*.19:0,.8+speed*.4)
+  const old=previous[id]
+  if(old){
+    if(car.walls>old.walls)play('collision_heavy',.65*level)
+    if(car.hits>old.hits)play(car.rearImpact?'collision_heavy':'collision_light',.55*level)
+    if(car.boost&&!old.boost)play('turbo_boost',.42*level)
+    const passed=race.cars.some(c=>c!==car && (old.d-previous[c.id].d)*(car.d-c.d)<0)
+    if(passed && race.tick-lastPass>90){
+      play('overtake_whoosh',.38*level)
+      lastPass=race.tick
+    }
+    const lap=Math.floor(race.cars[0].d/length)
+    if(isFinite(race.cars[0].time) && !isFinite(previous[0].time))play('finish',.48)
+    else if(lap>Math.floor(previous[0].d/length))
+      play(lap===race.laps-1?'final_lap':'lap_complete',.48)
+  }
+  if(!muted && !document.hidden && race.cars.some((c,i)=>c.size<previous[i]?.size)){
+    const hiss=source('wind_speed',.42)
+    if(hiss){
+      hiss.node.playbackRate.value=3
+      hiss.gain.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.45)
+      hiss.node.stop(ctx.currentTime+.46)
+    }
+  }
+  previous=race.cars.map(({d,size,hits,walls,boost,time})=>({d,size,hits,walls,boost,time}))
+  if(race.done)stopRaceSound()
+}
+// The replay jumped: forget the last frame so the jump itself is not heard as crashes and passes, and
+// take the countdown where it now stands so it does not beep.
+export function seekSound(remaining:number){
+  previous=[]
+  count=remaining
+  lastPass=-Infinity
+}
+export function stopRaceSound(){
+  for(const {node,gain} of loops.values()){
+    gain.gain.setTargetAtTime(0,ctx.currentTime,.025)
+    node.stop(ctx.currentTime+.15)
+  }
+  loops.clear()
+}
+
+// Commentary voice: decoded on the race's AudioContext so it follows the sound switch.
+export async function loadVoice(url:string){
+  unlock()
+  if(!ctx)return undefined
+  const data=await (await fetch(url)).arrayBuffer()
+  return ctx.decodeAudioData(data)
+}
+// Staff chatter: like a commentary line, but it can be stopped early (seconds), and says when it ends.
+export function playClip(buffer:AudioBuffer,seconds=buffer.duration){
+  let end=()=>{}
+  const done=new Promise<void>(resolve=>end=resolve)
+  if(!ctx){
+    end()
+    return {stop(){},done}
+  }
+  const node=ctx.createBufferSource(), gain=ctx.createGain()
+  node.buffer=buffer
+  gain.gain.value=1.3
+  node.connect(gain).connect(master)
+  node.onended=()=>end()
+  node.start(0,0,Math.max(0,Math.min(seconds,buffer.duration)))
+  return {stop(){try{node.stop()}catch{};end()},done}
+}
+// The mic cut off mid-word: a click and a short burst of static, made here rather than recorded.
+export function playCut(){
+  if(!ctx)return
+  const length=Math.round(ctx.sampleRate*.12), buffer=ctx.createBuffer(1,length,ctx.sampleRate), data=buffer.getChannelData(0)
+  for(let i=0;i<length;i++)data[i]=(i<ctx.sampleRate*.004?1:(Math.random()*2-1)*.35)*(1-i/length)
+  const node=ctx.createBufferSource(), gain=ctx.createGain()
+  node.buffer=buffer
+  gain.gain.value=.5
+  node.connect(gain).connect(master)
+  node.start()
+}
+export function playVoice(buffer:AudioBuffer,offset=0){
+  if(!ctx || offset>=buffer.duration)return ()=>{}
+  const node=ctx.createBufferSource(), gain=ctx.createGain()
+  node.buffer=buffer
+  gain.gain.value=1.3
+  node.connect(gain).connect(master)
+  node.start(0,offset)
+  return ()=>{try{node.stop()}catch{}}
+}

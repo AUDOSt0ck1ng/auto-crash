@@ -1,0 +1,13 @@
+/* Dropdowns: where the browser lets the open list be styled, it follows the theme's corners,
+   edges and colours instead of the system's square list. */
+@supports (appearance:base-select){
+  select,::picker(select){appearance:base-select}
+  select{display:inline-flex;align-items:center;gap:6px}
+  select::picker-icon{color:var(--muted);transition:rotate .15s}
+  select:open::picker-icon{rotate:180deg}
+  ::picker(select){margin-block:6px;padding:4px;background:var(--solid);color:var(--text);border:var(--btn-edge);border-radius:var(--radius-sm);box-shadow:var(--lift-sm);max-height:min(50vh,360px)}
+  option{padding:7px 10px;border-radius:calc(var(--radius-sm) * .6);font:inherit;cursor:pointer}
+  option:hover,option:focus-visible{background:var(--btn-hover);outline:none}
+  option:checked{background:var(--selected);font-weight:700}
+  option::checkmark{display:none}
+}

@@ -2,8 +2,8 @@
 // Usage: npm run golden -- 24   An existing file is refused: those results are the reference.
 import {existsSync,writeFileSync} from 'node:fs'
 import {simulator} from './index.ts'
-import {random,solo,hz} from '../race.ts'
-import {createRecord} from '../history.ts'
+import {random,solo,hz} from '../src/game/race.ts'
+import {createRecord} from '../src/history/history.ts'
 
 for(const arg of process.argv.slice(2)){
   const version=Number(arg)
@@ -14,7 +14,7 @@ for(const arg of process.argv.slice(2)){
   for(let i=1;i<=4;i++){
     const r=random(version*101+i)
     const config={...solo(version*1009+i*17,i%5,[4,3,4,2][i-1],[3,2,1,3][i-1]),version}
-    const models=Object.keys((await import('../vehicles.ts')).models).filter(m=>version>=17 || m!=='jeep')
+    const models=Object.keys((await import('../src/game/vehicles.ts')).models).filter(m=>version>=17 || m!=='jeep')
     config.cars.forEach((car,id)=>{
       car.model=models[(id+i)%models.length]
       const roll=r()
