@@ -3,6 +3,15 @@ import {rollPart} from '../src/game/vehicles.ts'
 import {equipmentSeed} from '../src/game/race.ts'
 import assert from 'node:assert/strict'
 import {duckSize,nextLeak,warpSeconds,Race,solo,draw,parts,hz,length,laps,half,straight,isFinalBend,gust,gustTicks,chargeTicks,warpRules} from '../src/game/race.ts'
+import {simulator,supported} from '../rulesets/index.ts'
+
+// Historical behavior belongs to each archived simulator.
+const versions=new Map(await Promise.all(supported.map(async v=>[v,(await simulator(v)).Race])))
+function fromConfig(config){
+  const Simulator=versions.get(config.version)
+  return new Simulator(config)
+}
+
 test('preview matches mounted parts for players and opponents',()=>{
   for(let seed=0;seed<100;seed++){
     const cfg=solo(seed,seed%parts.length)
@@ -47,7 +56,7 @@ test('seeded drafts and replay after JSON transport',()=>{
 })
 test('legacy parts retain their finish times and periodic turbo',()=>{
   const times=parts.map((_,i)=>{
-    const r=new Race({...solo(11,i),version:17})
+    const r=fromConfig({...solo(11,i),version:17})
     while(!r.done){
       const t=r.tick
       r.step()
@@ -75,7 +84,7 @@ test('turbo boosts power and top speed for 2.5 seconds after exiting a bend',()=
 })
 // Hand-placed scenarios start every car together, ignoring the lane stagger.
 function staged(config){
-  const r=new Race(config)
+  const r=fromConfig(config)
   for(const c of r.cars)c.startTick=0
   return r
 }
@@ -177,7 +186,7 @@ test('reject unknown models, invalid parts and out-of-budget tuning',()=>{
   }
 })
 
-test('ruleset 23 releases each occupied grid slot on its scheduled tick',()=>{
+test('ruleset 24 releases each occupied grid slot on its scheduled tick',()=>{
   for(const count of [2,3,4]){
     const race=new Race(solo(42,0,count))
     const ticks=[0,14,29,39].slice(0,count)
@@ -364,7 +373,7 @@ test('one to four entrants preserve the grid and all finish',()=>{
 
 test('tire parts change driving wear only from ruleset 18',()=>{
   for(const [part,version,rate] of [[1,18,1.4],[3,18,.75],[1,17,1],[3,17,1]]){
-    const r=new Race({...solo(2,part,1),version}),c=r.cars[0]
+    const r=fromConfig({...solo(2,part,1),version}),c=r.cars[0]
     r.tick=1
     c.x=c.aim=1.6
     r.step()
@@ -585,7 +594,7 @@ test('drift choice respects actual corner speed, tire reserve, traffic and repla
     const config=solo(42,part)
     if(legacy)config.version=13
     Object.assign(config.cars[0],{model,tuning})
-    const race=new Race(config)
+    const race=fromConfig(config)
     const [car,other]=race.cars
     Object.assign(car,{d,x:-4.8,aim:-4.8,tire,v})
     if(blocked)Object.assign(other,{startTick:0,d:d+1,x:-1.6,aim:-1.6,v})
@@ -625,7 +634,7 @@ test('final bend excludes earlier bends, the last straight and finished cars',()
 
 test('worn tires can hold a slow bend, lose grip at speed and recover from a spin',()=>{
   function corner(v,version=15){
-    const race=new Race({...solo(42,0,1,1),version})
+    const race=fromConfig({...solo(42,0,1,1),version})
     const c=race.cars[0]
     Object.assign(c,{d:straight+.1,x:0,aim:0,v,tire:0})
     for(let i=0;i<hz/3;i++)race.step()
@@ -676,7 +685,7 @@ test('the first starter does not steer into a car still waiting on the staggered
     assert.deepEqual(race.cars.map(c=>c.hits),[0,0,0,0],`seed ${seed}`)
     const legacy=solo(seed,0)
     legacy.version=15
-    const old=new Race(legacy)
+    const old=fromConfig(legacy)
     while(old.tick<2*hz)old.step()
     assert.ok(old.cars[0].hits>0,`ruleset 15 replay changed at seed ${seed}`)
   }
@@ -702,9 +711,9 @@ function sideHit(models,version,setup=()=>{}){
 }
 test('equal masses keep ruleset 16 races identical',()=>{
   for(let seed=0;seed<10;seed++){
-    const now=new Race({...solo(seed,seed%parts.length),version:17}), old=solo(seed,seed%parts.length)
+    const now=fromConfig({...solo(seed,seed%parts.length),version:17}), old=solo(seed,seed%parts.length)
     old.version=16
-    const before=new Race(old)
+    const before=fromConfig(old)
     while(!now.done)now.step()
     while(!before.done)before.step()
     assert.deepEqual(now.cars.map(c=>[c.time,c.hits,c.x]),before.cars.map(c=>[c.time,c.hits,c.x]),`seed ${seed}`)
@@ -717,7 +726,7 @@ test('older rulesets ignore mass and power, and reject the jeep',()=>{
   const config=solo(1,0)
   config.version=16
   config.cars[0].model='jeep'
-  assert.throws(()=>new Race(config),RangeError)
+  assert.throws(()=>fromConfig(config),RangeError)
 })
 test('a heavier car gives up less of a side overlap and bleeds less speed',()=>{
   const [jeep,light]=sideHit(['jeep','standard'])
@@ -801,7 +810,7 @@ function duckRace(size,skill,version=19){
   const cfg=solo(42,0,2)
   cfg.version=version
   Object.assign(cfg.cars[0],{model:'duck',skill})
-  const r=new Race(cfg)
+  const r=fromConfig(cfg)
   Object.assign(r.cars[0],{size,energy:100,d:length+2})
   r.cars[1].d=length+100
   r.tick=1
@@ -836,7 +845,7 @@ test('only ruleset 20 dash ducks recharge faster and skip the dash tire surcharg
     const cfg=solo(2,0,1)
     cfg.version=version
     Object.assign(cfg.cars[0],{model,skill:'dash'})
-    const r=new Race(cfg),c=r.cars[0]
+    const r=fromConfig(cfg),c=r.cars[0]
     r.tick=1
     c.x=c.aim=1.6
     r.step()
