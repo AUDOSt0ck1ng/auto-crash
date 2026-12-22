@@ -9,7 +9,7 @@ export const ui={
   menu:glyph('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   camera:glyph('<rect x="3" y="7" width="13" height="10" rx="1.5"/><path d="M16 11l5-3v8l-5-3"/>'),
   clock:glyph('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
-  brush:glyph('<path d="M4 20c3 0 5-2 5-4a2.5 2.5 0 0 0-5 0c0 1.5-1 2.5-2 3"/><path d="M9.5 13.5L20 3l1 1-10.5 10.5"/>'),
+  wrench:glyph('<path d="M21 6.5a6 6 0 0 1-7.7 7.7l-6.6 6.6a2.5 2.5 0 0 1-3.5-3.5l6.6-6.6A6 6 0 0 1 17.5 3l-4 4 3.5 3.5z"/>'),
   pin:glyph('<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>'),
   refresh:glyph('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>'),
   prev:glyph('<path d="M15 5l-7 7 7 7"/>'),

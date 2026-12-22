@@ -12,7 +12,10 @@ export type Body='standard'|'agile'|'duck'|'jeep'
 // A colouring template: the body drawn, the zones the player may paint, in editor order,
 // and the colour each zone starts with. Every template lists body and rim.
 export type Template={readonly body:Body,readonly paintable:readonly Zone[],readonly defaults:Readonly<Partial<Record<Zone,string>>>}
-export type Skin=Template & {readonly id:string,readonly model:Model,readonly name:string}
+export type Skin=Template & {
+  readonly id:string,readonly model:Model,readonly name:string
+  readonly author?:string,readonly description?:string
+}
 
 const red='#ff492f',cream='#fffbea',glass='#19334e',frame='#182035'
 
@@ -29,7 +32,12 @@ export const modelLooks:Readonly<Record<Model,Template>>={
 }
 
 // Each skin belongs to exactly one model and carries its own colouring template.
-export const skins:readonly Skin[]=[]
+export const skins:Skin[]=[
+  {...modelLooks.standard,id:'midnight',model:'standard',name:'午夜疾行',defaults:{...modelLooks.standard.defaults,body:'#15234d',roof:'#15234d',stripe:'#26e5ff',rim:'#26e5ff'}},
+  {...modelLooks.agile,id:'aurora',model:'agile',name:'極光',defaults:{...modelLooks.agile.defaults,body:'#6733bc',wingLight:'#31ffcd',rim:'#31ffcd'}},
+  {...modelLooks.duck,id:'sakura',model:'duck',name:'櫻花鴨',defaults:{body:'#ff9fb8',rim:'#fff3eb',bill:'#ee4259'}},
+  {...modelLooks.jeep,id:'dune',model:'jeep',name:'沙丘',defaults:{...modelLooks.jeep.defaults,body:'#d29a52',roof:'#342a21',stripe:'#342a21'}}
+]
 
 export const skinsFor=(model:Model)=>skins.filter(s=>s.model===model)
 export const findSkin=(id:string)=>skins.find(s=>s.id===id)

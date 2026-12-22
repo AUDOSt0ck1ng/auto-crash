@@ -425,8 +425,51 @@ export function applyPaint(id:number,{model:kind,skin,colors:palette}:Paint){
     }
   })
 }
+const studio=new T.Scene()
+studio.background=new T.Color(0x121925)
+studio.fog=new T.Fog(0x121925,12,23)
+const rimLight=new T.DirectionalLight(0xb4daff,2.4)
+rimLight.position.set(-3,4,-5)
+studio.add(sun.clone(),rimLight,new T.HemisphereLight(0xf5faff,0x979cba,1.65))
+const grid=new T.GridHelper(80,40,0x354053,0x354053)
+grid.position.y=-.12
+studio.add(grid)
+function platform(inner:number,outer:number,y:number,color:number,start=0,arc=Math.PI*2){
+  const ring=new T.Mesh(new T.RingGeometry(inner,outer,128,1,start,arc),new T.MeshBasicMaterial({color}))
+  ring.rotation.x=-Math.PI/2
+  ring.position.y=y
+  studio.add(ring)
+}
+platform(0,3.22,.07,0x343e50)
+platform(3.22,3.38,.07,0x202938)
+platform(3.38,3.41,.07,0x8394ac)
+platform(2.98,3,.08,0x526076)
+for(let i=0;i<4;i++)platform(3.23,3.35,.08,0xff5839,i*Math.PI/2+.22,.46)
+// Modular rear wall, recessed shutters and light strips behind the turntable.
+const panels:T.BufferGeometry[]=[]
+function bayPanel(x:number,y:number,z:number,w:number,h:number,d:number,color:number){
+  const part=new T.BoxGeometry(w,h,d).translate(x,y,z)
+  const rgb=new T.Color(color)
+  const colors=new Float32Array(part.attributes.position.count*3)
+  for(let i=0;i<colors.length;i+=3)rgb.toArray(colors,i)
+  panels.push(part.setAttribute('color',new T.BufferAttribute(colors,3)))
+}
+bayPanel(0,4,-5.4,48,8.3,.2,0x202b3d)
+for(let i=-4;i<=4;i++){
+  const x=i*5
+  bayPanel(x,2,-5.18,4.62,4,.2,0x172030)
+  for(let n=0;n<8;n++)bayPanel(x,.25+n*.5,-5.06,4.62,.035,.04,0x2a3549)
+  bayPanel(x,4.2,-5,4.1,.09,.14,0xc6e8ff)
+  bayPanel(x,4.38,-5,4.6,.16,.3,0x101824)
+  bayPanel(x,0,-5,4.6,.16,.2,0x556885)
+  bayPanel(x+2.5,3,-5,.42,6.3,.7,0x0e1521)
+  bayPanel(x+2.5,1.6,-4.63,.07,2.6,.05,0x91bedd)
+  bayPanel(x+2.5,.25,-4.61,.52,.18,.1,0xff5637)
+}
+studio.add(new T.Mesh(mergeGeometries(panels),new T.MeshBasicMaterial({vertexColors:true})))
+panels.length=0
 const studioCamera=new T.PerspectiveCamera(36,1,.1,150)
-export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number){
+export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number,zoom:number){
   const model=template(kind,skin).body
   const {left,top,width,height}=area.getBoundingClientRect()
   if(!width||!height)return
@@ -439,11 +482,15 @@ export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number
   root.position.set(0,0,0)
   root.rotation.y=yaw
   studioCamera.aspect=width/height
+  // Fit narrow viewports optically so the car stays in front of the studio fog.
+  studioCamera.zoom=zoom*Math.min(1,studioCamera.aspect/1.18)
   studioCamera.updateProjectionMatrix()
-  studioCamera.position.set(0,3.2,7).multiplyScalar(Math.max(1,1.18/studioCamera.aspect))
-  studioCamera.lookAt(0,1,0)
+  studioCamera.position.set(0,3.7,7.5)
+  studioCamera.lookAt(0,.88,0)
   renderer.setViewport(left,innerHeight-top-height,width,height)
-  renderer.render(scene,studioCamera)
+  studio.add(root)
+  renderer.render(studio,studioCamera)
+  scene.add(root)
   renderer.setViewport(0,0,innerWidth,innerHeight)
 }
 let smokeRace:Race|undefined
@@ -544,4 +591,3 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
   camera.updateProjectionMatrix()
   renderer.render(scene,camera)
 }
-

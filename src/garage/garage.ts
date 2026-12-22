@@ -3,8 +3,8 @@ import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxL
 import {duckDashRegen} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
 import {colors,applyPaint} from '../rendering/scene'
-import {editPaint,playerLook,playerSkin,setPlayerSkin} from './paintEditor'
-import {skinsFor,findSkin} from './looks'
+import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
+import {skinsFor} from './looks'
 import {models,rollPart} from '../game/vehicles'
 import {soundButton} from '../audio/sound'
 import {themes,theme,setTheme,type Theme} from '../ui/theme'
@@ -12,6 +12,8 @@ import {main,ui,names,closeMenu,toggleMenu} from '../ui/chrome'
 import type {StartRace} from '../game/raceController'
 import {casterMenu,casterDialog} from '../commentary/casterDialog'
 import {historyDialog} from '../history/historyDialog'
+
+import {openHangar} from './hangar'
 
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0]
 const icons=[
@@ -63,12 +65,8 @@ function updateGrid(){
   const choices=skinsFor(carModels[0]),worn=playerSkin(carModels[0])
   const pick=main.querySelector<HTMLElement>('.skinPick')!,select=pick.querySelector('select')!
   pick.hidden=!choices.length
-  select.replaceChildren(new Option('不套造型（塗裝）',''),...choices.map(skin=>new Option(skin.name,skin.id)))
+  select.replaceChildren(new Option('原廠造型',''),...choices.map(skin=>new Option(skin.name,skin.id)))
   select.value=worn??''
-  const paintLabel=worn===undefined?`幫${names[0]}換塗裝`:`調整${findSkin(worn)!.name}配色`
-  const paint=main.querySelector<HTMLButtonElement>('#paint')!
-  paint.title=paintLabel
-  paint.querySelector('span')!.textContent=paintLabel
   const marker=main.querySelector<HTMLElement>('#skills em')
   if(marker)marker.style.background=colors[0]
   race.cars.forEach(c=>{c.model=carModels[c.id]})
@@ -134,7 +132,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         <div id="modelNums"></div>
         <label class="skinPick" hidden>造型<select id="skin"></select></label>
         <details><summary>詳細數據</summary><div id="modelMore"></div></details>
-        <button id="paint" aria-haspopup="dialog" title="幫${names[0]}換塗裝">${ui.brush}<span>幫${names[0]}換塗裝</span></button>
+        <button id="paint" aria-haspopup="dialog" title="格納庫">${ui.wrench}<span>格納庫</span></button>
       </div>
       <div class="trackChip">${ui.pin}<span><small>賽道</small>${trackName}<span class="value">${Math.round(length)} m</span></span></div>
     </div>
@@ -159,7 +157,11 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   <dialog class="notice" aria-labelledby="noticeText"><strong id="noticeText"></strong>
   <button class="go">好啦</button></dialog>`
   const go=main.querySelector<HTMLButtonElement>('.actions .go')!
-  main.querySelector<HTMLButtonElement>('#paint')!.onclick=()=>editPaint(carModels[0],updateGrid)
+  main.querySelector<HTMLButtonElement>('#paint')!.onclick=()=>openHangar(carModels[0],model=>{
+    carModels[0]=model
+    carPickers()
+    updateGrid()
+  })
   main.querySelector<HTMLSelectElement>('#skin')!.onchange=e=>{
     const value=(e.target as HTMLSelectElement).value
     setPlayerSkin(carModels[0],value||undefined)

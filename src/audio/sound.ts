@@ -7,8 +7,17 @@ const buffers=new Map<string,AudioBuffer>()
 let ctx:AudioContext, master:GainNode
 let muted=false
 // Loop the decoded samples directly. HTMLAudioElement can insert silence while seeking to zero.
-let menuBuffer:AudioBuffer|undefined, menuNode:AudioBufferSourceNode|undefined
-let menuLoading=false, menuOffset=0, menuStarted=0
+const hangarUrl=Object.values(import.meta.glob<string>('../../assets/audio/music/hangar.{ogg,mp3,wav}',
+  {query:'?url',import:'default',eager:true}))[0]
+type Music={url:string,buffer?:AudioBuffer,loading:boolean,offset:number}
+const menu:Music={url:menuUrl,loading:false,offset:0}
+const hangar:Music={url:hangarUrl,loading:false,offset:0}
+let active=menu,insideHangar=false,failed=false
+let menuNode:AudioBufferSourceNode|undefined,menuStarted=0
+export function hangarMusic(open:boolean){
+  insideHangar=open
+  syncMusic()
+}
 let inGarage=false
 let playing=false
 // Changed in place, never rebuilt: this runs on pointerdown, and replacing the element under the
@@ -21,34 +30,42 @@ function updateButton(){
   soundButton.setAttribute('aria-pressed',String(!muted && !waiting))
 }
 function syncMusic(){
-  if(!inGarage || muted || document.hidden){
+  const track=insideHangar && hangarUrl && !failed?hangar:menu
+  const paused=!inGarage || muted || document.hidden
+  if(paused || active!==track){
     if(menuNode){
-      menuOffset=(ctx.currentTime-menuStarted)%menuNode.buffer!.duration
+      active.offset=(ctx.currentTime-menuStarted)%menuNode.buffer!.duration
       menuNode.stop()
       menuNode.disconnect()
       menuNode=undefined
     }
-  }else if(!menuNode && window.AudioContext){
+    active=track
+  }
+  if(!paused && !menuNode && window.AudioContext){
     initAudio()
-    if(menuBuffer && ctx.state==='running'){
+    if(track.buffer && ctx.state==='running'){
       const gain=ctx.createGain()
       gain.gain.value=.3
       menuNode=ctx.createBufferSource()
-      menuNode.buffer=menuBuffer
+      menuNode.buffer=track.buffer
       menuNode.loop=true
       menuNode.connect(gain).connect(ctx.destination)
-      menuStarted=ctx.currentTime-menuOffset
-      menuNode.start(0,menuOffset)
-    }else if(!menuBuffer && !menuLoading){
-      menuLoading=true
-      fetch(menuUrl).then(r=>r.arrayBuffer()).then(data=>ctx.decodeAudioData(data))
+      menuStarted=ctx.currentTime-track.offset
+      menuNode.start(0,track.offset)
+    }else if(!track.buffer && !track.loading){
+      track.loading=true
+      fetch(track.url).then(r=>r.arrayBuffer()).then(data=>ctx.decodeAudioData(data))
         .then(buffer=>{
-          menuBuffer=buffer
-          menuLoading=false
+          track.buffer=buffer
+          track.loading=false
           syncMusic()
         }).catch(error=>{
-          menuLoading=false
-          console.warn('Menu music',error)
+          track.loading=false
+          console.warn('Music',track.url,error)
+          if(track===hangar){
+            failed=true
+            syncMusic()
+          }
         })
     }
   }
@@ -109,7 +126,7 @@ window.addEventListener('pointerdown',e=>{
 },true)
 window.addEventListener('keydown',e=>{
   unlock()
-  if(e.code==='KeyM'){
+  if(e.code==='KeyM'&&!(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement)){
     if(!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)soundButton.click()
   }else if(!soundButton.contains(e.target as Node))syncMusic()
 },true)
@@ -147,7 +164,7 @@ let count=4
 export function beginSound(){
   inGarage=false
   syncMusic()
-  menuOffset=0
+  menu.offset=0
   count=4
   lastPass=0
   previous=[]

@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm'
 import ts from 'typescript'
 
 const source=readFileSync(new URL('../src/audio/sound.ts',import.meta.url),'utf8')
-  .replace(/import\.meta\.glob[^;]+?eager:true\}\)/,'{}')
+  .replace(/import\.meta\.glob[^;]+?eager:true\}\)/g,'{}')
 const code=ts.transpile(source,{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022})
 for(const blocked of [false,true])test('menu startup, autoplay blocked='+blocked,async()=>{
   const starts=[]
