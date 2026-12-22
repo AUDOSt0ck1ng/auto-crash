@@ -5,7 +5,7 @@ import {discussions} from './share'
 import {uninstallSkin,installed,installSkin,parseSkinCard,type SkinCard} from './skinCard'
 import {collection} from './collection'
 import {carPaint,type CarCard} from './carCard'
-import {hangarMusic} from '../audio/sound'
+import {hangarMusic,turntableSound} from '../audio/sound'
 import {models} from '../game/vehicles'
 import {applyPaint,previewPaint} from '../rendering/scene'
 import {main,closeMenu} from '../ui/chrome'
@@ -41,7 +41,10 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   dialog.innerHTML=`
     <div class="turntable">
       <div class="bayLabel"><small></small><strong></strong></div>
-      <div class="lens"><button aria-label="縮小">−</button><button aria-label="重設視角">100%</button><button aria-label="放大">＋</button></div>
+      <div class="stageControls">
+        <div class="lens"><button aria-label="縮小">−</button><button aria-label="重設視角">100%</button><button aria-label="放大">＋</button></div>
+        <button id="spin" aria-pressed="false">↻ 自動旋轉</button>
+      </div>
       <small>左右拖曳或按 ← → 旋轉 · 滾輪縮放</small>
     </div>
     <div class="palette">
@@ -95,13 +98,23 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   el('label[for=lookChoice]').after(helpHint('切換車款會清空造型選擇，顯示基礎版。選好造型後可存成車輛卡。'))
   const select=dialog.querySelector<HTMLSelectElement>('#lookChoice')!
   const [minus,reset,plus]=dialog.querySelectorAll<HTMLButtonElement>('.lens button')
+  const spin=el('#spin')
+  let spinning=false,lastFrame=0
+  function setSpin(on:boolean){
+    spinning=on
+    lastFrame=performance.now()
+    spin.setAttribute('aria-pressed',String(on))
+    spin.textContent=on?'Ⅱ 停止旋轉':'↻ 自動旋轉'
+    turntableSound(on)
+  }
+  spin.onclick=()=>setSpin(!spinning)
   function scale(delta:number){
     zoom=Math.min(1.6,Math.max(.65,zoom+delta))
     reset.textContent=Math.round(zoom*100)+'%'
   }
   minus.onclick=()=>scale(-.1)
   plus.onclick=()=>scale(.1)
-  reset.onclick=()=>{yaw=-.7;zoom=1;scale(0)}
+  reset.onclick=()=>{setSpin(false);yaw=-.7;zoom=1;scale(0)}
   area.onwheel=e=>{e.preventDefault();scale(-Math.sign(e.deltaY)*.05)}
   area.onpointerdown=e=>{
     if(!(e.target as Element).closest('button'))area.setPointerCapture(e.pointerId)
@@ -288,6 +301,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     closeMenu()
     leave.remove()
     home.prepend(topbar)
+    setSpin(false)
     hangarMusic(false)
     preview=undefined
     dialog.remove()
@@ -296,5 +310,12 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   show()
   dialog.showModal()
   hangarMusic(true)
-  preview=()=>previewPaint(paint(),area,yaw,zoom)
+  preview=()=>{
+    if(spinning){
+      const now=performance.now()
+      yaw+=Math.min(now-lastFrame,100)*2*Math.PI/24000
+      lastFrame=now
+    }
+    previewPaint(paint(),area,yaw,zoom)
+  }
 }

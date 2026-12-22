@@ -451,11 +451,13 @@ studio.add(sun.clone(),rimLight,new T.HemisphereLight(0xf5faff,0x979cba,1.65))
 const grid=new T.GridHelper(80,40,0x354053,0x354053)
 grid.position.y=-.12
 studio.add(grid)
+const turntable=new T.Group()
+studio.add(turntable)
 function platform(inner:number,outer:number,y:number,color:number,start=0,arc=Math.PI*2){
   const ring=new T.Mesh(new T.RingGeometry(inner,outer,128,1,start,arc),new T.MeshBasicMaterial({color}))
   ring.rotation.x=-Math.PI/2
   ring.position.y=y
-  studio.add(ring)
+  turntable.add(ring)
 }
 platform(0,3.22,.07,0x343e50)
 platform(3.22,3.38,.07,0x202938)
@@ -499,6 +501,7 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   body.rotation.set(0,0,0)
   root.position.set(0,0,0)
   root.rotation.y=yaw
+  turntable.rotation.y=yaw+.7
   studioCamera.aspect=width/height
   // Fit narrow viewports optically so the car stays in front of the studio fog.
   studioCamera.zoom=zoom*Math.min(1,studioCamera.aspect/1.18)

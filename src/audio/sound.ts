@@ -98,7 +98,10 @@ function initAudio(){
     for(const [file,url] of Object.entries(clips)){
       const name=file.split('/').pop()!.slice(0,-4)
       fetch(url).then(r=>r.arrayBuffer()).then(data=>ctx.decodeAudioData(data))
-        .then(buffer=>buffers.set(name,buffer)).catch(err=>console.warn(file,err))
+        .then(buffer=>{
+          buffers.set(name,buffer)
+          if(name==='turntable' && spinning)turntableSound(true)
+        }).catch(err=>console.warn(file,err))
     }
   }
 }
@@ -145,6 +148,19 @@ function source(name:string,level:number,loop=false){
   node.connect(gain).connect(master)
   node.start()
   return {node,gain}
+}
+let spinning=false
+let motor:ReturnType<typeof source>
+export function turntableSound(on:boolean){
+  spinning=on
+  if(on && !motor){
+    motor=source('turntable',0,true)
+    motor?.gain.gain.setTargetAtTime(.22,ctx.currentTime,.08)
+  }else if(!on && motor){
+    motor.gain.gain.setTargetAtTime(0,ctx.currentTime,.035)
+    motor.node.stop(ctx.currentTime+.2)
+    motor=undefined
+  }
 }
 function play(name:string,level:number){
   if(!muted && !document.hidden)source(name,level)
