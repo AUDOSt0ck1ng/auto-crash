@@ -230,7 +230,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
     const value=JSON.parse(readFileSync(path,'utf8'))
     const gags=Array.isArray(value.gags)?value.gags.map(String):value.gags?[String(value.gags)]:[]
     const avatar=avatarOf(id)
-    return {id,name:String(value.name??''),persona:String(value.persona??''),gags,
+    return {id,...(validFraming(value.framing)?{framing:value.framing}:{}),name:String(value.name??''),persona:String(value.persona??''),gags,
       // The version makes the page fetch a replaced picture again.
       avatar:avatar?`/api/commentary/cards/${id}/avatar?v=${Math.floor(statSync(avatar).mtimeMs)}`:null,
       agent:typeof value.agent==='string'?value.agent:'',dub:typeof value.dub==='string'?value.dub:'',
@@ -542,10 +542,18 @@ const validCard=(settings,{agent,dub,voice,simplify})=>typeof agent==='string' &
   && (voice===null || typeof voice==='string' && voicePattern.test(voice)) && (simplify===null || typeof simplify==='boolean')
 // A card's fields as stored, or null when who the caster is does not fit: a name of 1 to 20
 // characters, a persona up to 600, up to 20 gags of up to 120 each.
-function cardFields({name,persona='',gags=[],agent,dub,voice=null,simplify=null}){
+function validFraming(f){
+  return f && [f.zoom,f.x,f.y].every(Number.isFinite) && f.zoom>=.1 && f.zoom<=3 &&
+    f.x>=0 && f.x<=100 && f.y>=0 && f.y<=100
+}
+function cardFields({framing,name,persona='',gags=[],agent,dub,voice=null,simplify=null}){
   if(typeof name!=='string' || typeof persona!=='string' || !Array.isArray(gags) || !gags.every(g=>typeof g==='string'))return null
   const fields={name:name.trim(),persona:persona.trim(),gags:gags.map(g=>g.trim()).filter(Boolean),agent,dub,voice,simplify}
   if(!fields.name || fields.name.length>20 || fields.persona.length>600 || fields.gags.length>20 || fields.gags.some(g=>g.length>120))return null
+  if(framing!==undefined){
+    if(!validFraming(framing))return null
+    fields.framing={zoom:framing.zoom,x:framing.x,y:framing.y}
+  }
   return fields
 }
 const validDigest=d=>d && typeof d==='object' && Number.isFinite(d.duration) && d.duration>0

@@ -133,13 +133,27 @@ const languageLabel=(code:string)=>{
 const voiceLabel=(v:{name:string,gender?:string})=>
   v.name.replace(/^Microsoft /,'')+(v.gender==='male'?'（男）':v.gender==='female'?'（女）':'')
 const dubLabel=(name:string)=>({windows:'Windows 語音',voicestudio:'VoiceStudio'} as Record<string,string>)[name]??name
-// A card's face: its avatar, or a mic while it has none.
-function face(avatar:string|null|undefined,label=true){
-  if(!avatar)return ui.mic+(label?'<small>頭像</small>':'')
-  const img=document.createElement('img')
-  img.src=avatar
+type Framing=NonNullable<Card['framing']>
+function frameAvatar(img:HTMLImageElement,{zoom,x,y}:Framing){
+  if(!img.naturalWidth)return
+  // Size the full image against the portrait, even when zooming out past cover.
+  const ratio=img.naturalWidth/img.naturalHeight
+  img.style.width=`max(${100*zoom}cqw, ${100*zoom*ratio}cqh)`
+  img.style.height='auto'
+  img.style.left=x+'%'
+  img.style.top=y+'%'
+  img.style.transform=`translate(${-x}%, ${-y}%)`
+}
+function face(target:Element,avatar?:string|null,framing?:Framing,label=true){
+  if(!avatar){
+    target.innerHTML=ui.mic+(label?'<small>頭像</small>':'')
+    return
+  }
+  const img=new Image()
   img.alt=''
-  return img.outerHTML
+  if(framing)img.onload=()=>frameAvatar(img,framing)
+  img.src=avatar
+  target.replaceChildren(img)
 }
 // Who a caster is: avatar, name, persona and gags, for a new card (card null) or the one given. A
 // new card starts working like from (its agent and voice), changed on the card afterwards. Nothing
@@ -153,6 +167,11 @@ function cardEditor(card:Card|null,from:Card|undefined,saved:(card:Card)=>void,d
     <div class="editorBody">
       <div class="editorFace">
         <div class="portrait"></div>
+        <div class="framing" hidden>
+          <label>縮放 <output></output><input type="range" min="10" max="300" step="1" aria-label="頭像縮放"></label>
+          <small>拖曳照片或用方向鍵移動</small>
+          <div class="frameActions"><button class="fitFrame">顯示全圖</button><button class="resetFrame">重設</button></div>
+        </div>
         <button class="pickAvatar">上傳頭像</button>
         <button class="dropAvatar">移除頭像</button>
         <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
@@ -182,10 +201,69 @@ function cardEditor(card:Card|null,from:Card|undefined,saved:(card:Card)=>void,d
   const portrait=dialog.querySelector<HTMLElement>('.portrait')!
   const drop=dialog.querySelector<HTMLButtonElement>('.dropAvatar')!
   const file=dialog.querySelector<HTMLInputElement>('input[type=file]')!
+  const controls=dialog.querySelector<HTMLElement>('.framing')!
+  const slider=controls.querySelector('input')!
+  const center=()=>({zoom:1,x:50,y:50})
+  const framing={...(card?.framing??center())}
+  const refreshFrame=()=>{
+    slider.value=String(Math.round(framing.zoom*100))
+    controls.querySelector('output')!.value=slider.value+'%'
+    const img=portrait.querySelector('img')
+    if(img)frameAvatar(img,framing)
+  }
+  slider.oninput=()=>{
+    framing.zoom=slider.valueAsNumber/100
+    refreshFrame()
+  }
+  controls.querySelector<HTMLButtonElement>('.resetFrame')!.onclick=()=>{
+    Object.assign(framing,center())
+    refreshFrame()
+  }
+  controls.querySelector<HTMLButtonElement>('.fitFrame')!.onclick=()=>{
+    const img=portrait.querySelector('img')
+    if(!img?.naturalWidth)return
+    const w=portrait.clientWidth/img.naturalWidth,h=portrait.clientHeight/img.naturalHeight
+    Object.assign(framing,center(),{zoom:Math.max(.1,Math.min(w,h)/Math.max(w,h))})
+    refreshFrame()
+  }
+  function pan(dx:number,dy:number){
+    const img=portrait.querySelector('img')
+    if(!img?.naturalWidth)return
+    const w=portrait.clientWidth,h=portrait.clientHeight
+    const scale=Math.max(w/img.naturalWidth,h/img.naturalHeight)*framing.zoom
+    const shift=(pos:number,delta:number,overflow:number)=>Math.abs(overflow)<.01?pos:Math.min(100,Math.max(0,pos-100*delta/overflow))
+    framing.x=shift(framing.x,dx,img.naturalWidth*scale-w)
+    framing.y=shift(framing.y,dy,img.naturalHeight*scale-h)
+    refreshFrame()
+  }
+  let lastX=0,lastY=0
+  portrait.onpointerdown=e=>{
+    if(!e.isPrimary || e.button!==0 || controls.hidden)return
+    portrait.setPointerCapture(e.pointerId)
+    lastX=e.clientX
+    lastY=e.clientY
+  }
+  portrait.onpointermove=e=>{
+    if(!e.isPrimary || !portrait.hasPointerCapture(e.pointerId))return
+    pan(e.clientX-lastX,e.clientY-lastY)
+    lastX=e.clientX
+    lastY=e.clientY
+  }
+  portrait.onkeydown=e=>{
+    const dx=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0
+    const dy=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0
+    if(dx||dy){
+      e.preventDefault()
+      pan(dx*4,dy*4)
+    }
+  }
   const showFace=()=>{
     const shown=picture===undefined?card?.avatar:preview
-    portrait.innerHTML=face(shown)
-    drop.hidden=!shown
+    face(portrait,shown,framing)
+    controls.hidden=drop.hidden=!shown
+    portrait.tabIndex=shown?0:-1
+    if(picture!==undefined)Object.assign(framing,center())
+    refreshFrame()
   }
   showFace()
   dialog.querySelector<HTMLButtonElement>('.pickAvatar')!.onclick=()=>file.click()
@@ -206,7 +284,7 @@ function cardEditor(card:Card|null,from:Card|undefined,saved:(card:Card)=>void,d
   }
   const save=dialog.querySelector<HTMLButtonElement>('.save')!
   save.onclick=async()=>{
-    const profile={name:name.value.trim(),persona:persona.value.trim(),gags:gags.value.split('\n').map(g=>g.trim()).filter(Boolean)}
+    const profile={framing,name:name.value.trim(),persona:persona.value.trim(),gags:gags.value.split('\n').map(g=>g.trim()).filter(Boolean)}
     if(!profile.name)return void(status.textContent='請填名字')
     save.disabled=true
     try{
@@ -338,7 +416,8 @@ function casterDialog(){
       const button=document.createElement('button')
       button.className='miniCard'
       button.setAttribute('aria-pressed',String(c.id===current?.id))
-      button.innerHTML=`<span class="miniPortrait" aria-hidden="true">${face(c.avatar,false)}</span><b></b>`
+      button.innerHTML=`<span class="miniPortrait" aria-hidden="true"></span><b></b>`
+      face(button.querySelector('.miniPortrait')!,c.avatar,c.framing,false)
       button.querySelector('b')!.textContent=c.name||c.id
       button.onclick=()=>{
         saveCaster({...casterSettings(),caster:c.id})
@@ -358,7 +437,7 @@ function casterDialog(){
       show()
       showCasterToggle()
     })
-    dialog.querySelector('.casterCard .face')!.innerHTML=face(current?.avatar)
+    face(dialog.querySelector('.casterCard .face')!,current?.avatar,current?.framing)
     dialog.querySelector('.casterCard .portrait')!.classList.toggle('hasAvatar',!!current?.avatar)
     const usable=!!status && !!current
     pick.disabled=!usable

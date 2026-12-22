@@ -8,7 +8,7 @@ export type Status={enabled:true,agents:{name:string,found:boolean}[],dubs:{name
 // A caster card, kept by the dev server in data/casters/<id>/card.json: who the caster is, and how
 // they work. A card says all it uses: there are no defaults behind it.
 export type CardKit={agent:string,dub:string,voice:string|null,simplify:boolean}
-export type CardProfile={name:string,persona:string,gags:string[]}
+export type CardProfile={framing?:{zoom:number,x:number,y:number},name:string,persona:string,gags:string[]}
 // avatar: the picture's URL, or null without one.
 export type Card={id:string,avatar:string|null}&CardProfile&CardKit
 // The page keeps only whether commentary is on and which card calls the races.

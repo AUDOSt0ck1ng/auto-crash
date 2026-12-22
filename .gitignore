@@ -15,5 +15,19 @@ forest-review/*.jpg
 # 素材原始檔，只留本機
 /origin/
 
-# 本機 SQLite 資料（我的最愛）
+# 本機資料（我的最愛、實況設定、主播卡、提示詞與快取）
 /data/
+/.superpowers/
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+*.log
+__pycache__/
+.venv/

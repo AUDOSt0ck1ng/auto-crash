@@ -1,4 +1,13 @@
-# 三寶森林素材
+# 美術素材
+
+## 車輛與特效
+
+| 檔案 | 來源與製作方式 |
+|---|---|
+| [duck.blend](duck.blend)、[duck.glb](duck.glb) | 依作者說明，以作者提供的照片為參考，使用 ChatGPT Astra 6.3 輔助建模。 |
+| [drift-smoke.png](drift-smoke.png) | 使用 ChatGPT 依文字描述生成的透明 PNG（1254 × 1254），用於後輪飄移與打滑煙霧。 |
+
+## 三寶森林素材
 
 [Kenney Racing Kit 2.0](https://kenney.nl/assets/racing-kit) 由使用者提供 kenney_racing-kit.zip，原包標記日期 07-11-2018，採 [CC0](racing-kit/License.txt)。保留 ZIP 與 Models/GLTF format 中 112 個同名 GLB。模型未改寫，按實際包圍盒置中、貼地、等比縮放。遊戲只引用下表五種，其他模型供 [開發預覽](http://localhost:5173/kit.html) 使用。既有 duck.blend、duck.glb 為專案原有素材，不屬於此包。
 

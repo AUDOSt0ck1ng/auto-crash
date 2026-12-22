@@ -8,6 +8,6 @@
 
 | 檔案 | 來源 | 規格 |
 |---|---|---|
-| menu.ogg | Claude 作曲 | Opus 128 kbps、48 kHz、立體聲，1 分 16.8 秒（1.4 MB） |
+| menu.ogg | 作者使用 Claude Code 製作 | Opus 128 kbps、48 kHz、立體聲，1 分 16.8 秒（1.4 MB） |
 
-車庫選單的循環背景音樂。原本用 menu.mp3，瀏覽器播到最後會斷掉、接不回開頭（MP3 編碼前後會補空白）；使用者改提供 WAV（13.5 MB，原始檔放在本機 `origin/music/menu.wav`，不進版控），再轉成 OGG：`ffmpeg -i origin/music/menu.wav -c:a libopus -b:a 128k audio/music/menu.ogg`。解碼後長度與 WAV 相同、頭尾沒有空白，瀏覽器循環實測正常。
+車庫選單的循環背景音樂。原本用 menu.mp3，瀏覽器播到最後會斷掉、接不回開頭（MP3 編碼前後會補空白）；使用者改提供 WAV（13.5 MB，原始檔放在本機 `origin/music/menu.wav`，不進版控），再轉成 OGG：`ffmpeg -i origin/music/menu.wav -c:a libopus -b:a 128k audio/music/menu.ogg`。Chromium 以 48 kHz 解碼時，兩者都是 3,686,400 個取樣幀。為避免 HTML 音訊播放器回到開頭時短暫靜音，車庫使用 Web Audio 的 AudioBufferSourceNode 循環播放整段音訊。

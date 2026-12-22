@@ -1,5 +1,4 @@
 import {length,type Race} from './race'
-// OGG (Opus), not MP3: the browser played an MP3's encoder padding, which cut the end and broke the loop.
 import menuUrl from './audio/music/menu.ogg?url'
 
 const clips=import.meta.glob<string>('./audio/sfx/*.wav',
@@ -7,9 +6,9 @@ const clips=import.meta.glob<string>('./audio/sfx/*.wav',
 const buffers=new Map<string,AudioBuffer>()
 let ctx:AudioContext, master:GainNode
 let muted=false
-const menuMusic=new Audio(menuUrl)
-menuMusic.loop=true
-menuMusic.volume=.3
+// Loop the decoded samples directly. HTMLAudioElement can insert silence while seeking to zero.
+let menuBuffer:AudioBuffer|undefined, menuNode:AudioBufferSourceNode|undefined
+let menuLoading=false, menuOffset=0, menuStarted=0
 let inGarage=false
 let playing=false
 // Changed in place, never rebuilt: this runs on pointerdown, and replacing the element under the
@@ -23,17 +22,37 @@ function updateButton(){
 }
 function syncMusic(){
   if(!inGarage || muted || document.hidden){
-    menuMusic.pause()
-    playing=false
-  }else if(menuMusic.paused){
-    playing=false
-    void menuMusic.play().then(()=>{
-      playing=!menuMusic.paused
-      updateButton()
-    }).catch(error=>{
-      if(error.name!=='AbortError' && error.name!=='NotAllowedError')console.warn('Menu music',error)
-    })
+    if(menuNode){
+      menuOffset=(ctx.currentTime-menuStarted)%menuNode.buffer!.duration
+      menuNode.stop()
+      menuNode.disconnect()
+      menuNode=undefined
+    }
+  }else if(!menuNode && window.AudioContext){
+    initAudio()
+    if(menuBuffer && ctx.state==='running'){
+      const gain=ctx.createGain()
+      gain.gain.value=.3
+      menuNode=ctx.createBufferSource()
+      menuNode.buffer=menuBuffer
+      menuNode.loop=true
+      menuNode.connect(gain).connect(ctx.destination)
+      menuStarted=ctx.currentTime-menuOffset
+      menuNode.start(0,menuOffset)
+    }else if(!menuBuffer && !menuLoading){
+      menuLoading=true
+      fetch(menuUrl).then(r=>r.arrayBuffer()).then(data=>ctx.decodeAudioData(data))
+        .then(buffer=>{
+          menuBuffer=buffer
+          menuLoading=false
+          syncMusic()
+        }).catch(error=>{
+          menuLoading=false
+          console.warn('Menu music',error)
+        })
+    }
   }
+  playing=!!menuNode && ctx.state==='running'
   updateButton()
 }
 export function enterGarage(){
@@ -52,10 +71,10 @@ function volume(){
 }
 volume()
 document.addEventListener('visibilitychange',volume)
-function unlock(){
-  if(!window.AudioContext)return
+function initAudio(){
   if(!ctx){
     ctx=new AudioContext()
+    ctx.onstatechange=syncMusic
     master=ctx.createGain()
     master.connect(ctx.destination)
     master.gain.value=muted||document.hidden?0:.62
@@ -65,6 +84,10 @@ function unlock(){
         .then(buffer=>buffers.set(name,buffer)).catch(err=>console.warn(file,err))
     }
   }
+}
+function unlock(){
+  if(!window.AudioContext)return
+  initAudio()
   if(ctx.state==='suspended' && !held)void ctx.resume()
 }
 // A paused replay freezes every race sound mid-way, commentary included; a click on the page must
@@ -75,6 +98,7 @@ export function holdSound(on:boolean){
   if(ctx)void (on?ctx.suspend():ctx.resume())
 }
 soundButton.onclick=()=>{
+  unlock()
   muted=!muted && (!inGarage || playing)
   volume()
   play('ui_click',.25)
@@ -123,7 +147,7 @@ let count=4
 export function beginSound(){
   inGarage=false
   syncMusic()
-  menuMusic.currentTime=0
+  menuOffset=0
   count=4
   lastPass=0
   previous=[]

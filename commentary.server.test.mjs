@@ -216,6 +216,20 @@ test('the Windows voices are listed once until asked to look again',async()=>{
   }finally{delete process.env.FAKE_TTS_VOICES_LOG}
 })
 const put=(url,body)=>fetch(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
+test('avatar framing survives other card edits and stays within the photo',async()=>{
+  const {store}=setup()
+  await serve(store,async base=>{
+    const url=base+'/cards/caster-1'
+    const framing={zoom:.65,x:0,y:85}
+    const response=await put(url,{agent:'fake',dub:'windows',framing})
+    assert.equal(response.status,200)
+    assert.deepEqual((await put(url,{name:'Test'}).then(r=>r.json())).framing,framing)
+    for(const bad of [{zoom:0},{zoom:4},{x:-1},{y:101},{x:'50'}]){
+      assert.equal((await put(url,{framing:{...framing,...bad}})).status,400)
+    }
+    assert.deepEqual(store.card('caster-1').framing,framing)
+  })
+})
 test('a card is saved only with a configured agent, dub and a sane voice',async()=>{
   const {store,dir}=setup()
   await serve(store,async base=>{
