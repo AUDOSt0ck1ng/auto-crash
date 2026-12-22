@@ -37,6 +37,13 @@ test('standalone shell geometry survives a round trip and rejects malformed sect
     paintable:['body','rim'],defaults:{body:'#cccccc',rim:'#ffaabb'}}
   const skin=parseSkinCard(raw)
   assert.deepEqual(parseSkinCard(JSON.parse(JSON.stringify(skin))),skin)
+  const sled={...raw,model:'agile',body:'agile',shell:[{...part,sides:6}]}
+  for(const model of ['standard','agile','jeep']){
+    const card=parseSkinCard({...sled,model,body:model})
+    assert.deepEqual(parseSkinCard(JSON.parse(JSON.stringify(card))).shell,sled.shell)
+    assert.throws(()=>parseSkinCard({...card,body:'duck'}))
+  }
+  for(const sides of [2,17,4.5,'6',null])assert.throws(()=>parseSkinCard({...sled,shell:[{...part,sides}]}))
   for(const bad of [{shell:[]},{shell:Array(33).fill(part)},{model:'standard'},
     {shell:[{...part,at:[Infinity,0,0]}]},{shell:[{...part,rings:[...part.rings,[1,1,1,1,'bill']]}]}])
     assert.throws(()=>parseSkinCard({...raw,...bad}))

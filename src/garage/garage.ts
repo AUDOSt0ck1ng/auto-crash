@@ -5,7 +5,7 @@ import type {CarConfig} from '../game/vehicles'
 import {colors,applyPaint} from '../rendering/scene'
 import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 import {skinsFor} from './looks'
-import {models,rollPart} from '../game/vehicles'
+import {models,parts,rollPart} from '../game/vehicles'
 import {soundButton} from '../audio/sound'
 import {themes,theme,setTheme,type Theme} from '../ui/theme'
 import {main,ui,names,closeMenu,toggleMenu} from '../ui/chrome'
@@ -267,13 +267,23 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   })
   switchModel(0)
   const cards=main.querySelector('.cards')!
+  function partText(p:ReturnType<typeof rollPart>){
+    return '<span><b>'+p.quality+'</b> '+p.name+'<small>'+p.effect+'</small></span>'
+  }
+  // Overlap samples in one grid cell so the tallest description sets the row height.
+  const samples=document.createElement('span')
+  samples.className='partSamples'
+  samples.setAttribute('aria-hidden','true')
+  // Seed 19 includes a three-digit acceleration bonus and a two-digit cornering penalty.
+  samples.innerHTML=parts.map((_,i)=>partText(rollPart(i,19))).join('')
   function refresh(){
     go.disabled=true
     const raceSeed=seed()
-    cards.replaceChildren(...draw(seed()).map(index=>{
+    cards.replaceChildren(...draw(seed()).map((index,slot)=>{
       const p=rollPart(index,equipmentSeed(raceSeed,0)),button=document.createElement('button')
       button.dataset.grade=String(p.grade)
-      button.innerHTML=`<svg viewBox="0 0 40 40"><path d="${icons[index]}"/></svg><span><b>${p.quality}</b> ${p.name}<small>${p.effect}</small></span>`
+      button.innerHTML=`<svg viewBox="0 0 40 40"><path d="${icons[index]}"/></svg><span class="partText">${partText(p)}</span>`
+      if(slot===0)button.lastElementChild!.append(samples)
       button.onclick=()=>{
         cards.querySelector('.selected')?.classList.remove('selected')
         button.classList.add('selected')

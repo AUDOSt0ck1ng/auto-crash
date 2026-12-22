@@ -50,9 +50,12 @@ footer #sound .icon{width:16px;height:16px}
 .label{gap:12px}
 .label strong{margin-right:auto;font-size:20px}
 #refresh{display:flex;align-items:center;gap:6px;padding:7px 12px;font-size:13px;box-shadow:none}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0 16px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0 16px}
 .cards button{text-align:left;gap:12px;font-size:17px;padding:14px 12px;background:var(--card)}
 .cards svg{width:40px;flex:none;fill:none;stroke:var(--quality,var(--text));stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.partText,.partSamples{display:grid;min-width:0;width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.partText>span,.partSamples>span{grid-area:1/1}
+.partSamples{visibility:hidden}
 .cards small{margin-top:5px;font-family:var(--ui)}
 .cards .selected{background:var(--selected);border-color:var(--selected-edge)}
 .selected{background:var(--selected);border-color:var(--selected-edge)}

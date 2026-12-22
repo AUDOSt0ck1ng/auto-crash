@@ -4,20 +4,22 @@ import type {Paint} from '../garage/paint'
 
 // Loft each part through its rings. All pieces share one mesh and deformation
 // field so details stay attached as the inflatable shell loses pressure.
-export function buildShell(parts:ShellPart[]){
+function loft(parts:ShellPart[]){
   const vertices:number[]=[],indices:number[]=[],zones:ShellPart['rings'][number][4][]=[]
-  const steps=32,point=new T.Vector3()
-  for(const {at,rotate,mirror,rings} of parts){
+  const point=new T.Vector3()
+  for(const {at,rotate,mirror,rings,sides} of parts){
+    // Duplicate polygon corners so adjacent faces have independent normals.
+    const steps=sides?sides*2:32
     const rotation=new T.Euler(...rotate)
     for(const side of mirror?[1,-1]:[1]){
       for(const [row,[y,z,rx,rz,zone]] of rings.entries()){
         const start=vertices.length/3
-        zones.push(zone)
         for(let i=0;i<steps;i++){
-          const angle=side*i*2*Math.PI/steps
+          zones.push(zone)
+          const angle=side*(sides?Math.ceil(i/2)/sides:i/steps)*2*Math.PI
           point.set(rx*Math.cos(angle),y,z+rz*Math.sin(angle)).applyEuler(rotation)
           vertices.push(side*(point.x+at[0]),point.y+at[1],point.z+at[2])
-          if(row){
+          if(row && (!sides || i%2===0)){
             const a=start+i,b=start+(i+1)%steps
             indices.push(a-steps,a,b-steps,b-steps,a,b)
           }
@@ -44,7 +46,7 @@ export function buildShell(parts:ShellPart[]){
     const tint=new T.Color()
     zones.forEach((zone,row)=>{
       tint.set(zone==='black'?0x171421:zone==='white'?0xfffafa:palette[zone]!)
-      for(let i=0;i<steps;i++)colors.setXYZ(row*steps+i,tint.r,tint.g,tint.b)
+      colors.setXYZ(row,tint.r,tint.g,tint.b)
     })
     colors.needsUpdate=true
   }
@@ -52,5 +54,70 @@ export function buildShell(parts:ShellPart[]){
     mesh.morphTargetInfluences![0]=loss
     mesh.morphTargetInfluences![1]=fold
   }
-  return {parts,mesh,repaint,deform,dispose(){geometry.dispose();mesh.material.dispose()}}
+  return {mesh,repaint,deform,dispose(){geometry.dispose();mesh.material.dispose()}}
+}
+
+// Start at the rear of the upper run. Positive travel sends the bottom run backwards.
+function trackPoint(matrix:T.Matrix4,distance:number,r:number,h:number){
+  const half=2*h+Math.PI*r
+  const phase=T.MathUtils.euclideanModulo(distance,2*half)
+  const sign=phase<half?1:-1
+  const t=phase<half?phase:phase-half
+  const a=Math.max(0,t-2*h)/r
+  const z=t<=2*h?t-h:h+r*Math.sin(a)
+  matrix.makeRotationX(a+(sign<0?Math.PI:0))
+  matrix.setPosition(0,sign*r*Math.cos(a),sign*z)
+}
+
+function movingPart(part:ShellPart,motion:NonNullable<ShellPart['motion']>){
+  const [x,y,z]=part.at
+  // Bake the mirrored pair into one local mesh, with the axle along X.
+  const source=loft([{...part,at:[x,0,0]}])
+  const {geometry,material}=source.mesh
+  geometry.morphAttributes={}
+  if(motion.kind==='wheel'){
+    const mesh=source.mesh
+    mesh.position.set(0,y,z)
+    return {...source,roll(distance:number){mesh.rotation.x=distance/motion.radius}}
+  }
+  const {count,radius,halfLength}=motion
+  const mesh=new T.InstancedMesh(geometry,material,count)
+  mesh.position.set(0,y,z)
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const matrix=new T.Matrix4()
+  const pitch=(4*halfLength+2*Math.PI*radius)/count
+  function roll(distance:number){
+    for(let i=0;i<count;i++){
+      trackPoint(matrix,distance+i*pitch,radius,halfLength)
+      mesh.setMatrixAt(i,matrix)
+    }
+    mesh.instanceMatrix.needsUpdate=true
+  }
+  roll(0)
+  return {mesh,roll,repaint:source.repaint,dispose(){mesh.dispose();source.dispose()}}
+}
+
+export function buildShell(parts:ShellPart[]){
+  const fixed=loft(parts.filter(p=>!p.motion))
+  let pitch=Infinity
+  for(const {motion} of parts){
+    if(motion?.kind==='track')pitch=Math.min(pitch,(4*motion.halfLength+2*Math.PI*motion.radius)/motion.count)
+  }
+  const moving=parts.flatMap(p=>p.motion?[movingPart(p,p.motion)]:[])
+  for(const part of moving)fixed.mesh.add(part.mesh)
+  let previous=0
+  return {parts,pitch,bounds:new T.Box3().setFromObject(fixed.mesh),mesh:fixed.mesh,deform:fixed.deform,
+    repaint(colors:Paint['colors']){
+      fixed.repaint(colors)
+      for(const part of moving)part.repaint(colors)
+    },
+    roll(distance:number){
+      if(distance===previous)return
+      previous=distance
+      for(const part of moving)part.roll(distance)
+    },
+    dispose(){
+      fixed.dispose()
+      for(const part of moving)part.dispose()
+    }}
 }
