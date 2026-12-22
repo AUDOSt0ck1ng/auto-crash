@@ -37,3 +37,7 @@ i{width:1.3em;height:.9em;transform:skew(-14deg);background:repeating-conic-grad
 /* Shared surfaces */
 .brand,#carCard,.trackChip,.tray,#menuList,aside,footer,.results,dialog,#back{background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift)}
 aside,footer,.results{position:absolute}
+
+.helpHint{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:50%;background:var(--card);color:var(--muted);font-size:12px;cursor:help;vertical-align:1px}
+.helpHint::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;padding:6px 10px;border-radius:var(--radius-sm);background:var(--solid);border:var(--edge);color:var(--text);font-size:13px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s,visibility .15s;z-index:3}
+.helpHint:hover::after,.helpHint:focus::after{opacity:1;visibility:visible}

@@ -65,8 +65,8 @@ function updateGrid(){
   const choices=skinsFor(carModels[0]),worn=playerSkin(carModels[0])
   const pick=main.querySelector<HTMLElement>('.skinPick')!,select=pick.querySelector('select')!
   pick.hidden=!choices.length
-  select.replaceChildren(new Option('原廠造型',''),...choices.map(skin=>new Option(skin.name,skin.id)))
-  select.value=worn??''
+  select.replaceChildren(...choices.map(skin=>new Option(skin.name,skin.id)))
+  select.value=worn
   const marker=main.querySelector<HTMLElement>('#skills em')
   if(marker)marker.style.background=colors[0]
   race.cars.forEach(c=>{c.model=carModels[c.id]})
@@ -164,7 +164,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   })
   main.querySelector<HTMLSelectElement>('#skin')!.onchange=e=>{
     const value=(e.target as HTMLSelectElement).value
-    setPlayerSkin(carModels[0],value||undefined)
+    setPlayerSkin(carModels[0],value)
     updateGrid()
   }
   const dialog=main.querySelector('dialog')!

@@ -1,14 +1,17 @@
-import {discussions,exportLook} from './share'
-import {downloadSkin,installed,installSkin,parseSkinCard,type SkinCard} from './skinCard'
+import {helpHint} from '../ui/helpHint'
+import {confirmRemoval} from './confirmRemoval'
+import {browse} from './community'
+import {discussions} from './share'
+import {uninstallSkin,installed,installSkin,parseSkinCard,type SkinCard} from './skinCard'
 import {collection} from './collection'
-import type {CarCard} from './carCard'
+import {carPaint,type CarCard} from './carCard'
 import {hangarMusic} from '../audio/sound'
 import {models} from '../game/vehicles'
 import {applyPaint,previewPaint} from '../rendering/scene'
 import {main,closeMenu} from '../ui/chrome'
-import {skinsFor,findSkin} from './looks'
-import {parsePaint,type Paint,type Model} from './paint'
-import {editPaint,storePaint,playerPaint,playerSkin,setPlayerSkin} from './paintEditor'
+import {starterId,skinsFor,findSkin} from './looks'
+import {defaultPaint,type Paint,type Model} from './paint'
+import {editPaint,playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 
 const notes:Record<Model,string>={
   standard:'直線極速高，變道表現居中。適合當作比較其他車款的基準。',
@@ -25,11 +28,12 @@ export function renderEditor(){
 }
 
 export function openHangar(current:Model,finish:(choice:Model)=>void){
-  let model=current,choice=current
-  let card:CarCard|undefined,draft:Paint|undefined,original:Paint|undefined
-  const base=()=>card?.paint??playerPaint(model)
-  const active=()=>card?(card.applied&&card.special)||card.paint:playerPaint(model,playerSkin(model))
-  const paint=()=>tab===2?draft??base():active()
+  let model=current,fleetModel=current,choice=current
+  let card:CarCard|undefined,draft:Paint|undefined
+  const active=()=>card?carPaint(card):playerLook(model)
+  const baseLook=(id:Model)=>defaultPaint(id,starterId(id))
+  let base=baseLook(current)
+  const paint=()=>tab===2?draft??base:active()
   let tab=0,editing=false,yaw=-.7,zoom=1
   const dialog=document.createElement('dialog')
   dialog.id='paintEditor'
@@ -43,24 +47,28 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     <div class="palette">
       <div class="catalog">
         <div class="hangarTitle"><strong>格納庫</strong><b>HANGAR</b></div>
-        <div class="paintRow views"><button>車輛資訊</button><button>車輛卡</button><button>特殊外觀</button></div>
-        <a class="community" href="${discussions}" target="_blank" rel="noopener noreferrer">瀏覽社群 ↗</a>
+        <div class="communityBar">
+          <button id="browseWorks">瀏覽社群</button>
+          <a class="community" href="${discussions}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+        <div class="paintRow views"><button>車輛資訊</button><button>車輛卡</button><button>外觀造型</button></div>
         <section class="collection" hidden></section>
         <section class="specs"></section>
         <section class="looks">
-          <label for="lookCar">車輛卡</label>
-          <select id="lookCar" disabled><option>載入收藏中…</option></select>
-          <label for="lookChoice">造型</label>
-          <span class="lookHelp" tabindex="0" aria-describedby="lookHint">?<span role="tooltip" id="lookHint">可選造型取決於目前車輛卡的車款。</span></span>
+          <label for="lookModel">車款</label>
+          <select id="lookModel"></select>
+          <div class="lookHeading">
+            <label for="lookChoice">造型</label>
+            <button id="importLook">匯入造型</button>
+          </div>
           <select id="lookChoice" aria-label="預覽造型"></select>
-          <button id="importLook">匯入造型</button>
-          <input id="lookFile" type="file" accept=".json,application/json" hidden>
-          <button id="downloadLook">從 GitHub 下載</button>
           <p></p>
-          <a id="lookSource" target="_blank" rel="noopener noreferrer">查看原文</a>
-          <button id="exportLook">匯出／分享造型</button>
-          <button id="copyLook">以目前配色另存新造型</button>
-          <small></small>
+          <a id="lookSource" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>
+          <input id="lookFile" type="file" accept=".json,application/json" hidden>
+          <div class="lookMeta">
+            <small></small>
+            <button id="removeLook">移除造型</button>
+          </div>
         </section>
         <button id="editPaint">編輯塗裝</button>
         <small role="status"></small>
@@ -81,6 +89,10 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   topbar.querySelector('.menu')!.before(leave)
   dialog.prepend(topbar)
   const area=el('.turntable'),catalog=el('.catalog'),workshop=el('.workshop')
+  const modelSelect=dialog.querySelector<HTMLSelectElement>('#lookModel')!
+  const modelOrder:Model[]=['standard','duck','agile','jeep']
+  modelSelect.replaceChildren(...modelOrder.map(id=>new Option(models[id].name,id)))
+  el('label[for=lookChoice]').after(helpHint('切換車款會清空造型選擇，顯示基礎版。選好造型後可存成車輛卡。'))
   const select=dialog.querySelector<HTMLSelectElement>('#lookChoice')!
   const [minus,reset,plus]=dialog.querySelectorAll<HTMLButtonElement>('.lens button')
   function scale(delta:number){
@@ -102,68 +114,69 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
       yaw+=e.key==='ArrowLeft'?-.22:.22
     }
   }
-  const cards=collection(el('.collection'),dialog.querySelector<HTMLSelectElement>('#lookCar')!,()=>({paint:base(),special:card?.special,specialOriginal:card?.specialOriginal,applied:card?.applied}),next=>{
+  const cards=collection(el('.collection'),active,next=>{
     card=next
-    draft=card?.applied?card.special:undefined
-    original=card?.specialOriginal
-    if(next)model=next.paint.model
     if(dialog.open)show()
   })
+  function selectModel(id:Model){
+    if(editing||cards.editing())return
+    if(tab!==2){
+      card=undefined
+      cards.reset()
+    }
+    fleetModel=id
+    base=baseLook(id)
+    draft=undefined
+    show()
+  }
+  modelSelect.onchange=()=>selectModel(modelSelect.value as Model)
   const fleet=ids.map(id=>{
     const button=document.createElement('button')
     button.textContent=models[id].name
     if(id===current)button.dataset.current='出賽'
-    button.onclick=()=>{
-      if(editing)return
-      card=undefined
-      cards.reset()
-      model=id
-      draft=undefined
-      original=undefined
-      show()
-    }
+    button.onclick=()=>selectModel(id)
     el('.fleet').append(button)
     return button
   })
   const views=dialog.querySelectorAll<HTMLButtonElement>('.views button')
   views.forEach((button,i)=>button.onclick=()=>{
+    if(cards.editing()&&i!==1){message.textContent='請先儲存或取消編輯。';return}
     tab=i
-    draft=card?.applied?card.special:undefined
-    original=card?.specialOriginal
     show()
   })
   select.onchange=()=>{
-    original=card?.special?.skin===select.value?card.specialOriginal:undefined
-    draft=card?.special?.skin===select.value?card.special:playerPaint(model,select.value)
+    draft=select.value?defaultPaint(fleetModel,select.value):undefined
     show()
   }
   const lookFile=dialog.querySelector<HTMLInputElement>('#lookFile')!
   const message=el('.catalog > [role=status]')
   function useSkin(definition:SkinCard){
     installSkin(definition)
-    if(!cards.canApply()||definition.model!==model){
-      message.textContent='「'+definition.name+'」已加入本機收藏，可套用至「'+models[definition.model].name+'」車輛卡。'
-      return
-    }
-    original=undefined
-    draft=parsePaint({version:1,model,skin:definition.id,colors:definition.defaults})
+    fleetModel=definition.model
+    base=baseLook(fleetModel)
+    draft=defaultPaint(fleetModel,definition.id)
     show()
-    message.textContent='已加入本機收藏，按「套用」儲存到車輛卡。'
+    message.textContent='已加入本機收藏，可存成車輛卡。'
   }
-  el('#exportLook').onclick=()=>{
-    if(draft?.skin)exportLook(draft,installed(draft.skin))
-  }
-  el('#copyLook').onclick=()=>{if(draft)exportLook(draft)}
-  el('#downloadLook').onclick=async()=>{
-    const url=prompt('請貼上GitHub 造型檔的直接下載連結')
-    if(!url)return
-    const target=card
-    message.textContent='正在下載造型…'
+  el('#removeLook').onclick=async()=>{
+    const skin=select.value,look=installed(skin)
+    if(!look||!await confirmRemoval('移除造型',look.name,'將從本機收藏移除造型及配色。使用它的車輛卡會改用起始造型。'))return
+    dialog.inert=true
     try{
-      const definition=await downloadSkin(url.trim())
-      if(card===target&&tab===2&&dialog.open)useSkin(definition)
-    }catch(error){message.textContent='無法下載造型，請確認網址或改用檔案匯入。'+String(error)}
+      await cards.detachSkin(skin)
+      if(playerSkin(look.model)===skin&&!setPlayerSkin(look.model,starterId(look.model)))throw Error('無法更新造型')
+      uninstallSkin(skin)
+      draft=undefined
+      show()
+      message.textContent='已從本機移除「'+look.name+'」'
+    }catch(error){message.textContent='移除失敗，請重試。'+String(error)}
+    finally{dialog.inert=false}
   }
+  el('#browseWorks').onclick=()=>browse(raw=>{
+    if(cards.editing())throw Error('請先完成車輛卡編輯')
+    views[1].click()
+    void cards.receive(raw)
+  })
   el('#importLook').onclick=()=>lookFile.click()
   lookFile.onchange=async()=>{
     const file=lookFile.files?.[0],target=card
@@ -180,28 +193,24 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     }
   }
   const equip=dialog.querySelector<HTMLButtonElement>('#equip')!
-  function isApplied(){
-    const saved=card?.special
-    return !!(card?.applied&&saved&&draft&&saved.skin===draft.skin&&
-      JSON.stringify(card.specialOriginal)===JSON.stringify(original)&&
-      JSON.stringify(saved.colors)===JSON.stringify(draft.colors))
-  }
   function show(){
-    const skin=paint().skin
-    const available=cards.canApply()
-    const spec=models[model],list=available?skinsFor(model):[],look=skin?findSkin(skin):undefined
+    model=tab===2?fleetModel:card?.model??fleetModel
+    const skin=paint().skin!
+    const spec=models[model],list=skinsFor(model),look=findSkin(skin)!
     applyPaint(0,paint())
-    el('.bayLabel small').textContent='NO. '+String(ids.indexOf(model)+1).padStart(2,'0')+'  —  '+(look?.name??'原廠造型')
-    el('.bayLabel strong').textContent=card?.name||spec.name
+    el('.bayLabel small').textContent='NO. '+String(ids.indexOf(model)+1).padStart(2,'0')+'  —  '+look.name
+    el('.bayLabel strong').textContent=tab===2?spec.name:card?.name||spec.name
     fleet.forEach((b,i)=>b.setAttribute('aria-pressed',String(ids[i]===model)))
     views.forEach((b,i)=>b.setAttribute('aria-pressed',String(tab===i)))
     el('.specs').hidden=tab!==0
     el('.looks').hidden=tab!==2
     el('.collection').hidden=tab!==1
-    el('#editPaint').hidden=tab===0||(tab===2&&(!available||!draft))
-    el('#editPaint').textContent=tab===2?'編輯特殊外觀塗裝':'編輯原車塗裝'
-    equip.textContent=tab===2?(isApplied()?'解除套用':'套用'):'設為出賽車輛'
-    equip.disabled=tab===2&&(!available||!draft)
+    el('#editPaint').hidden=tab===0||cards.editing()
+    el('#editPaint').textContent=tab===1?'瀏覽造型':'改色並另存新造型'
+    equip.hidden=tab===1&&!card
+    equip.textContent=tab===2?'存成車輛卡':'設為出賽車輛'
+    equip.disabled=tab===2&&cards.editing()
+    fleet.forEach(button=>button.disabled=cards.editing())
     if(tab===1||tab===2)cards.load()
     const stats=[
       ['極速',(spec.top*3.6).toFixed(1)+' km/h'],['彎速',(spec.turn*3.6).toFixed(1)+' km/h'],
@@ -211,65 +220,52 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
       v/Math.max(...Object.values(models).map(m=>[m.top,m.turn,m.power,m.mass,m.lanePenalty,m.sideLoss][i])))
     el('.specs').innerHTML=`<p>${notes[model]}</p><dl>${stats.map(([label,value],i)=>
       `<div><dt>${label}</dt><dd>${value}</dd><span style="--fill:${ratios[i]*100}%"></span></div>`).join('')}</dl>`
-    const placeholder=new Option(!available?'請先選擇車輛卡':list.length?'請選擇特殊外觀':'目前沒有特殊外觀','')
-    placeholder.disabled=true
-    select.replaceChildren(placeholder,...list.map(s=>new Option(s.name,s.id)))
-    select.value=skin??''
-    select.disabled=!list.length
-    el('#exportLook').hidden=!available||!draft
+    modelSelect.value=fleetModel
+    modelSelect.disabled=cards.editing()
+    select.replaceChildren(new Option('請選擇造型',''),...list.map(s=>new Option((s.shell?'模型':'塗裝')+' · '+s.name,s.id)))
+    select.value=draft?.skin??''
     const source=dialog.querySelector<HTMLAnchorElement>('#lookSource')!
     const custom=skin?installed(skin):undefined
     source.hidden=!custom?.sourceUrl
     source.href=custom?.sourceUrl??''
-    el('#copyLook').hidden=!available||!draft||!custom
-    el('.looks > small').textContent=!available?cards.editing()?'請先到「車輛卡」儲存或取消編輯。':'選擇車輛卡後，就能預覽適用的造型。':
-      isApplied()?'已套用「'+look?.name+'」。解除後會恢復原車塗裝。':'按「套用」儲存到這張車輛卡，原車塗裝會保留。'
+    el('#removeLook').hidden=!custom||cards.editing()
+    el('.lookMeta small').textContent=cards.editing()?'請先儲存或取消編輯。':
+      draft?'適用車款 · '+spec.name:'目前預覽基礎版'
     el('.looks p').textContent=look?[look.author&&'作者｜'+look.author,look.description].filter(Boolean).join(' · '):''
     el('.catalog > [role=status]').textContent=''
   }
-  function back(stored?:Paint,source?:Paint){
+  function back(stored?:Paint){
     el('#leaveHangar').hidden=false
-    if(stored&&tab===2){draft=stored;original=source}
-    else if(stored&&card){
-      card={...card,paint:stored}
-      tab=1
-    }
+    if(stored)draft=stored
     el('.fleet').inert=false
     editing=false
     workshop.hidden=true
     workshop.replaceChildren()
     catalog.hidden=false
     show()
-    if(stored)el('.catalog > [role=status]').textContent=tab===2?'配色已預覽，按「套用」儲存':card?'配色已預覽，請儲存或更新卡片':'塗裝已儲存'
-    if(tab===1&&card&&stored)cards.editPaint()
-    else el('#editPaint').focus()
+    if(stored)message.textContent='造型已加入收藏，可存成車輛卡。'
+    el('#editPaint').focus()
   }
   el('#editPaint').onclick=()=>{
+    if(tab===1){views[2].click();select.focus();return}
     el('#leaveHangar').hidden=true
     el('.fleet').inert=true
     editing=true
     catalog.hidden=true
     workshop.hidden=false
-    editPaint(workshop,model,tab===2?draft?.skin:undefined,back,tab===2?draft:card?.paint,tab===2?original:undefined)
+    editPaint(workshop,paint(),back)
     el('#cancelPaint').focus()
   }
-  async function applyLook(applied:boolean){
-    if(!card||!cards.canApply())return
-    dialog.inert=true
-    try{
-      await cards.apply({...card,special:applied?draft:card.special,specialOriginal:original,applied})
-      if(!applied){draft=undefined;show()}
-      el('.catalog > [role=status]').textContent=applied?'已套用到車輛卡':'已解除套用，恢復原車塗裝'
-    }catch{el('.catalog > [role=status]').textContent='無法儲存特殊外觀，請重試'}
-    finally{dialog.inert=false}
-  }
-  equip.onclick=()=>{
-    if(tab===2)return applyLook(!isApplied())
-    const skin=active().skin
-    if(card){
-      try{storePaint(card.paint);if(card.applied&&card.special)storePaint(card.special)}
-      catch{el('.catalog > [role=status]').textContent='無法儲存配色';return}
+  equip.onclick=async()=>{
+    if(tab===2){
+      const selected=paint()
+      tab=1
+      show()
+      try{await cards.create(selected)}
+      catch(error){message.textContent=String(error)}
+      return
     }
+    const skin=active().skin!
     if(skin!==playerSkin(model)&&!setPlayerSkin(model,skin)){
       el('.catalog > [role=status]').textContent='無法儲存造型，請檢查瀏覽器儲存設定'
       return
@@ -288,6 +284,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     }
   }
   dialog.onclose=()=>{
+    cards.clearPreview()
     closeMenu()
     leave.remove()
     home.prepend(topbar)

@@ -1,22 +1,25 @@
+import {helpHint} from '../ui/helpHint'
+import {confirmRemoval} from './confirmRemoval'
 import {exportCar} from './share'
-import {downloadSkin,installed,installSkin,skinRef,type SkinRef} from './skinCard'
-import {parsePaint} from './paint'
-import {parseCarCard,type CarCard} from './carCard'
+import {stageSkin,clearPreview,savePreview} from './skinCard'
+import type {Paint} from './paint'
+import {carSkin,hasCarSkin,parseCarCard,unpackCar,maxCarBytes,type CarCard} from './carCard'
+import {starterId,findSkin} from './looks'
 import {models} from '../game/vehicles'
 
 type Entry={id:string,card:CarCard}
 const api='/api/car-cards'
-const key='auto-crash.carCards'
+const key='auto-crash.carCards.v2'
 async function request(path:string,method:string,card?:CarCard){
   const res=await fetch(api+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(card)})
   if(!res.ok)throw Error('車輛卡操作失敗，請重新開啟格納庫')
   return res.json()
 }
 
-export function collection(panel:HTMLElement,picker:HTMLSelectElement,current:()=>Pick<CarCard,'paint'|'special'|'specialOriginal'|'applied'>,preview:(card?:CarCard)=>void){
+export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:CarCard)=>void){
   panel.innerHTML=`
     <div class="cardTools">
-      <strong>我的收藏</strong><button id="newCar">＋ 新增</button>
+      <strong>我的收藏</strong>
       <button id="editCar" hidden>編輯</button>
       <details><summary aria-label="更多車輛卡操作"><svg width="18" height="4" viewBox="0 0 18 4" fill="currentColor" aria-hidden="true"><circle cx="3" cy="2" r="1.7"/><circle cx="9" cy="2" r="1.7"/><circle cx="15" cy="2" r="1.7"/></svg></summary>
         <div class="cardActions">
@@ -31,9 +34,8 @@ export function collection(panel:HTMLElement,picker:HTMLSelectElement,current:()
     <div class="cardInfo" hidden><p></p></div>
     <input type="file" accept=".json,application/json" hidden>
     <div class="missingLook" hidden>
-      <p></p><a target="_blank" rel="noopener noreferrer">查看原文</a>
-      <button type="button" id="getLook">下載造型</button>
-      <button type="button" id="baseOnly">使用原車塗裝</button>
+      <p></p>
+      <button type="button" id="baseOnly">使用起始造型</button>
       <button type="button" id="cancelLook">取消</button>
     </div>
     <form hidden>
@@ -45,6 +47,7 @@ export function collection(panel:HTMLElement,picker:HTMLSelectElement,current:()
     </form>
     <small role="status"></small>`
   const el=(selector:string)=>panel.querySelector<HTMLElement>(selector)!
+  el('.cardTools strong').append(helpHint('可從「⋯」匯入車輛卡，或到「外觀造型」選好造型後，按「存成車輛卡」。'))
   const form=panel.querySelector('form')!,file=panel.querySelector<HTMLInputElement>('[type=file]')!
   const status=el('[role=status]')
   let entries:Entry[]=[],selected='',local=false,ready=false,busy=false
@@ -61,7 +64,7 @@ export function collection(panel:HTMLElement,picker:HTMLSelectElement,current:()
     if(!menu.contains(e.relatedTarget as Node|null))menu.open=false
   })
   let previous:Entry|undefined
-  let pending:{raw:CarCard,ref:SkinRef}|undefined
+  let pending:{card:CarCard,id?:string}|undefined
   function clearMissing(){
     pending=undefined
     el('.missingLook').hidden=true
@@ -70,45 +73,34 @@ export function collection(panel:HTMLElement,picker:HTMLSelectElement,current:()
     clearMissing()
     menu.open=false
     form.hidden=!active
-    picker.disabled=active||!entries.length
     el('.cardTools').hidden=el('.carShelf').hidden=active
     el('#editCar').hidden=!selected
     el('.cardInfo').hidden=active||!selected
     el('form strong').textContent=selected?'編輯卡片':'新增車輛卡'
   }
-  picker.onchange=()=>{
-    const entry=entries.find(item=>item.id===picker.value)
-    if(entry&&!busy&&form.hidden)open(entry.card,entry.id)
-    else picker.value=selected
-  }
   function draw(){
-    const hint=entries.length?'請選擇車輛卡':ready?'尚無收藏，請先新增車輛卡':'載入收藏中…'
-    const placeholder=new Option(hint,'')
-    placeholder.disabled=true
-    const counts=new Map<string,number>()
-    const labels=new Map<string,string>()
-    for(const {id,card} of [...entries].sort((a,b)=>a.id.localeCompare(b.id))){
-      const label=card.name+' · '+models[card.paint.model].name
-      const count=(counts.get(label)??0)+1
-      counts.set(label,count)
-      labels.set(id,label+(count>1?' ('+count+')':''))
-    }
-    picker.replaceChildren(placeholder,...entries.map(({id})=>new Option(labels.get(id),id)))
-    picker.value=selected
-    picker.disabled=!entries.length||!form.hidden
     const shelf=el('.carShelf')
+    const scroll=shelf.scrollTop
     shelf.replaceChildren()
-    if(!entries.length)shelf.textContent='還沒有收藏。將展示中的車輛存成第一張卡吧！'
+    if(!entries.length)shelf.textContent='還沒有收藏。請到「外觀造型」選擇造型，再按「存成車輛卡」。'
     for(const {id,card} of entries){
       const button=document.createElement('button')
       button.setAttribute('aria-pressed',String(selected===id))
-      button.style.setProperty('--body',card.paint.colors.body)
-      button.style.setProperty('--rim',card.paint.colors.rim)
+      const look=hasCarSkin(card)?findSkin(card.skin.id):undefined
+      button.style.setProperty('--body',look?.defaults.body??'var(--muted)')
+      button.style.setProperty('--rim',look?.defaults.rim??'var(--line)')
       const info=document.createElement('small')
-      info.textContent=[models[card.paint.model].name,card.author].filter(Boolean).join(' · ')
+      info.textContent=[models[card.model].name,look?.name??'缺少造型',card.author].filter(Boolean).join(' · ')
       button.append(card.name,info)
-      button.onclick=()=>{if(!busy)open(card,id)}
+      button.onclick=()=>{if(!busy)accept(card,id)}
       shelf.append(button)
+    }
+    shelf.scrollTop=scroll
+    const active=shelf.querySelector<HTMLElement>('[aria-pressed=true]')
+    if(active&&!panel.hidden){
+      const bounds=shelf.getBoundingClientRect(),row=active.getBoundingClientRect()
+      if(row.top<bounds.top)shelf.scrollTop+=row.top-bounds.top
+      else if(row.bottom>bounds.bottom)shelf.scrollTop+=row.bottom-bounds.bottom
     }
   }
   function open(card?:CarCard,id=''){
@@ -128,11 +120,10 @@ export function collection(panel:HTMLElement,picker:HTMLSelectElement,current:()
   async function run(action:()=>Promise<void>){
     if(busy)return
     busy=true
-    picker.inert=panel.inert=true
+    panel.inert=true
     try{await action()}
     catch(e){status.textContent=e instanceof Error?e.message:'無法讀寫車輛卡'}
-    finally{busy=false;picker.inert=panel.inert=false
-      if(!ready)picker.replaceChildren(new Option('載入失敗，請重新開啟格納庫',''))
+    finally{busy=false;panel.inert=false
     }
   }
   async function load(){
@@ -145,7 +136,6 @@ export function collection(panel:HTMLElement,picker:HTMLSelectElement,current:()
     for(const item of data){
       try{
         const card=parseCarCard(item.card)
-        if(card.definition)installSkin(card.definition,false)
         entries.push({id:item.id,card})
       }catch{skipped++}
     }
@@ -154,9 +144,11 @@ export function collection(panel:HTMLElement,picker:HTMLSelectElement,current:()
     draw()
   }
   function draft(){
-    return parseCarCard({...Object.fromEntries(new FormData(form)),version:1,...current()})
+    const {model,skin}=current()
+    return parseCarCard({...Object.fromEntries(new FormData(form)),version:2,model,skin:carSkin(model,skin!)})
   }
   async function save(id:string,card=draft()){
+    savePreview()
     const next:Entry=local?{id:id||crypto.randomUUID(),card}:await request(id?'/'+id:'',id?'PUT':'POST',card)
     const list=[next,...entries.filter(item=>item.id!==id)]
     if(local)localStorage.setItem(key,JSON.stringify(list))
@@ -175,99 +167,90 @@ export function collection(panel:HTMLElement,picker:HTMLSelectElement,current:()
     status.textContent=''
     el('[name=name]').focus()
   }
-  el('#cancelCar').onclick=()=>open(previous?.card,previous?.id)
+  el('#cancelCar').onclick=()=>{clearPreview();open(previous?.card,previous?.id)}
   el('#copyCar').onclick=()=>{
     begin(draft())
     panel.querySelector<HTMLInputElement>('[name=name]')!.select()
   }
-  el('#newCar').onclick=()=>{
-    begin({version:1,name:'',author:'',description:'',...current()})
-    el('[name=name]').focus()
-  }
   el('#removeCar').onclick=()=>run(async()=>{
-    if(!selected||!confirm('確定刪除這張車輛卡？'))return
+    const entry=entries.find(item=>item.id===selected)
+    if(!entry||!await confirmRemoval('刪除車輛卡',entry.card.name,'刪除後無法復原。這張卡使用的造型會保留在收藏中。'))return
     const list=entries.filter(item=>item.id!==selected)
     if(local)localStorage.setItem(key,JSON.stringify(list))
     else await request('/'+selected,'DELETE')
     entries=list
     open()
   })
-  el('#exportCar').onclick=()=>run(async()=>{
-    const card=draft()
-    if(!card.applied){
-      delete card.special
-      delete card.specialOriginal
-      delete card.applied
-    }
-    const ref=card.applied&&card.definition?skinRef(card.definition):undefined
-    delete card.definition
-    exportCar({...card,skinRef:ref})
-  })
-  function imported(raw:unknown){
-    begin(parseCarCard(raw))
+  el('#exportCar').onclick=()=>run(async()=>exportCar(draft(),selected))
+  function imported(card:CarCard,id?:string){
+    if(id){open(card,id);return}
+    begin(card)
     status.textContent='已載入預覽，按「儲存新卡」加入收藏。'
   }
   el('#cancelLook').onclick=()=>{clearMissing();status.textContent=''}
   el('#baseOnly').onclick=()=>run(async()=>{
     if(!pending)return
-    const {version,name,author,description,paint}=pending.raw
-    imported({version,name,author,description,paint})
-  })
-  el('#getLook').onclick=()=>run(async()=>{
-    if(!pending)return
-    const {raw,ref}=pending
-    if(!ref.downloadUrl)return
-    status.textContent='正在下載造型…'
-    const definition=await downloadSkin(ref.downloadUrl,ref.model)
-    if(pending?.raw!==raw)return
-    if(definition.id!==ref.id||definition.revision!==ref.revision)throw Error('造型 ID 或版本與車輛卡不符')
-    const card=parseCarCard({...raw,definition})
-    installSkin(definition)
-    imported(card)
+    const {card,id}=pending
+    const fallback={...card,skin:{id:starterId(card.model)}}
+    if(id)await save(id,fallback)
+    else imported(fallback)
   })
   el('#importCar').onclick=()=>file.click()
   file.onchange=()=>run(async()=>{
     const input=file.files?.[0]
     file.value=''
     if(!input)return
-    if(input.size>16384)throw Error('車輛卡上限為 16 KB')
-    clearMissing()
-    const raw=JSON.parse(await input.text())
-    if(raw?.definition!==undefined)throw Error('請使用匯出的車輛卡')
-    if(raw?.skinRef!==undefined){
-      const ref=skinRef(raw.skinRef)
-      const base=parsePaint(raw.paint)
-      if(base.skin||ref.model!==base.model||raw.special?.skin!==ref.id||raw.applied!==true)
-        throw Error('造型與車輛卡不符')
-      const localSkin=installed(ref.id)
-      if(localSkin?.revision!==ref.revision||localSkin.model!==ref.model){
-        pending={raw,ref}
-        el('.missingLook').hidden=false
-        el('.missingLook p').textContent='缺少相符造型「'+ref.name+'」 · '+models[ref.model].name+(ref.author?' · '+ref.author:'')
-        const source=panel.querySelector<HTMLAnchorElement>('.missingLook a')!
-        source.hidden=!ref.sourceUrl
-        source.href=ref.sourceUrl??''
-        el('#getLook').hidden=!ref.downloadUrl||!!localSkin
-        status.textContent=localSkin?'本機已有不同版本，將保留既有收藏。':ref.downloadUrl?'可從 GitHub 下載這個造型。':'請先匯入造型卡，或使用原車塗裝。'
-        return
-      }
-    }
-    imported(raw)
+    if(input.size>maxCarBytes)throw Error('車輛卡上限為 24 KB')
+    accept(JSON.parse(await input.text()))
   })
+  function accept(raw:unknown,id?:string){
+    clearMissing()
+    if(!id){
+      const {card,skin}=unpackCar(raw)
+      if(skin)stageSkin(skin)
+      imported(card)
+      if(skin)status.textContent='儲存新卡時會一併收藏造型「'+skin.name+'」。'
+      return
+    }
+    const card=parseCarCard(raw)
+    if(hasCarSkin(card)){open(card,id);return}
+    pending={card,id}
+    el('.missingLook').hidden=false
+    el('.missingLook p').textContent='缺少造型「'+card.skin.name+'」，請匯入完整車輛卡或本機造型檔。'
+    el('#baseOnly').textContent='改用起始造型並儲存'
+  }
+  let loading:Promise<void>|undefined
+  const ensureLoaded=()=>loading??=run(load).finally(()=>{loading=undefined})
   return {
-    editing:()=>!form.hidden,
-    canApply:()=>!!selected&&form.hidden,
-    apply:async(card:CarCard)=>{
-      if(!selected||!form.hidden||busy)return
+    clearPreview,
+    receive:async(data:CarCard)=>{
+      if(!ready)await ensureLoaded()
+      if(ready)await run(async()=>accept(data))
+    },
+    detachSkin:async(skin:string)=>{
+      if(!ready||busy||!form.hidden)throw Error('請先完成車輛卡操作')
       busy=true
-      try{await save(selected,parseCarCard(card))}
-      finally{busy=false}
+      try{
+        for(const entry of entries){
+          if(entry.card.skin.id!==skin)continue
+          const card={...entry.card}
+          card.skin={id:starterId(card.model)}
+          if(!local)await request('/'+entry.id,'PUT',card)
+          entry.card=card
+        }
+        if(local)localStorage.setItem(key,JSON.stringify(entries))
+        const active=entries.find(e=>e.id===selected)
+        if(active)open(active.card,selected)
+      }finally{busy=false}
     },
-    load:()=>{if(!ready)void run(load)},
-    editPaint:()=>{
-      if(form.hidden)el('#editCar').click()
-      el('#storeCar').focus()
+    editing:()=>!form.hidden,
+    create:async(paint:Paint)=>{
+      if(!ready)await ensureLoaded()
+      if(!ready||busy||!form.hidden)throw Error('請先完成車輛卡操作')
+      begin({version:2,name:findSkin(paint.skin!)!.name,model:paint.model,skin:carSkin(paint.model,paint.skin!)})
+      panel.querySelector<HTMLInputElement>('[name=name]')!.select()
     },
+    load:()=>{if(!ready)void ensureLoaded()},
     reset:()=>{selected='';edit(false);status.textContent='';draw()
       for(const button of panel.querySelectorAll<HTMLButtonElement>('.cardActions button:not(#importCar)'))button.hidden=true
     }

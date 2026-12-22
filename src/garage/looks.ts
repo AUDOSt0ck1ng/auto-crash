@@ -4,7 +4,7 @@ import type {CarConfig} from '../game/vehicles.ts'
 // models and skins can be added or recoloured without opening a new ruleset.
 
 export type Model=CarConfig['model']
-export const zoneLabels={body:'車身',roof:'車頂',stripe:'條紋',wing:'尾翼',wingLight:'尾翼燈',rim:'輪框',glass:'車窗',frame:'框線',bill:'鴨嘴'} as const
+export const zoneLabels={body:'車身',roof:'車頂',stripe:'條紋',wing:'尾翼',wingLight:'尾翼燈',rim:'輪框',glass:'車窗',frame:'框線',bill:'鴨嘴',blush:'腮紅',beak:'鳥嘴',head:'頭部',neck:'頸圈',feathers:'翅膀',tail:'尾羽'} as const
 export type Zone=keyof typeof zoneLabels
 // The car bodies the scene can draw. A skin with a mesh of its own adds its body here.
 export type Body='standard'|'agile'|'duck'|'jeep'
@@ -12,7 +12,14 @@ export type Body='standard'|'agile'|'duck'|'jeep'
 // A colouring template: the body drawn, the zones the player may paint, in editor order,
 // and the colour each zone starts with. Every template lists body and rim.
 export type Template={readonly body:Body,readonly paintable:readonly Zone[],readonly defaults:Readonly<Partial<Record<Zone,string>>>}
+// An inflatable shell is assembled from elliptical cross sections along local Y.
+// Each ring gives height, centre Z, X/Z radii and the colour at that section.
+export type ShellPart={
+  at:[number,number,number],rotate:[number,number,number],mirror:boolean,
+  rings:[number,number,number,number,Zone|'black'|'white'][]
+}
 export type Skin=Template & {
+  readonly shell?:ShellPart[]
   readonly id:string,readonly model:Model,readonly name:string
   readonly author?:string,readonly description?:string
 }
@@ -32,12 +39,11 @@ export const modelLooks:Readonly<Record<Model,Template>>={
 }
 
 // Each skin belongs to exactly one model and carries its own colouring template.
-export const skins:Skin[]=[
-  {...modelLooks.standard,id:'midnight',model:'standard',name:'午夜疾行',defaults:{...modelLooks.standard.defaults,body:'#15234d',roof:'#15234d',stripe:'#26e5ff',rim:'#26e5ff'}},
-  {...modelLooks.agile,id:'aurora',model:'agile',name:'極光',defaults:{...modelLooks.agile.defaults,body:'#6733bc',wingLight:'#31ffcd',rim:'#31ffcd'}},
-  {...modelLooks.duck,id:'sakura',model:'duck',name:'櫻花鴨',defaults:{body:'#ff9fb8',rim:'#fff3eb',bill:'#ee4259'}},
-  {...modelLooks.jeep,id:'dune',model:'jeep',name:'沙丘',defaults:{...modelLooks.jeep.defaults,body:'#d29a52',roof:'#342a21',stripe:'#342a21'}}
-]
+const starterNames:Record<Model,string>={standard:'烈焰紅',agile:'紅黑疾風',duck:'檸檬黃',jeep:'森林綠'}
+export const starterId=(model:Model)=>'starter-'+model
+export const skins:Skin[]=(Object.keys(modelLooks) as Model[]).map(model=>({
+  ...modelLooks[model],model,id:starterId(model),name:starterNames[model]
+}))
 
 export const skinsFor=(model:Model)=>skins.filter(s=>s.model===model)
 export const findSkin=(id:string)=>skins.find(s=>s.id===id)
