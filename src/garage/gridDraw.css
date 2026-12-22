@@ -1,0 +1,12 @@
+#gridDraw{width:min(420px,94vw);padding:clamp(12px,4vw,24px);text-align:center}
+#gridDraw h2{margin:0 0 4px}
+#gridDraw ol{display:flex;flex-direction:column;gap:8px;padding:0}
+#gridDraw li{display:flex;align-items:center;gap:8px;padding:10px;border-left:5px solid var(--car);background:var(--selected);border-radius:10px;font-size:14px}
+#gridDraw span{display:flex;flex:1;justify-content:center;flex-wrap:wrap;gap:5px}
+#gridDraw strong{min-width:5em;text-align:left}
+#gridDraw:not(.revealed) b{visibility:hidden}
+#gridDraw:not(.revealed) svg{animation:toss .32s ease-in-out 2}
+#gridDraw button{width:100%;background:var(--accent);color:var(--on-accent)}
+@keyframes toss{50%{transform:translateY(-7px) rotate(180deg)}100%{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#gridDraw:not(.revealed) svg{animation:none}}
+@media(max-width:440px){#gridDraw li strong,#gridDraw li b{font-size:14px}}

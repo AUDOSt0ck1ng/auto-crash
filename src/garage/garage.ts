@@ -14,6 +14,8 @@ import {casterMenu,casterDialog} from '../commentary/casterDialog'
 import {historyDialog} from '../history/historyDialog'
 
 import {openHangar} from './hangar'
+import {drawGrid} from './gridDraw'
+import './gridDraw.css'
 
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0]
 const icons=[
@@ -35,6 +37,47 @@ function configured(seed:number,part:number){
     car.skill=skills[i]
   })
   return config
+}
+function die(face:number){
+  const dots=[]
+  if(face%2)dots.push([16,16])
+  if(face>=2)dots.push([8,24],[24,8])
+  if(face>=4)dots.push([8,8],[24,24])
+  if(face===6)dots.push([8,16],[24,16])
+  return `<svg role="img" aria-label="${face} 點" viewBox="0 0 32 32" width="30" height="30">
+    <rect width="32" height="32" rx="6" fill="#fff"/>
+    ${dots.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#161925"/>`).join('')}</svg>`
+}
+function showDraw(config:ReturnType<typeof configured>,start:StartRace){
+  if(config.cars.length===1)return start(config)
+  const {grid,rolls}=drawGrid(config.seed,config.cars.length)
+  config.grid=grid
+  const dialog=document.createElement('dialog')
+  dialog.id='gridDraw'
+  dialog.setAttribute('aria-label','起跑抽籤')
+  dialog.innerHTML=`<h2>起跑抽籤</h2><small>點數高的先出發 · 同點加骰 · 由外往內排列</small>
+    <ol>${grid.map((slot,id)=>`<li style="--car:${colors[id]}">
+      <strong>${names[id]}${id===0?'（你）':''}</strong>
+      <span>${rolls[id].map(die).join('')}</span>
+      <b>第 ${slot+1} 道</b></li>`).join('')}</ol>
+    <button>跳過抽籤</button>`
+  main.append(dialog)
+  const rows=Array.from(dialog.querySelectorAll('li'))
+  const button=dialog.querySelector('button')!
+  const reveal=window.setTimeout(()=>{
+    dialog.classList.add('revealed')
+    rows.forEach((row,id)=>row.style.order=String(grid[id]))
+    button.textContent='立即出發'
+  },650)
+  const finish=window.setTimeout(()=>dialog.close(),2600)
+  button.onclick=()=>dialog.close()
+  dialog.onclose=()=>{
+    clearTimeout(reveal)
+    clearTimeout(finish)
+    dialog.remove()
+    start(config)
+  }
+  dialog.showModal()
 }
 let race:Race
 function carPickers(){
@@ -235,7 +278,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         cards.querySelector('.selected')?.classList.remove('selected')
         button.classList.add('selected')
         go.disabled=false
-        go.onclick=()=>start(configured(raceSeed,index))
+        go.onclick=()=>showDraw(configured(raceSeed,index),start)
       }
       return button
     }))

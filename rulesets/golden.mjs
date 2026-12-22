@@ -14,6 +14,7 @@ for(const arg of process.argv.slice(2)){
   for(let i=1;i<=4;i++){
     const r=random(version*101+i)
     const config={...solo(version*1009+i*17,i%5,[4,3,4,2][i-1],[3,2,1,3][i-1]),version}
+    if(version>=24)config.grid.reverse()
     const models=Object.keys((await import('../src/game/vehicles.ts')).models).filter(m=>version>=17 || m!=='jeep')
     config.cars.forEach((car,id)=>{
       car.model=models[(id+i)%models.length]

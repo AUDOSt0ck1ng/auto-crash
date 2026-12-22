@@ -1,8 +1,8 @@
-import * as v23 from './v23/rules.ts'
+import * as v24 from './v24/rules.ts'
 
 // Everything a replay needs from one ruleset: its Race and the rules the HUD reads.
-export type Simulator=typeof v23
-export const latest=v23.ruleset
+export type Simulator=typeof v24
+export const latest=v24.ruleset
 
 // Every ruleset a record may name, mapped to its frozen folder. Older folders are loaded only
 // when a race of that ruleset is replayed.
@@ -21,7 +21,8 @@ const loaders:Record<number,()=>Promise<Simulator>>={
   20:frozen(()=>import('./v20/rules.ts')),
   21:frozen(()=>import('./v21/rules.ts')),
   22:frozen(()=>import('./v22/rules.ts')),
-  23:async()=>v23
+  23:frozen(()=>import('./v23/rules.ts')),
+  24:async()=>v24
 }
 
 export const supported=Object.keys(loaders).map(Number)
@@ -29,8 +30,8 @@ export const isSupported=(version:unknown)=>typeof version==='number' && Object.
 
 // The simulator of the race on screen. The HUD reads rules from it, so a replay shows the
 // values of its own ruleset. Live binding: importers see each change.
-export let active:Simulator=v23
-export const newest:Simulator=v23
+export let active:Simulator=v24
+export const newest:Simulator=v24
 export function use(sim:Simulator){active=sim}
 
 export function simulator(version:number):Promise<Simulator>{

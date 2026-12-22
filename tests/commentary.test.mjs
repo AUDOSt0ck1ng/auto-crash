@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import * as sim from '../rulesets/v23/rules.ts'
+import * as sim from '../rulesets/v24/rules.ts'
 import {digest,schedule,raceKey,due,lead,resume} from '../src/commentary/commentary.ts'
 
 const names=['赤焰','海浪','芒果','葡萄']
@@ -23,6 +23,8 @@ test('the opening plays before GO and sets how long the grid waits',()=>{
 test('digest lists the grid left to right',()=>{
   const config=sim.solo(7,0)
   assert.deepEqual(digest(sim,config,names).grid,names.slice(0,config.cars.length))
+  config.grid=[2,0,3,1]
+  assert.deepEqual(digest(sim,config,names).grid,[names[1],names[3],names[0],names[2]])
 })
 test('schedule sorts by t',()=>{
   assert.deepEqual(schedule([clip(5,1),clip(1,1)]).map(s=>s.t),[1,5])

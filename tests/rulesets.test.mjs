@@ -22,7 +22,7 @@ test('every supported ruleset loads a simulator for its own version',async()=>{
     assert.equal(typeof sim.Race,'function')
     assert.ok(new sim.Race({...solo(9,0),version}))
   }
-  for(const version of [12,24,'23',undefined])assert.equal(isSupported(version),false)
+  for(const version of [12,latest+1,'23',undefined])assert.equal(isSupported(version),false)
   await assert.rejects(simulator(12),RangeError)
 })
 
