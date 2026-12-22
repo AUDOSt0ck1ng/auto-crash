@@ -66,10 +66,10 @@ npm run dev
 
 雙擊啟動器、執行 `npm run dev` 或 `npm run preview` 都能使用本機後端。文字生成工具可能會把比賽摘要和主播設定傳給外部服務，並依使用方案計費。
 
-配音服務和 `npm run staff` 會自動呼叫 `uv run tools/commentary_tts.py`。這支腳本用 PEP 723 在檔頭宣告 Python 版本和依賴，uv 首次執行時會準備環境，無須手動執行 `pip install` 或 `uv sync`。另行重製音效時，請參閱[音效合成說明](audio/SOURCES.md)。
+配音服務和 `npm run staff` 會自動呼叫 `uv run tools/commentary_tts.py`。這支腳本用 PEP 723 在檔頭宣告 Python 版本和依賴，uv 首次執行時會準備環境，無須手動執行 `pip install` 或 `uv sync`。另行重製音效時，請參閱[音效合成說明](assets/audio/SOURCES.md)。
 
 - `data/commentary.json` 首次使用時自動建立，管理本機指令與配音方式。
-- `data/commentary-prompt.json` 需自行建立。可參考[模板欄位](commentary.mjs)和[轉播設計](docs/superpowers/specs/2026-12-21-live-commentary-design.md)。
+- `data/commentary-prompt.json` 需自行建立。可參考[模板欄位](server/commentary.mjs)和[轉播設計](docs/superpowers/specs/2026-12-21-live-commentary-design.md)。
 - 主播卡位於 `data/casters/<id>/card.json`，詳見[主播卡說明](docs/superpowers/specs/2026-12-22-caster-cards.md)。
 
 請只在信任的本機環境執行轉播服務。`data/` 包含私人設定、收藏與快取，已排除於版本控制之外。
@@ -94,7 +94,7 @@ npm run dev
 本專案的原創程式碼與文件採用 [MIT License](LICENSE)。第三方套件與素材沿用各自的授權。
 
 - Three.js 採 MIT，透過 Fontsource 使用的 Barlow Condensed、Lilita One 和 Noto Sans TC 採 SIL OFL 1.1。
-- Kenney Racing Kit 2.0 採 [CC0](art/racing-kit/License.txt)。詳見[美術來源](art/SOURCES.md)。
-- 音效由[合成程式](tools/gen-sfx.py)產生。背景音樂與轉檔紀錄見[音訊來源](audio/SOURCES.md)。
+- Kenney Racing Kit 2.0 採 [CC0](assets/art/racing-kit/License.txt)。詳見[美術來源](assets/art/SOURCES.md)。
+- 音效由[合成程式](tools/gen-sfx.py)產生。背景音樂與轉檔紀錄見[音訊來源](assets/audio/SOURCES.md)。
 
 鴨子模型由作者提供照片，使用 ChatGPT 輔助建模。選單音樂由作者使用 Claude Code 製作。飄移煙霧貼圖使用 ChatGPT 為本遊戲生成。上述素材的製作來源與授權分開記錄，請勿直接套用程式碼的 MIT 授權。

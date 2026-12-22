@@ -1,0 +1,229 @@
+import * as T from 'three'
+import {carShell} from './carShell'
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
+import {lanes,length,half,straight,sample} from '../game/track'
+
+// Only these models are bundled. The complete catalogue is available in kit.html.
+const sources=import.meta.glob<string>('../../assets/art/racing-kit/{treeLarge,grandStandCovered,tent,flagCheckers,lightPostModern}.glb',
+  {eager:true,query:'?url',import:'default'})
+type Placement=[distance:number,offset:number,size:number,turn?:number]
+const loader=new GLTFLoader()
+async function place(scene:T.Scene,name:string,axis:'x'|'y'|'z',points:Placement[]){
+  const model=(await loader.loadAsync(sources['../../assets/art/racing-kit/'+name+'.glb'])).scene
+  const bounds=new T.Box3().setFromObject(model,true),base=bounds.getCenter(new T.Vector3())
+  base.y=bounds.min.y
+  const unit=bounds.getSize(new T.Vector3())[axis]
+  const group=new T.Group()
+  model.traverse(m=>{
+    if(!(m instanceof T.Mesh))return
+    const batch=new T.InstancedMesh(m.geometry,m.material,points.length)
+    points.forEach(([d,x,size,turn=0],i)=>{
+      const p=sample(d,x)
+      const matrix=new T.Matrix4().makeRotationY(p.yaw+turn)
+      matrix.scale(new T.Vector3().setScalar(size/unit)).setPosition(p.x,-.045,p.z)
+      matrix.multiply(new T.Matrix4().makeTranslation(-base.x,-base.y,-base.z)).multiply(m.matrixWorld)
+      batch.setMatrixAt(i,matrix)
+    })
+    group.add(batch)
+  })
+  scene.add(group)
+}
+function sign(text:string,color:string){
+  const canvas=document.createElement('canvas')
+  canvas.width=text.length===1?224:1024
+  canvas.height=128
+  const ctx=canvas.getContext('2d')!
+  ctx.fillStyle='#112542'
+  ctx.fillRect(0,0,1024,128)
+  ctx.fillStyle=color
+  ctx.font='italic 1000 112px Arial'
+  ctx.textAlign='center'
+  ctx.fillText(text,canvas.width/2,105,735)
+  const columns=text.length===1?2:3
+  for(let i=0;i<columns;i++)for(let j=0;j<4;j++)if((i+j)%2===0){
+    ctx.fillRect(i*32,j*32,32,32)
+    ctx.fillRect(canvas.width-columns*32+i*32,j*32,32,32)
+  }
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace
+  return new T.MeshBasicMaterial({map})
+}
+export async function buildForest(scene:T.Scene,world:T.Group,rng:()=>number,pit:{start:number,inlet:number,outlet:number,end:number}){
+  const navy=0x183456,cream=0xfff6db,red=0xf4453d,lime=0xd4ff45
+  function block(d:number,x:number,y:number,w:number,h:number,l:number,color:number,turn=0){
+    const p=sample(d,x)
+    const m=new T.Mesh(new T.BoxGeometry(w,h,l),new T.MeshLambertMaterial({color}))
+    m.position.set(p.x,y,p.z)
+    m.rotation.y=p.yaw+turn
+    world.add(m)
+    return m
+  }
+  const trees:Placement[]=[],lights:Placement[]=[],flags:Placement[]=[]
+  for(let i=0;i<80;i++){
+    const d=i*length/80
+    const x=(d<132?33:24)+rng()*11
+    for(let j=0;j<3;j++){
+      const tree:Placement=[d+rng()*5,x+rng()*5,5+rng()*5,rng()*6]
+      trees.push(tree)
+    }
+    const inner=d<half-10 || d>half+80
+    for(const side of inner?[-1,1]:[1]){
+      if(side===1 && d<132)continue
+      const p=sample(d,side*(11.5+rng()*2))
+      const rock=i%5===0
+      const shrub=new T.Mesh(new T.IcosahedronGeometry(1),new T.MeshLambertMaterial({color:rock?0x879991:i%2?0x70ad47:0x409958}))
+      shrub.scale.set(1.2,.6+rng(),1.6)
+      shrub.position.set(p.x,.1,p.z)
+      world.add(shrub)
+    }
+  }
+  for(const start of [0,half]){
+    if(start===0){
+      for(const d of [36,65,94])lights.push([d,30.5,8,-Math.PI/2])
+    }else{
+      for(let i=0;i<5;i++)lights.push([start+7+27*i,11,7,-Math.PI/2])
+    }
+    for(let i=0;i<7;i++){
+      const d=start+straight+7+i*16
+      block(d,10.6,1.2,.18,2.4,.18,navy)
+      block(d,10.6,2.4,.25,1.8,2.35,navy,-.52)
+      for(const s of [-1,1]){
+        const arrow=block(d,10.6,2.4,.13,.3,1.04,lime,-.52)
+        arrow.translateX(-.18)
+        arrow.position.y+=s*.32
+        arrow.rotateX(s*.76)
+      }
+      for(let j=0;j<4;j++){
+        const p=sample(d+j*1.1,-10.4)
+        const stack=new T.Mesh(new T.CylinderGeometry(.55,.55,1.22,10),new T.MeshLambertMaterial({color:j%2?red:cream}))
+        stack.position.set(p.x,.6,p.z)
+        world.add(stack)
+      }
+    }
+    for(const d of [4,21.5,54,85,116])flags.push([start+d,-11,4])
+  }
+  // Two tapered openings connect the main asphalt to a parallel 5.5 m lane.
+  const {start,inlet,outlet,end}=pit
+  const edge=(d:number)=>Math.min(d-start,end-d)
+  const inner=(d:number)=>7.5+3*T.MathUtils.smoothstep(edge(d),12,26)
+  const outer=(d:number)=>7.5+8.5*T.MathUtils.smoothstep(edge(d),0,26)
+  function ribbon(from:number,to:number,left:(d:number)=>number,right:(d:number)=>number,y:number,color:number){
+    const steps=Math.ceil((to-from)*2)
+    const geometry=new T.PlaneGeometry(1,1,1,steps)
+    const positions=geometry.attributes.position
+    for(let i=0;i<=steps;i++){
+      const d=T.MathUtils.lerp(from,to,i/steps)
+      positions.setXYZ(2*i,left(d),y,d-straight/2)
+      positions.setXYZ(2*i+1,right(d),y,d-straight/2)
+    }
+    geometry.computeVertexNormals()
+    world.add(new T.Mesh(geometry,new T.MeshLambertMaterial({color})))
+  }
+  ribbon(start,end,inner,outer,.05,0x59637a)
+  ribbon(start+3,end-3,d=>outer(d)-.16,outer,.06,cream)
+  ribbon(start+12,end-12,inner,d=>inner(d)+.16,.06,cream)
+  for(const d of [inlet+1,outlet-1]){
+    block(d,9.45,.54,.83,1.04,2,red)
+    block(d,9.45,.65,.86,.23,2.03,cream)
+  }
+  for(let d=36;d<100;d+=15){
+    block(d,13.25,.06,.19,.012,2.3,cream)
+    for(const s of [-1,1])block(d+.76,13.25+s*.36,.06,.19,.012,1.17,cream,-s*.7)
+  }
+  // The garage apron sits flush with the pit lane.
+  const mid=(inlet+outlet)/2
+  block(mid,22.75,0,13.5,.1,outlet-inlet,0x778697)
+  function bay(d:number,x:number,y:number,w:number,h:number,l:number,color:number,turn=0){return block(d,x+5,y+.055,w,h,l,color,turn)}
+  const bayCount=3,steel=0x778697,white=0xfffbea
+  const serviceCar=carShell('#294569','standard')
+  for(let i=0;i<bayCount;i++){
+    const d=40+i*13
+    bay(d,20,4.2,8,.36,11.8,navy).rotation.z=-.08
+    bay(d,20,4.42,8,.12,11.8,steel).rotation.z=-.08
+    bay(d,16,4.22,.22,.65,11.8,white)
+    bay(d,23.6,1.82,.18,3.75,11.5,navy)
+    bay(d,23.45,2.4,.16,.42,11.5,white)
+    for(const side of [-1,1]){
+      bay(d+side*5.5,16.4,2.13,.28,4.3,.28,navy)
+      bay(d+side*5.5,16.4,.65,.4,1.3,.4,steel)
+      bay(d+side*2.5,17,.005,9,.012,.1,cream)
+    }
+    bay(d+3.8,21,.75,1.1,1.5,2.2,steel)
+    for(let j=0;j<3;j++)bay(d+3.8,20.42,.5+j*.35,.08,.08,1.8,navy)
+    const car=serviceCar.clone()
+    car.position.set(21.7,.075,d-straight/2)
+    car.rotation.y=-Math.PI/2-.34
+    scene.add(car)
+    bay(d,16.7,.012,2.25,.014,3.65,0x394355,car.rotation.y)
+    for(const s of [-1,1])for(const axle of [-1.03,1.03]){
+      for(const [x,r,w,color] of [[1,.55,.46,0x182035],[1.24,.32,.055,cream],[1.28,.17,.045,navy]]){
+        const wheel=new T.Mesh(new T.CylinderGeometry(r,r,w,16),new T.MeshLambertMaterial({color}))
+        wheel.position.set(s*x,.54,axle).applyQuaternion(car.quaternion).add(car.position)
+        wheel.rotation.order='YXZ'
+        wheel.rotation.set(0,car.rotation.y,Math.PI/2)
+        world.add(wheel)
+      }
+    }
+  }
+  const stands:Placement[]=[],tents:Placement[]=[]
+  for(let i=0;i<6;i++){
+    if(i<3)stands.push([148+i*9.4,17,9,-Math.PI/2])
+    stands.push([half+38+i*9.4,17,9,-Math.PI/2])
+  }
+  for(let i=0;i<3;i++)tents.push([78+i*8,22,6])
+  const jobs:[string,'x'|'y'|'z',Placement[]][]=[
+    ['treeLarge','y',trees],['grandStandCovered','x',stands],['tent','x',tents],
+    ['flagCheckers','y',flags],['lightPostModern','y',lights]
+  ]
+  await Promise.all(jobs.map(([name,axis,points])=>place(scene,name,axis,points).catch(error=>{
+    console.warn('Forest prop unavailable',name,error)
+    if(name==='treeLarge')for(const [d,x,h] of points)block(d,x,h*.4,1.6,h*.8,1.6,0x288764)
+  })))
+  const brand=sign('AUTO CRASH','#e4ff62')
+  for(const d of [81,half+16,half+112]){
+    block(d,10.1,1.94,.2,1.5,12,navy)
+    const p=sample(d,9.98)
+    const board=new T.Mesh(new T.PlaneGeometry(12,1.5),brand)
+    board.position.set(p.x,1.94,p.z)
+    board.rotation.y=p.yaw-Math.PI/2
+    scene.add(board)
+  }
+  for(const side of [-1,1]){
+    block(0,side*8.55,3.6,.8,7.2,1,navy)
+    for(let j=0;j<6;j++)block(0,side*8.55,1+j*.75,.86,.32,1.07,j%2?red:cream)
+  }
+  const gate=new T.Group()
+  gate.position.set(0,6.75,-straight/2)
+  scene.add(gate)
+  const beam=new T.Mesh(new T.BoxGeometry(18,1.9,1),new T.MeshLambertMaterial({color:navy}))
+  gate.add(beam)
+  for(const side of [-1,1]){
+    const logo=new T.Mesh(new T.PlaneGeometry(14.8,1.85),brand)
+    logo.position.z=side*.51
+    logo.rotation.y=side<0?Math.PI:0
+    gate.add(logo)
+  }
+  const lightsGroup=new T.Mesh(new T.BoxGeometry(3.6,1.1,.34),beam.material)
+  lightsGroup.position.y=-1.45
+  gate.add(lightsGroup)
+  const lamps=Array.from({length:3},(_,i)=>{
+    const lamp=new T.Mesh(new T.CircleGeometry(.38,24),new T.MeshBasicMaterial())
+    lamp.position.set((i-1)*1.06,0,-.18)
+    lamp.rotation.y=Math.PI
+    lightsGroup.add(lamp)
+    return lamp
+  })
+  for(const [i,x] of [...lanes].reverse().entries()){
+    for(const s of [-1,1])block(-2.5,x+s*1.43,.07,.07,.015,3.8,cream)
+    const tile=new T.Mesh(new T.PlaneGeometry(2.2,1.15),sign(String(i+1),'white'))
+    tile.position.set(x,.083,-straight/2-5.1)
+    tile.rotation.order='YXZ'
+    tile.rotation.set(-Math.PI/2,Math.PI,0)
+    scene.add(tile)
+  }
+  return (count:number,view:T.Camera)=>{
+    gate.visible=!(view instanceof T.OrthographicCamera) && (view.position.y<4.9 ||
+      Math.abs(view.position.z-gate.position.z)>3 || Math.abs(view.position.x)>11)
+    lamps.forEach((lamp,i)=>lamp.material.color.set(count===0?0x4dff87:i>=count?navy:0xff3124))
+  }
+}

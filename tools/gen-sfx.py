@@ -1,11 +1,11 @@
-# 產生 audio/sfx 的程序化音效。在專案根目錄執行：python tools/gen-sfx.py
+# 產生 assets/audio/sfx 的程序化音效。在專案根目錄執行：python tools/gen-sfx.py
 # preview.wav 是試聽混音，輸出到 .cache/，不進版控。
 import numpy as np, wave
 from scipy.signal import butter,sosfilt
 from pathlib import Path
 S=44100
 rng=np.random.default_rng(38)
-root=Path('audio/sfx')
+root=Path('assets/audio/sfx')
 root.mkdir(parents=True,exist_ok=True)
 preview=Path('.cache/sfx-preview.wav')
 preview.parent.mkdir(exist_ok=True)

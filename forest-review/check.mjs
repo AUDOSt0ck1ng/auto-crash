@@ -11,8 +11,8 @@ await p.route('**/scene.ts*',async r=>{
  await r.fulfill({response:res,body:(await res.text())+'\nwindow.bench={renderer,scene,camera};'})
 })
 await p.route('**/main.ts*',r=>r.fulfill({contentType:'text/javascript',body:`
-import {render} from '/scene.ts'
-import {Race,solo} from '/race.ts'
+import {render} from '/src/rendering/scene.ts'
+import {Race,solo} from '/src/game/race.ts'
 document.body.style.margin=0
 const cfg=solo(42,1);cfg.cars[2].model='duck'
 const race=new Race(cfg)
