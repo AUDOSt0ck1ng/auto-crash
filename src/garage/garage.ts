@@ -224,6 +224,15 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   })
   switchModel(0)
   const cards=main.querySelector('.cards')!
+  function partText(p:ReturnType<typeof rollPart>){
+    return '<span><b>'+p.quality+'</b> '+p.name+'<small>'+p.effect+'</small></span>'
+  }
+  // Overlap samples in one grid cell so the tallest description sets the row height.
+  const samples=document.createElement('span')
+  samples.className='partSamples'
+  samples.setAttribute('aria-hidden','true')
+  // Seed 19 includes a three-digit acceleration bonus and a two-digit cornering penalty.
+  samples.innerHTML=parts.map((_,i)=>partText(rollPart(i,19))).join('')
   function refresh(){
     go.disabled=true
     const raceSeed=seed()
@@ -249,12 +258,3 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   }
   refresh()
 }
-  function partText(p:ReturnType<typeof rollPart>){
-    return '<span><b>'+p.quality+'</b> '+p.name+'<small>'+p.effect+'</small></span>'
-  }
-  // Overlap samples in one grid cell so the tallest description sets the row height.
-  const samples=document.createElement('span')
-  samples.className='partSamples'
-  samples.setAttribute('aria-hidden','true')
-  // Seed 19 includes a three-digit acceleration bonus and a two-digit cornering penalty.
-  samples.innerHTML=parts.map((_,i)=>partText(rollPart(i,19))).join('')
