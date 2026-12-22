@@ -1,0 +1,39 @@
+*{box-sizing:border-box}
+@media (forced-colors:none){
+  @supports selector(::-webkit-scrollbar){
+    ::-webkit-scrollbar{width:12px;height:12px}
+    ::-webkit-scrollbar-button{display:none;width:0;height:0}
+    ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:var(--solid)}
+    ::-webkit-scrollbar-thumb{
+      background:var(--muted);border:3px solid var(--solid);
+      border-radius:var(--radius-sm);min-height:30px;min-width:30px
+    }
+    ::-webkit-scrollbar-thumb:hover{background:var(--ink);border-width:2px}
+    ::-webkit-scrollbar-thumb:active{background:var(--accent)}
+    ::-webkit-resizer{
+      background:linear-gradient(135deg,transparent 45%,var(--muted) 45% 54%,transparent 54% 68%,var(--muted) 68% 77%,transparent 77%) var(--solid)
+    }
+  }
+  @supports not selector(::-webkit-scrollbar){
+    *{scrollbar-width:thin;scrollbar-color:var(--muted) var(--solid)}
+  }
+}
+body{margin:0;color:var(--text);font:700 16px var(--ui);background:#152037;overflow:hidden}
+canvas,main{position:fixed;inset:0}
+canvas.orbit{cursor:grab;touch-action:none}
+canvas.orbit.dragging{cursor:grabbing}
+main{pointer-events:none;background:var(--veil)}
+button{pointer-events:auto;font:inherit;color:inherit;cursor:pointer;border:var(--btn-edge);background:var(--btn);border-radius:var(--radius-sm);box-shadow:var(--lift-sm);padding:10px 16px}
+button:hover{background:var(--btn-hover)}
+button:active:not(:disabled){transform:var(--press);box-shadow:none}
+small{display:block;color:var(--muted);font:500 13px var(--ui)}
+strong{font-size:22px;font-weight:900;letter-spacing:1px}
+b{color:var(--ink);font:var(--display);font-size:19px}
+em{width:12px;height:12px;border-radius:4px;flex:none}
+i{width:1.3em;height:.9em;transform:skew(-14deg);background:repeating-conic-gradient(var(--outline) 0 25%,#fff 0 50%) 0 0/ .45em .45em}
+.icon{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.value{font-family:var(--num);font-variant-numeric:tabular-nums}
+
+/* Shared surfaces */
+.brand,#carCard,.trackChip,.tray,#menuList,aside,footer,.results,dialog,#back{background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift)}
+aside,footer,.results{position:absolute}

@@ -1,0 +1,32 @@
+/* Themes: every colour, edge and font the interface uses comes from these tokens. */
+:root,[data-theme=pitwall]{
+--ui:"Noto Sans TC","Microsoft JhengHei",sans-serif;--num:"Barlow Condensed","Noto Sans TC",sans-serif;
+--display:italic 800 1em "Barlow Condensed",sans-serif;
+--panel:#0f1115eb;--solid:#0f1115;--text:#f4f2ec;--muted:#a9adb8;--line:#2a2e37;--card:#1a1d24;
+--btn:#1a1d24;--btn-hover:#262a33;--btn-edge:1px solid #3a3f4a;
+--accent:#ff4b2b;--on-accent:#0f1115;--ink:#ff7a5f;--outline:#0f1115;
+--edge:1px solid #2a2e37;--radius:0px;--radius-sm:0px;--lift:none;--lift-sm:none;--press:none;
+--selected:#1a1d24;--selected-edge:#ff4b2b;
+--good:#7be0a8;--warn:#ffce69;--bad:#ff8a73;--info:#79caff;
+--q0:#edf2ff;--q1:#77efab;--q2:#79caff;--q3:#dfacff;--q4:#ffc065;
+--veil:linear-gradient(180deg,#0f111566,transparent 20%,transparent 58%,#0f111599)}
+[data-theme=paddock]{
+--display:italic 800 1em "Barlow Condensed",sans-serif;
+--panel:#f6f1e4;--solid:#f6f1e4;--text:#16171b;--muted:#5a5650;--line:#e3dccb;--card:#fff;
+--btn:#fff;--btn-hover:#fff6dc;--btn-edge:2px solid #16171b;
+--accent:#e5452e;--on-accent:#fff;--ink:#c2361f;--outline:#16171b;
+--edge:2px solid #16171b;--radius:14px;--radius-sm:10px;--lift:4px 4px 0 #16171b;--lift-sm:3px 3px 0 #16171b;--press:translate(2px,2px);
+--selected:#ffd24a;--selected-edge:#16171b;
+--good:#1e7a4c;--warn:#9a5c00;--bad:#c2361f;--info:#2f6fd6;
+--q0:#5a5650;--q1:#1e7a4c;--q2:#2f6fd6;--q3:#7a3fc4;--q4:#a65400;
+--veil:none}
+[data-theme=toybox]{
+--num:"Lilita One","Noto Sans TC",sans-serif;--display:400 1em "Lilita One",sans-serif;
+--panel:#fff;--solid:#fff;--text:#2b1b4a;--muted:#5f5179;--line:#efe8ff;--card:#efe8ff;
+--btn:#efe8ff;--btn-hover:#e2d7ff;--btn-edge:3px solid #2b1b4a;
+--accent:#e0307f;--on-accent:#fff;--ink:#c81f6c;--outline:#2b1b4a;
+--edge:3px solid #2b1b4a;--radius:24px;--radius-sm:16px;--lift:0 6px 0 #2b1b4a;--lift-sm:0 4px 0 #2b1b4a;--press:translateY(3px);
+--selected:#ffc928;--selected-edge:#2b1b4a;
+--good:#17774a;--warn:#946000;--bad:#c2361f;--info:#1c5fb0;
+--q0:#5f5179;--q1:#17774a;--q2:#1c5fb0;--q3:#7a3fc4;--q4:#a65400;
+--veil:none}

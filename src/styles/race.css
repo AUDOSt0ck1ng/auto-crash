@@ -1,0 +1,68 @@
+/* Race */
+#countdown{position:absolute;left:50%;transform:translate(-50%,-50%);font:var(--display);font-size:clamp(38px,8vh,78px);color:var(--accent);-webkit-text-stroke:3px var(--outline);paint-order:stroke fill;top:39%}
+@media(max-aspect-ratio:3/2){#countdown{top:16%}}
+aside{top:3%;left:2%;padding:16px;width:245px}
+.row{gap:9px;padding:9px 0;border-top:1px solid var(--line);margin-top:5px}
+.row small{margin-left:auto}
+footer{left:50%;transform:translateX(-50%);bottom:3%;padding:9px;gap:6px;white-space:nowrap}
+footer small{padding:0 10px}
+footer button{box-shadow:none}
+.results{width:min(400px,94%);left:50%;bottom:50%;transform:translate(-50%,50%);padding:20px 24px}
+.results button{margin-top:12px}
+#back{position:absolute;right:3%;top:4%}
+main:has(.preview)>.garage{display:none}
+.raceTools{position:absolute;right:2%;top:3%;max-width:96%}
+#abortRace{position:absolute;right:4px;top:4px;padding:4px 8px;font-size:13px;color:var(--bad);box-shadow:none;z-index:1}
+#pauseRace{position:absolute;right:88px;top:4px;padding:4px 8px;font-size:13px;box-shadow:none;z-index:1}
+#pauseRace[aria-pressed=true]{background:var(--selected);border-color:var(--selected-edge)}
+.raceTools:has(#pauseRace) #debug summary{padding-right:220px}
+#paused{position:absolute;left:50%;top:39%;transform:translate(-50%,-50%);font:var(--display);font-size:clamp(32px,6vh,60px);color:var(--accent);-webkit-text-stroke:3px var(--outline);paint-order:stroke fill}
+#paused[hidden]{display:none}
+/* Debug panel: themed like every other panel. Its size never follows the data: columns have fixed
+   widths with tabular digits, and the status row always holds two lines of tags. */
+#debug{pointer-events:auto;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift);max-height:72vh;overflow:auto;scrollbar-gutter:stable}
+#debug summary{cursor:pointer;text-align:right;padding:9px 90px 9px 13px;color:var(--ink);font-size:14px}
+#debug label{position:sticky;left:0;width:fit-content;display:flex;align-items:center;gap:5px;padding:0 10px 7px;font-size:13px;cursor:pointer}
+#debug input{accent-color:var(--accent)}
+#debug thead{position:sticky;top:0;background:var(--solid);z-index:1}
+#debug table{border-collapse:collapse;font:600 14px var(--num);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#debug th,#debug td{padding:5px 9px;border-top:1px solid var(--line)}
+#debug td{width:calc(7ch + 18px)}
+#debug td:nth-of-type(7){width:calc(11ch + 18px)}
+#debug th{font:700 12px var(--ui);color:var(--muted);text-align:right}
+#debug th:first-child{text-align:left}
+#debug small{font-size:11px;color:var(--muted)}
+#debug .statuses td{border:0;text-align:left;padding-top:0;width:auto}
+/* width 0 + min-width 100%: the tags wrap to the table's width instead of widening the table. */
+#debug .statuses .tags{width:0;min-width:100%;height:3.6em;overflow:hidden;white-space:normal;line-height:1.8em}
+#debug .statuses span{display:inline-block;border-radius:var(--radius-sm);padding:0 7px;margin:0 4px 0 0;line-height:1.5em;background:var(--card);color:var(--text);font:600 12px var(--ui)}
+#debug .statuses .gain{color:var(--good)}
+#debug .statuses .bad{color:var(--bad)}
+#debug .statuses .warn{color:var(--warn)}
+#debug .statuses .model{color:var(--info)}
+#debug .statuses .skill{color:var(--q3)}
+.brake{color:var(--bad)}
+.accelerate{color:var(--good)}
+.skill{display:grid;grid-template-columns:auto 1fr;gap:3px 5px;color:var(--info);font-size:12px;font-variant-numeric:tabular-nums}
+.skill span+span{text-align:right}
+.skill.empty{color:var(--muted)}
+.skill progress{grid-column:1/-1;width:100%;height:6px;accent-color:currentColor}
+@media(max-width:760px),(max-height:700px){aside .skill{font-size:11px}}
+.tire{display:flex;align-items:center;gap:8px;color:var(--rubber);font-size:11px;margin-bottom:4px;font-variant-numeric:tabular-nums}
+.tire>span{flex:1;height:4px;background:var(--line);border-radius:4px;overflow:hidden}
+.tire>span>span{display:block;height:100%;background:var(--rubber)}
+aside,.results{max-height:78vh;overflow:auto;pointer-events:auto}
+.dash{color:var(--warn)}
+.dash progress{accent-color:var(--warn)}
+@media(max-height:500px){aside{max-height:78vh;overflow:auto;pointer-events:auto}}
+@media(max-width:760px){
+main:has(#debug[open]) aside{visibility:hidden}
+#debug table{font-size:12px}
+#debug th,#debug td{padding:4px}
+#debug th,#debug small{font-size:10px}
+}
+main:has(#countdown) aside{visibility:hidden}
+@media(max-width:420px){.raceTools:not(:has(details[open])){transform:scale(.84);transform-origin:top right}}
+.results .seed{display:block;margin-top:10px}
+.resultActions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.resultActions button{padding-inline:6px;white-space:nowrap}

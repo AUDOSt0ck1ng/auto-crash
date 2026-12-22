@@ -1,0 +1,31 @@
+/* Paint editor */
+main:has(#paintEditor[open])>:not(#paintEditor){visibility:hidden}
+#paintEditor{width:100vw;height:100dvh;max-width:none;max-height:none;background:transparent;margin:0;padding:0;border:0;border-radius:0;box-shadow:none}
+#paintEditor[open]{display:grid;grid-template-columns:1fr min(390px,47vw)}
+#paintEditor::backdrop{background:transparent;backdrop-filter:none}
+.turntable{position:relative;cursor:grab;touch-action:none;user-select:none}
+.turntable:active{cursor:grabbing}
+.turntable small{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);background:var(--panel);color:var(--text);border-radius:20px;padding:9px 16px;white-space:nowrap}
+.palette{padding:clamp(14px,2vw,24px);overflow:auto;background:var(--solid);border-left:var(--edge);align-content:center}
+.palette button{font-size:14px;padding:9px;box-shadow:none}
+.paintRow{display:flex;gap:6px;justify-content:space-between;align-items:center}
+.paintRow button:not(#cancelPaint){flex:1}
+.presets,.zones{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:16px 0}
+.presets button,.zones label{display:flex;gap:9px;align-items:center}
+.presets span{width:22px;height:22px;border-radius:50%;border:1px solid var(--muted)}
+.zones label{padding:6px;font-size:14px;cursor:pointer}
+.zones input{width:42px;height:42px;border:var(--btn-edge);border-radius:10px;background:none;cursor:pointer;padding:2px}
+.zones small{font:12px monospace;margin-top:3px}
+.palette details{margin:16px 0;color:var(--info);font-size:14px}
+.palette summary{cursor:pointer}
+.palette textarea{width:100%;height:120px;display:block;background:var(--card);color:var(--text);padding:9px;border:var(--btn-edge);border-radius:8px;margin:10px 0}
+.palette [role=status]{color:var(--warn);margin-bottom:8px}
+.palette #savePaint{font-size:17px;padding:11px}
+@media(max-width:700px) and (orientation:portrait){
+#paintEditor[open]{grid-template-columns:1fr;grid-template-rows:36dvh 1fr}
+.turntable small{bottom:3%;padding:4px 10px;font-size:11px}
+}
+@media(max-height:600px){
+.palette{padding:10px}
+.palette button{font-size:12px;padding:6px}
+}
