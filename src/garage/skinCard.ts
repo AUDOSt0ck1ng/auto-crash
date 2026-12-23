@@ -1,41 +1,13 @@
 import {readSeat} from './riders.ts'
 import type {Paint} from './paint.ts'
-import {starterId,modelLooks,skins,findSkin,problems,type Skin,type ShellPart} from './looks.ts'
+import {starterId,modelLooks,skins,findSkin,problems,type Skin} from './looks.ts'
+import {parseShell} from './shellSchema.ts'
 
 export type SkinCard=Skin & {version:1,revision:number,downloadUrl?:string,sourceUrl?:string}
 export type SkinRef=Pick<SkinCard,'id'|'model'|'name'|'author'|'revision'|'downloadUrl'|'sourceUrl'>
 const storage='auto-crash.skinCards'
 const library:SkinCard[]=[]
 const pigeonZones=['body','head','neck','feathers','stripe','tail','blush','beak','rim'] as const
-
-function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']):ShellPart[]{
-  const bounded=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=4
-  const vector=(v:unknown)=>Array.isArray(v)&&v.length===3&&v.every(bounded)
-  if(!Array.isArray(raw)||!raw.length||raw.length>32)throw Error('模型部件數量無效')
-  let links=0
-  return raw.map(part=>{
-    if(!part||!vector(part.at)||!vector(part.rotate)||typeof part.mirror!=='boolean'||
-      !Array.isArray(part.rings)||part.rings.length<3||part.rings.length>48)throw Error('模型部件格式錯誤')
-    const {at,rotate,mirror,rings,sides}=part
-    if(sides!==undefined && (!Number.isInteger(sides)||sides<3||sides>16))throw Error('模型截面邊數無效')
-    for(const ring of rings){
-      if(!Array.isArray(ring)||ring.length!==5||!ring.slice(0,4).every(bounded)||
-        ring[2]<0||ring[3]<0||![...zones,'black','white'].includes(ring[4]))throw Error('模型截面格式錯誤')
-    }
-    let motion:ShellPart['motion']
-    if(part.motion!==undefined){
-      const {kind,radius,halfLength,count}=part.motion??{}
-      if(body==='duck'||!bounded(radius)||radius<.05)throw Error('模型轉動半徑或車身無效')
-      if(kind==='wheel')motion={kind,radius}
-      else if(kind==='track'&&bounded(halfLength)&&halfLength>0&&Number.isInteger(count)&&count>=4){
-        links+=count
-        if(links>64||rings.length>16)throw Error('履帶模型過於複雜')
-        motion={kind,radius,halfLength,count}
-      }else throw Error('模型動作無效')
-    }
-    return {at,rotate,mirror,rings,...(motion?{motion}:{}),...(sides===undefined?{}:{sides})}
-  })
-}
 
 function link(value:unknown,host:string){
   if(value===undefined||value==='')return undefined
@@ -71,6 +43,8 @@ export function parseSkinCard(raw:unknown):SkinCard{
     ...(shell===undefined?{}:{shell:parseShell(shell,zones,body)})}
   const issue=problems([card])[0]
   if(issue)throw Error(issue)
+  if(shell?.some(part=>'ref' in part)&&new TextEncoder().encode(JSON.stringify(card)).length>16384)
+    throw Error('展開後造型卡上限為 16 KB')
   return card
 }
 export function saveVariant(paint:Paint,name:string,id='local-'+crypto.randomUUID(),seat?:Skin['rider']|null){
