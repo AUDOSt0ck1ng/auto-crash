@@ -204,8 +204,8 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   }
   const lookFile=dialog.querySelector<HTMLInputElement>('#lookFile')!
   const message=el('.catalog > [role=status]')
-  function useSkin(definition:SkinCard){
-    installSkin(definition)
+  async function useSkin(definition:SkinCard){
+    await installSkin(definition)
     previewCard=undefined
     fleetModel=definition.model
     base=baseLook(fleetModel)
@@ -220,7 +220,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     try{
       await cards.detachSkin(skin)
       if(playerSkin(look.model)===skin&&!setPlayerSkin(look.model,starterId(look.model),null))throw Error('無法更新造型')
-      uninstallSkin(skin)
+      await uninstallSkin(skin)
       draft=undefined
       show()
       message.textContent='已從本機移除「'+look.name+'」'
@@ -242,7 +242,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
       const raw=JSON.parse(await file.text())
       if(card!==target||tab!==2)return
       if(!raw?.id)throw Error('請選擇造型檔案')
-      useSkin(parseSkinCard(raw))
+      await useSkin(parseSkinCard(raw))
     }catch(error){
       el('.catalog > [role=status]').textContent=error instanceof SyntaxError?'無法讀取造型檔':String(error)
     }
