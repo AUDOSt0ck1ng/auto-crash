@@ -1,3 +1,4 @@
+import {bindMotion} from './shellMotion.ts'
 import * as T from 'three'
 import type {ShellPart} from '../garage/looks'
 import type {Paint} from '../garage/paint'
@@ -83,26 +84,24 @@ function loft(parts:ShellPart[],fixed:boolean){
   return {acquire,users:0}
 }
 
-// Definitions are reused by identity until the last shell is undressed.
-const cache=new WeakMap<ShellPart[]|ShellPart,ReturnType<typeof loft>>()
-function retain(key:ShellPart[]|ShellPart){
+// Only live geometries are retained. Pose and motion live on each mesh.
+const cache=new Map<string,ReturnType<typeof loft>>()
+function piece(definition:ShellPart[]|ShellPart,count?:number){
+  const fixed=Array.isArray(definition)
+  const parts=fixed?definition.filter(p=>!p.motion):[{...definition,at:[definition.at[0],0,0] as ShellPart['at']}]
+  const key=JSON.stringify([fixed,parts.map(p=>[p.at,p.rotate,p.mirror,p.rings,p.sides,p.smoothSides,p.outline])])
   let shared=cache.get(key)
   if(!shared){
-    shared=Array.isArray(key)?loft(key.filter(p=>!p.motion),true):loft([{...key,at:[key.at[0],0,0]}],false)
+    shared=loft(parts,fixed)
     cache.set(key,shared)
   }
   shared.users++
-  return shared
-}
-
-function piece(key:ShellPart[]|ShellPart){
-  const shared=retain(key)
-  let current=shared.acquire()
+  const retained=shared
+  let current=retained.acquire()
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.46})
-  const motion=Array.isArray(key)?undefined:key.motion
-  const mesh=motion?.kind==='track'?new T.InstancedMesh(current.geometry,material,motion.count):new T.Mesh(current.geometry,material)
+  const mesh=count!==undefined?new T.InstancedMesh(current.geometry,material,count):new T.Mesh(current.geometry,material)
   function repaint(palette:Paint['colors']){
-    const next=shared.acquire(palette)
+    const next=retained.acquire(palette)
     mesh.geometry=next.geometry
     current.release()
     current=next
@@ -113,66 +112,23 @@ function piece(key:ShellPart[]|ShellPart){
   }
   return {mesh,repaint,deform,dispose(){
     current.release()
-    if(--shared.users===0)cache.delete(key)
+    if(--retained.users===0)cache.delete(key)
     material.dispose()
   }}
 }
 
-// Start at the rear of the upper run. Positive travel sends the bottom run backwards.
-function trackPoint(matrix:T.Matrix4,distance:number,r:number,h:number){
-  const half=2*h+Math.PI*r
-  const phase=T.MathUtils.euclideanModulo(distance,2*half)
-  const sign=phase<half?1:-1
-  const t=phase<half?phase:phase-half
-  const a=Math.max(0,t-2*h)/r
-  const z=t<=2*h?t-h:h+r*Math.sin(a)
-  matrix.makeRotationX(a+(sign<0?Math.PI:0))
-  matrix.setPosition(0,sign*r*Math.cos(a),sign*z)
-}
-
 function movingPart(part:ShellPart,motion:NonNullable<ShellPart['motion']>){
-  const [,y,z]=part.at
-  const source=piece(part)
-  if(motion.kind==='wheel'){
-    const mesh=source.mesh
-    mesh.position.set(0,y,z)
-    return {...source,roll(distance:number){mesh.rotation.x=distance/motion.radius}}
-  }
-  if(motion.kind==='couplingRod'){
-    // The crank pins start along +Z and orbit the axle together.
-    const {radius,offset}=motion
-    function roll(distance:number){
-      const angle=distance/radius
-      source.mesh.position.set(0,y-offset*Math.sin(angle),z+offset*Math.cos(angle))
-    }
-    roll(0)
-    return {...source,roll}
-  }
-  const {count,radius,halfLength}=motion
-  const mesh=source.mesh as T.InstancedMesh
-  mesh.position.set(0,y,z)
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  const matrix=new T.Matrix4()
-  const pitch=(4*halfLength+2*Math.PI*radius)/count
-  function roll(distance:number){
-    for(let i=0;i<count;i++){
-      trackPoint(matrix,distance+i*pitch,radius,halfLength)
-      mesh.setMatrixAt(i,matrix)
-    }
-    mesh.instanceMatrix.needsUpdate=true
-  }
-  roll(0)
-  return {mesh,roll,repaint:source.repaint,dispose(){mesh.dispose();source.dispose()}}
+  const source=piece(part,motion.kind==='track'?motion.count:undefined)
+  const drive=bindMotion(source.mesh,part,motion)
+  return {mesh:source.mesh,repaint:source.repaint,roll:drive.roll,pitch:drive.pitch,
+    dispose(){drive.dispose?.();source.dispose()}}
 }
 
 export function buildShell(parts:ShellPart[]){
   let disposed=false
   const fixed=piece(parts)
-  let pitch=Infinity
-  for(const {motion} of parts){
-    if(motion?.kind==='track')pitch=Math.min(pitch,(4*motion.halfLength+2*Math.PI*motion.radius)/motion.count)
-  }
   const moving=parts.flatMap(p=>p.motion?[movingPart(p,p.motion)]:[])
+  const pitch=Math.min(Infinity,...moving.map(m=>m.pitch??Infinity))
   for(const part of moving)fixed.mesh.add(part.mesh)
   let previous=0
   return {parts,pitch,bounds:new T.Box3().setFromObject(fixed.mesh),mesh:fixed.mesh,deform:fixed.deform,

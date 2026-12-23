@@ -9,7 +9,7 @@ const paint={body:'#ff0000',rim:'#ffffff'}
 const nodes=shell=>[shell.mesh,...shell.mesh.children]
 
 test('matching shells share painted geometry while motion and deformation stay local',()=>{
-  const a=buildShell(parts),b=buildShell(parts)
+  const a=buildShell(parts),b=buildShell(structuredClone(parts))
   try{
     a.repaint(paint)
     b.repaint({...paint})
@@ -36,7 +36,7 @@ test('matching shells share painted geometry while motion and deformation stay l
 })
 
 test('last owner releases geometry once and evicts loft data',()=>{
-  const a=buildShell(parts),b=buildShell(parts)
+  const a=buildShell(parts),b=buildShell(structuredClone(parts))
   a.repaint(paint)
   b.repaint(paint)
   let instances=0,materials=0
@@ -61,4 +61,16 @@ test('last owner releases geometry once and evicts loft data',()=>{
   try{
     nodes(c).forEach(({geometry},i)=>assert.notEqual(geometry.attributes.position.array,originals[i].attributes.position.array))
   }finally{c.dispose()}
+})
+
+test('geometry keys distinguish shape changes but ignore independent axle placement',()=>{
+  const changed=structuredClone(parts)
+  changed[0].sides=8
+  changed[1].at[1]=2
+  const a=buildShell(parts),b=buildShell(changed)
+  try{
+    assert.notEqual(a.mesh.geometry,b.mesh.geometry)
+    assert.equal(a.mesh.children[0].geometry,b.mesh.children[0].geometry)
+    assert.notEqual(a.mesh.children[0].position.y,b.mesh.children[0].position.y)
+  }finally{a.dispose();b.dispose()}
 })
