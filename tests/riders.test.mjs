@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {riders} from '../src/garage/riders.ts'
+import {modelLooks} from '../src/garage/looks.ts'
+import {parseSkinCard,installSkin} from '../src/garage/skinCard.ts'
+import {parseCarCard,carPaint,packCar,unpackCar} from '../src/garage/carCard.ts'
+import {parsePaint} from '../src/garage/paint.ts'
+
+const base={...modelLooks.agile,model:'agile',id:'test-seat',version:1,revision:1,name:'座位'}
+const seat={position:[0,1.2,-.3],pose:'motorcycle',scale:1}
+
+test('driver seat belongs to the skin, animal belongs to the car and replay',()=>{
+  const skin=parseSkinCard({...base,rider:seat})
+  installSkin(skin,false)
+  const plain=parseCarCard({version:2,model:'agile',name:'空車',skin})
+  const fox=parseCarCard({...plain,rider:'fox'})
+  assert.deepEqual(unpackCar(JSON.parse(JSON.stringify(packCar(fox)))),{skin,card:fox})
+  assert.deepEqual(packCar(plain).skin.rider,seat)
+  assert.equal(Object.hasOwn(carPaint(plain),'rider'),false)
+  assert.deepEqual(parsePaint(carPaint(fox)),{...carPaint(plain),rider:'fox'})
+  assert.equal(Object.hasOwn(parseSkinCard(base),'rider'),false)
+})
+
+test('seat values are bounded and animal IDs cannot supply asset URLs',()=>{
+  for(const value of [null,{scale:0},{position:[0,5,0]},{position:[1,2]},{pose:'jump'},{scale:Infinity}]){
+    assert.throws(()=>parseSkinCard({...base,rider:value&&{...seat,...value}}))
+  }
+  for(const rider of ['../kit','constructor','__proto__',{},null]){
+    assert.throws(()=>parseCarCard({version:2,model:'agile',name:'車',skin:base,rider}),/駕駛/)
+  }
+})
+
+test('each selectable pet ships with a body and a local palette',()=>{
+  for(const id of Object.keys(riders)){
+    const bytes=readFileSync(new URL('../public/pets/'+id+'.glb',import.meta.url))
+    const data=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)))
+    assert.ok(data.nodes.some(n=>n.name==='body'),id)
+    assert.equal(data.images[0].uri,'Textures/colormap.png')
+    assert.equal(bytes.readUInt32LE(8),bytes.length)
+  }
+})

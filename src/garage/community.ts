@@ -1,7 +1,8 @@
 import {community,directShare} from './github'
 import {discussions,readPost,threadNumber,thumbnail,type Post} from './post'
 import {unpackCar,type CarCard} from './carCard'
-import {models} from '../game/vehicles'
+import {modelIds} from '../game/modelIds'
+import {modelCatalog} from './looks'
 
 export function browse(useCar:(card:CarCard)=>void){
   const dialog=document.createElement('dialog')
@@ -23,7 +24,7 @@ export function browse(useCar:(card:CarCard)=>void){
     <button hidden>載入更多</button>`
   const [close,,more]=dialog.querySelectorAll('button')
   const form=dialog.querySelector('form')!,input=form.querySelector('input')!,kind=form.querySelector('select')!
-  for(const [id,spec] of Object.entries(models))kind.add(new Option(spec.name,id))
+  for(const id of modelIds)kind.add(new Option(modelCatalog[id].spec.name,id))
   const status=dialog.querySelector('small')!,list=dialog.querySelector<HTMLElement>('.works')!
   let posts:Post[]=[],cursor='',serial=0
   function draw(){
@@ -33,7 +34,7 @@ export function browse(useCar:(card:CarCard)=>void){
       try{
         const raw=readPost(post.body)
         const {card}=unpackCar(raw)
-        const model=models[card.model].name
+        const model=modelCatalog[card.model].spec.name
         const by=post.author?.login??'匿名'
         if(kind.value&&card.model!==kind.value||![post.title,card.name,card.author,card.skin.name,by,model].join(' ').toLowerCase().includes(q))continue
         const item=document.createElement('article'),url=discussions+'/'+post.number

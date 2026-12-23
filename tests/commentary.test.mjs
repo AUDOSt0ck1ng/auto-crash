@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import * as sim from '../rulesets/v24/rules.ts'
+import * as sim from '../rulesets/v26/rules.ts'
 import {digest,schedule,raceKey,due,lead,resume} from '../src/commentary/commentary.ts'
 
 const names=['赤焰','海浪','芒果','葡萄']

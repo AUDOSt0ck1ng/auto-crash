@@ -174,7 +174,7 @@ function mix(name:string,level:number,rate=1){
   track.node.playbackRate.setTargetAtTime(rate,ctx.currentTime,.09)
 }
 
-let previous:Pick<Race['cars'][number],'d'|'size'|'hits'|'walls'|'boost'|'time'>[]=[]
+let previous:Pick<Race['cars'][number],'d'|'size'|'hits'|'walls'|'boost'|'time'|'growth'>[]=[]
 let lastPass=0
 let count=4
 export function beginSound(){
@@ -200,6 +200,20 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
   mix('tire_skid',car.skidding?level*.48:car.drifting?level*.32:car.curve && car.acceleration<-5?level*.19:0,.8+speed*.4)
   const old=previous[id]
   if(old){
+    if(car.model==='growth' && old.growth<1 && car.growth===1 && !muted && !document.hidden && ctx?.state==='running'){
+      const now=ctx.currentTime
+      for(const pitch of [370,466,554]){
+        const whistle=ctx.createOscillator(),volume=ctx.createGain()
+        whistle.frequency.setValueAtTime(pitch*.91,now)
+        whistle.frequency.linearRampToValueAtTime(pitch,now+.09)
+        volume.gain.setValueAtTime(0,now)
+        volume.gain.linearRampToValueAtTime(.06*level,now+.08)
+        volume.gain.exponentialRampToValueAtTime(.001,now+.88)
+        whistle.connect(volume).connect(master)
+        whistle.start(now)
+        whistle.stop(now+.9)
+      }
+    }
     if(car.walls>old.walls)play('collision_heavy',.65*level)
     if(car.hits>old.hits)play(car.rearImpact?'collision_heavy':'collision_light',.55*level)
     if(car.boost&&!old.boost)play('turbo_boost',.42*level)
@@ -221,7 +235,7 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
       hiss.node.stop(ctx.currentTime+.46)
     }
   }
-  previous=race.cars.map(({d,size,hits,walls,boost,time})=>({d,size,hits,walls,boost,time}))
+  previous=race.cars.map(({d,size,hits,walls,boost,time,growth})=>({d,size,hits,walls,boost,time,growth}))
   if(race.done)stopRaceSound()
 }
 // The replay jumped: forget the last frame so the jump itself is not heard as crashes and passes, and

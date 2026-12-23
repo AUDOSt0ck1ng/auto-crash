@@ -106,5 +106,14 @@
   "track.ts": "8cbd682879276902119c6126efbad4500b29aaaafa52df6e918d3a01675bf18f",
   "tracks/forest-circuit.json": "4b7ad67deed36437f1ec448d0fae73e1600a81a22e6f14b50ccd3fa56caf07b0",
   "vehicles.ts": "8431ef17b89c2272d24a75933f8f35350ddd2683a3044181f2005d604af02936"
+ },
+ "25": {
+  "events.ts": "c83cb184044dad31fba1f33ef2dad898fcf4d8eaf5a4ddd887248f2b43d644ba",
+  "race.ts": "53096905f09bf9cbf42d870c04d97dcba103ec8f76a223d6e695c6c14eb1c49c",
+  "rules.ts": "c44cf99123539a40539bf94050ccec4144e0fcce85ab94c4ecd6d4d00d1ee4da",
+  "tires.ts": "ab3a2af59b17f49cf0f394ece017b8bc1a8354db90804a34b0f19b6860b407c1",
+  "track.ts": "8cbd682879276902119c6126efbad4500b29aaaafa52df6e918d3a01675bf18f",
+  "tracks/forest-circuit.json": "4b7ad67deed36437f1ec448d0fae73e1600a81a22e6f14b50ccd3fa56caf07b0",
+  "vehicles.ts": "be7b9622ecd5da03153fbeb32bd29a006cdbdcafb861d4cdb7a9e09beebe2387"
  }
 }

@@ -215,7 +215,7 @@ function skillStatus(c:Race['cars'][number]){
 function board(results=false){
   return race.order.map((c,i)=>`<div class="row"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${isFinite(c.time)?c.time.toFixed(3)+' s':c.spin?'打轉':race.tick-c.wallTick<42?'撞牆':c.skidding?'打滑':c.earlyBrake?'提前煞車':c.drifting?'甩尾':c.curve?'抓地過彎':c.spec.equipment.name}</small></div>
     <div class="tire" style="--rubber:var(${c.tire>=80?'--good':c.tire>=50?'--warn':'--bad'})">
-      胎量 ${Math.round(c.tire)}%<span><span style="width:${c.tire}%"></span></span>
+      胎量 ${Math.round(c.tire)}%${c.model==='growth'?' · 成長 '+Math.round(c.growth*100)+'%':''}<span><span style="width:${c.tire}%"></span></span>
     </div>${results?`<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name} · ${c.spec.equipment.effect}</small>`:''}${skillStatus(c)}`).join('')
 }
 function telemetry(){

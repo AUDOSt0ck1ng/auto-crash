@@ -18,6 +18,7 @@ export function liveStatus(c:Car,race:Race){
   }
   add(c.curve?'過彎':'直線')
   if(Math.abs(c.vx)>.5)add(c.vx<0?'往內線':'往外線')
+  if(c.model==='growth')add('成長 '+percent(c.growth),'model')
   if(c.spec.awd)add('四輪驅動','model')
   if(c.draft>0)add('尾流 '+percent(c.draft),'gain')
   if(c.boost)add('渦輪增壓 '+seconds(race.version<18?hz-(race.tick-1)%hz:c.boostLeft+1),'gain')

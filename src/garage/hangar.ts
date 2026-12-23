@@ -1,3 +1,4 @@
+import {populateRiders,readRider} from './riders'
 import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
 import {browse} from './community'
@@ -6,20 +7,13 @@ import {uninstallSkin,installed,installSkin,parseSkinCard,type SkinCard} from '.
 import {collection} from './collection'
 import {carPaint,type CarCard} from './carCard'
 import {hangarMusic,turntableSound} from '../audio/sound'
-import {models} from '../game/vehicles'
+import {modelIds as ids} from '../game/modelIds'
 import {applyPaint,previewPaint} from '../rendering/scene'
 import {main,closeMenu} from '../ui/chrome'
-import {starterId,skinsFor,findSkin} from './looks'
+import {formatLoss,modelCatalog,starterId,skinsFor,findSkin} from './looks'
 import {defaultPaint,type Paint,type Model} from './paint'
 import {editPaint,playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 
-const notes:Record<Model,string>={
-  standard:'直線極速高，變道表現居中。適合當作比較其他車款的基準。',
-  duck:'側擦不掉速，氣越飽動力越強。氣量低於 55% 時無法發動技能。',
-  agile:'彎速最高，變道損失最小。直線極速較低，側擦也更吃虧。',
-  jeep:'四輪驅動，不甩尾也不打滑。馬力和重量都居首位，橫向移動較慢。'
-}
-const ids=Object.keys(models) as Model[]
 let preview:(()=>void)|undefined
 export function renderEditor(){
   if(!preview)return false
@@ -45,6 +39,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
         <div class="lens"><button aria-label="縮小">−</button><button aria-label="重設視角">100%</button><button aria-label="放大">＋</button></div>
         <button id="spin" aria-pressed="false">↻ 自動旋轉</button>
         <button id="drive" aria-pressed="false">▶ 行駛展示</button>
+        <button id="compareScale" aria-pressed="false">⇆ 參照比例</button>
       </div>
       <small>左右拖曳或按 ← → 旋轉 · 滾輪縮放</small>
     </div>
@@ -66,6 +61,8 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
             <button id="importLook">匯入造型</button>
           </div>
           <select id="lookChoice" aria-label="預覽造型"></select>
+          <label for="riderChoice">動物駕駛 · 僅影響外觀</label>
+          <select id="riderChoice"></select>
           <p></p>
           <a id="lookSource" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>
           <input id="lookFile" type="file" accept=".json,application/json" hidden>
@@ -94,8 +91,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   dialog.prepend(topbar)
   const area=el('.turntable'),catalog=el('.catalog'),workshop=el('.workshop')
   const modelSelect=dialog.querySelector<HTMLSelectElement>('#lookModel')!
-  const modelOrder:Model[]=['standard','duck','agile','jeep']
-  modelSelect.replaceChildren(...modelOrder.map(id=>new Option(models[id].name,id)))
+  modelSelect.replaceChildren(...ids.map(id=>new Option(modelCatalog[id].spec.name,id)))
   el('label[for=lookChoice]').after(helpHint('切換車款會清空造型選擇，顯示基礎版。選好造型後可存成車輛卡。'))
   const select=dialog.querySelector<HTMLSelectElement>('#lookChoice')!
   const [minus,reset,plus]=dialog.querySelectorAll<HTMLButtonElement>('.lens button')
@@ -118,23 +114,42 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     drive.setAttribute('aria-pressed',String(driving))
     drive.textContent=driving?'Ⅱ 停止行駛':'▶ 行駛展示'
   }
+  const compare=el('#compareScale'),hint=el('.turntable > small')
+  const originalHint=hint.textContent
+  let comparing=false,referenceYaw=yaw,dragReference=false
+  compare.onclick=()=>{
+    comparing=!comparing
+    area.classList.toggle('comparing',comparing)
+    if(comparing)referenceYaw=yaw
+    compare.setAttribute('aria-pressed',String(comparing))
+    hint.textContent=comparing?'左側為標準型 · 分別拖曳旋轉 · 滾輪同步縮放':originalHint
+  }
   function scale(delta:number){
     zoom=Math.min(1.6,Math.max(.65,zoom+delta))
     reset.textContent=Math.round(zoom*100)+'%'
   }
   minus.onclick=()=>scale(-.1)
   plus.onclick=()=>scale(.1)
-  reset.onclick=()=>{setSpin(false);yaw=-.7;zoom=1;scale(0)}
+  reset.onclick=()=>{setSpin(false);referenceYaw=yaw=-.7;zoom=1;scale(0)}
   area.onwheel=e=>{e.preventDefault();scale(-Math.sign(e.deltaY)*.05)}
   area.onpointerdown=e=>{
-    if(!(e.target as Element).closest('button'))area.setPointerCapture(e.pointerId)
+    if((e.target as Element).closest('button'))return
+    const rect=area.getBoundingClientRect()
+    dragReference=comparing&&e.clientX<rect.left+rect.width/2
+    area.setPointerCapture(e.pointerId)
   }
-  area.onpointermove=e=>{if(area.hasPointerCapture(e.pointerId))yaw+=e.movementX*.012}
+  area.onpointermove=e=>{
+    if(!area.hasPointerCapture(e.pointerId))return
+    if(dragReference)referenceYaw+=e.movementX*.012
+    else yaw+=e.movementX*.012
+  }
   dialog.onkeydown=e=>{
     if((e.target as Element).matches('input,textarea,select'))return
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
       e.preventDefault()
-      yaw+=e.key==='ArrowLeft'?-.22:.22
+      const delta=e.key==='ArrowLeft'?-.22:.22
+      if(comparing&&e.shiftKey)referenceYaw+=delta
+      else yaw+=delta
     }
   }
   const cards=collection(el('.collection'),active,next=>{
@@ -155,7 +170,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   modelSelect.onchange=()=>selectModel(modelSelect.value as Model)
   const fleet=ids.map(id=>{
     const button=document.createElement('button')
-    button.textContent=models[id].name
+    button.textContent=modelCatalog[id].spec.name
     if(id===current)button.dataset.current='出賽'
     button.onclick=()=>selectModel(id)
     el('.fleet').append(button)
@@ -167,6 +182,14 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     tab=i
     show()
   })
+  const rider=dialog.querySelector<HTMLSelectElement>('#riderChoice')!
+  populateRiders(rider)
+  rider.onchange=()=>{
+    draft??=baseLook(fleetModel)
+    delete draft.rider
+    Object.assign(draft,readRider(rider.value||undefined))
+    applyPaint(0,draft)
+  }
   select.onchange=()=>{
     draft=select.value?defaultPaint(fleetModel,select.value):undefined
     show()
@@ -187,7 +210,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     dialog.inert=true
     try{
       await cards.detachSkin(skin)
-      if(playerSkin(look.model)===skin&&!setPlayerSkin(look.model,starterId(look.model)))throw Error('無法更新造型')
+      if(playerSkin(look.model)===skin&&!setPlayerSkin(look.model,starterId(look.model),null))throw Error('無法更新造型')
       uninstallSkin(skin)
       draft=undefined
       show()
@@ -219,7 +242,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   function show(){
     model=tab===2?fleetModel:card?.model??fleetModel
     const skin=paint().skin!
-    const spec=models[model],list=skinsFor(model),look=findSkin(skin)!
+    const {spec,ratios,note}=modelCatalog[model],list=skinsFor(model),look=findSkin(skin)!
     applyPaint(0,paint())
     el('.bayLabel small').textContent='NO. '+String(ids.indexOf(model)+1).padStart(2,'0')+'  —  '+look.name
     el('.bayLabel strong').textContent=tab===2?spec.name:card?.name||spec.name
@@ -236,17 +259,17 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     fleet.forEach(button=>button.disabled=cards.editing())
     if(tab===1||tab===2)cards.load()
     const stats=[
-      ['極速',(spec.top*3.6).toFixed(1)+' km/h'],['彎速',(spec.turn*3.6).toFixed(1)+' km/h'],
-      ['馬力',spec.power],['重量',spec.mass],['變道損失',spec.lanePenalty*100+'%'],['側擦損失',spec.sideLoss*100+'%']
+      ['極速',(spec.top*3.6).toFixed(1)+' km/h',ratios.top],['彎速',(spec.turn*3.6).toFixed(1)+' km/h',ratios.turn],
+      ['馬力',spec.power,ratios.power],['重量',spec.mass,ratios.mass],['變道損失',formatLoss(spec.lanePenalty),ratios.lanePenalty],['側擦損失',formatLoss(spec.sideLoss),ratios.sideLoss]
     ]
-    const ratios=[spec.top,spec.turn,spec.power,spec.mass,spec.lanePenalty,spec.sideLoss].map((v,i)=>
-      v/Math.max(...Object.values(models).map(m=>[m.top,m.turn,m.power,m.mass,m.lanePenalty,m.sideLoss][i])))
-    el('.specs').innerHTML=`<p>${notes[model]}</p><dl>${stats.map(([label,value],i)=>
-      `<div><dt>${label}</dt><dd>${value}</dd><span style="--fill:${ratios[i]*100}%"></span></div>`).join('')}</dl>`
+    el('.specs').innerHTML=`<p>${note}</p><dl>${stats.map(([label,value,ratio])=>
+      `<div><dt>${label}</dt><dd>${value}</dd><span style="--fill:${Number(ratio)*100}%"></span></div>`).join('')}</dl>`
     modelSelect.value=fleetModel
     modelSelect.disabled=cards.editing()
     select.replaceChildren(new Option('請選擇造型',''),...list.map(s=>new Option((s.shell?'模型':'塗裝')+' · '+s.name,s.id)))
     select.value=draft?.skin??''
+    rider.hidden=el('label[for=riderChoice]').hidden=!look.rider
+    rider.value=draft?.rider??''
     const source=dialog.querySelector<HTMLAnchorElement>('#lookSource')!
     const custom=skin?installed(skin):undefined
     source.hidden=!custom?.sourceUrl
@@ -289,7 +312,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
       return
     }
     const skin=active().skin!
-    if(skin!==playerSkin(model)&&!setPlayerSkin(model,skin)){
+    if(!setPlayerSkin(model,skin,active().rider??null)){
       el('.catalog > [role=status]').textContent='無法儲存造型，請檢查瀏覽器儲存設定'
       return
     }
@@ -326,6 +349,6 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     lastFrame=now
     if(spinning)yaw+=dt*Math.PI/12
     if(driving)elapsed+=dt
-    previewPaint(paint(),area,yaw,zoom,elapsed,driving?dt:0)
+    previewPaint(paint(),area,yaw,zoom,elapsed,driving?dt:0,comparing?referenceYaw:undefined)
   }
 }

@@ -1,0 +1,66 @@
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {riders,type Rider,type Seat} from '../garage/riders'
+
+// Kenney Cube Pets 3.0, CC0. Only load selected animals. Clones share geometry and materials.
+const cache=new Map<Rider,Promise<T.Group>>()
+const loader=new GLTFLoader()
+function animal(id:Rider){
+  let pending=cache.get(id)
+  if(!pending){
+    pending=loader.loadAsync(import.meta.env.BASE_URL+'pets/'+id+'.glb').then(({scene})=>scene)
+    cache.set(id,pending)
+    pending.catch(()=>cache.delete(id))
+  }
+  return pending
+}
+
+function pose(root:T.Group,seat:Seat){
+  root.position.fromArray(seat.position)
+  root.scale.setScalar(seat.scale)
+  // Keep the authored proportions and anchor the pet at the base of its body.
+  const pet=root.children[0]
+  pet.scale.setScalar(.604)
+  pet.position.y=-.604*root.getObjectByName('body')!.position.y
+  if(seat.pose==='motorcycle')pet.rotation.x=.06
+  root.traverse(o=>{if(o instanceof T.Mesh)o.castShadow=true})
+}
+
+export function driver(parent:T.Group){
+  let selected:Rider|undefined,anchor:Seat|undefined,model:T.Group|undefined
+  let tail:T.Object3D|undefined,base=0
+  function set(seat?:Seat,id?:Rider){
+    if(selected===id&&seat===anchor){
+      if(model&&seat){
+        model.position.fromArray(seat.position)
+        model.scale.setScalar(seat.scale)
+      }
+      return
+    }
+    if(model)parent.remove(model)
+    model=tail=undefined
+    selected=id
+    anchor=seat
+    if(!seat||!id||!Object.hasOwn(riders,id))return
+    function mount(source:T.Group){
+      if(selected!==id||seat!==anchor||model)return
+      const clone=source.clone()
+      pose(clone,seat!)
+      model=clone
+      tail=model.getObjectByName('tail')
+      base=tail?.rotation.y??0
+      parent.add(model)
+    }
+    animal(id).then(mount).catch(error=>{
+      if(selected===id&&anchor===seat)selected=undefined
+      console.warn('動物駕駛載入失敗',error)
+    })
+  }
+  function move(distance:number,lean:number,pitch:number,visible=true){
+    if(!model)return
+    model.visible=visible
+    model.rotation.set(-pitch*.45,0,lean*.65)
+    if(tail)tail.rotation.y=base+.18*Math.sin(distance*1.4)
+  }
+  return {set,move}
+}

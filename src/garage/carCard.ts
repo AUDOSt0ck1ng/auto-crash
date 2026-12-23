@@ -1,15 +1,16 @@
+import {readRider,type Rider} from './riders.ts'
 import {installed,skinRef,parseSkinCard,type SkinCard,type SkinRef} from './skinCard.ts'
-import {modelLooks,starterId,type Model} from './looks.ts'
+import {isStarter,modelLooks,starterId,type Model} from './looks.ts'
 import {defaultPaint} from './paint.ts'
 
 type Reference={id:string}&Partial<Omit<SkinRef,'model'|'id'>>
-export type CarCard={version:2,name:string,author?:string,description?:string,model:Model,skin:Reference}
+export type CarCard={version:2,rider?:Rider,name:string,author?:string,description?:string,model:Model,skin:Reference}
 
 function reference(model:Model,value:unknown):Reference{
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('缺少造型資訊')
   const {id}=value as Reference
   if(id===starterId(model))return {id}
-  if(Object.keys(modelLooks).some(key=>starterId(key as Model)===id))throw Error('造型與車款不符')
+  if(isStarter(id))throw Error('造型與車款不符')
   const ref=skinRef({...value,model})
   return {id:ref.id,name:ref.name,revision:ref.revision,
     ...(ref.author&&{author:ref.author}),...(ref.sourceUrl&&{sourceUrl:ref.sourceUrl}),
@@ -24,7 +25,7 @@ export function parseCarCard(raw:unknown):CarCard{
   if(typeof name!=='string'||!name.trim()||name.length>40)throw Error('請輸入 1 至 40 字的車名')
   if(typeof author!=='string'||author.length>40||typeof description!=='string'||description.length>200)
     throw Error('作者限 40 字，簡介限 200 字')
-  return {version,name:name.trim(),...(author.trim()&&{author:author.trim()}),
+  return {version,...readRider((raw as CarCard).rider),name:name.trim(),...(author.trim()&&{author:author.trim()}),
     ...(description.trim()&&{description:description.trim()}),model,skin:reference(model,skin)}
 }
 
@@ -42,7 +43,7 @@ export function hasCarSkin({model,skin}:CarCard){
 
 export function carPaint(card:CarCard){
   if(!hasCarSkin(card))throw Error('缺少相符的造型或版本')
-  return defaultPaint(card.model,card.skin.id)
+  return {...defaultPaint(card.model,card.skin.id),...readRider(card.rider)}
 }
 
 // Local cards reference the library. A shared car carries the complete custom skin.

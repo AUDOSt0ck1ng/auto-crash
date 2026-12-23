@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {checksums,frozen} from '../rulesets/freeze.mjs'
-import {simulator,supported,latest,isSupported} from '../rulesets/index.ts'
+import {simulator,supported,latest,development,isSupported} from '../rulesets/index.ts'
 import {Race,solo,hz,ruleset} from '../src/game/race.ts'
 
 const finish=(Simulated,config)=>{
@@ -12,6 +12,7 @@ const finish=(Simulated,config)=>{
 }
 
 test('the root modules are the newest ruleset',()=>{
+  if(development!==undefined)assert.equal(development,latest)
   assert.equal(ruleset,latest)
   assert.equal(Math.max(...supported),latest)
 })
@@ -45,6 +46,7 @@ test('every ruleset folder is its own version and exports what the game reads',a
 // Each ruleset's standard races were checked against the code of the commit that shipped it.
 test('every ruleset replays its standard races exactly',async()=>{
   for(const version of supported){
+    if(version===development && !frozen()[version])continue
     const records=JSON.parse(readFileSync(new URL(`../rulesets/golden/v${version}.json`,import.meta.url),'utf8'))
     assert.ok(records.length>=4)
     const sim=await simulator(version)
@@ -58,6 +60,7 @@ test('every ruleset replays its standard races exactly',async()=>{
 test('frozen rulesets are unchanged',()=>{
   const list=frozen()
   for(const version of supported){
+    if(version===development && !list[version])continue
     assert.ok(list[version],`v${version} 尚未凍結：npm run freeze -- ${version}`)
     assert.deepEqual(checksums(version),list[version],`v${version} 已凍結，不可修改；要改規則請開新版本`)
   }

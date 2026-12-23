@@ -1,0 +1,230 @@
+[
+ {
+  "version": 1,
+  "savedAt": "2026-12-21T00:00:00.000Z",
+  "config": {
+   "version": 25,
+   "grid": [
+    3,
+    2,
+    1,
+    0
+   ],
+   "laps": 3,
+   "seed": 25242,
+   "cars": [
+    {
+     "model": "duck",
+     "tuning": {},
+     "partSeed": 73268641,
+     "part": 1,
+     "skill": "warp"
+    },
+    {
+     "model": "agile",
+     "tuning": {},
+     "partSeed": 146496748,
+     "part": 0,
+     "skill": "dash"
+    },
+    {
+     "model": "jeep",
+     "tuning": {},
+     "partSeed": 219725611,
+     "part": 4,
+     "skill": "dash"
+    },
+    {
+     "model": "growth",
+     "tuning": {},
+     "partSeed": 292953718,
+     "part": 1,
+     "skill": "warp"
+    }
+   ]
+  },
+  "results": [
+   {
+    "id": 2,
+    "time": 37.874373763416656,
+    "hits": 1
+   },
+   {
+    "id": 1,
+    "time": 42.245891391281866,
+    "hits": 2
+   },
+   {
+    "id": 0,
+    "time": 44.20329966372059,
+    "hits": 2
+   },
+   {
+    "id": 3,
+    "time": 44.34276916645872,
+    "hits": 1
+   }
+  ]
+ },
+ {
+  "version": 1,
+  "savedAt": "2026-12-21T00:00:00.000Z",
+  "config": {
+   "version": 25,
+   "grid": [
+    2,
+    1,
+    0
+   ],
+   "laps": 2,
+   "seed": 25259,
+   "cars": [
+    {
+     "model": "agile",
+     "tuning": {},
+     "partSeed": 73268624,
+     "part": 2,
+     "skill": "warp"
+    },
+    {
+     "model": "jeep",
+     "tuning": {},
+     "partSeed": 146496733,
+     "part": 0,
+     "skill": "dash"
+    },
+    {
+     "model": "growth",
+     "tuning": {},
+     "partSeed": 219725594,
+     "part": 1,
+     "skill": "warp"
+    }
+   ]
+  },
+  "results": [
+   {
+    "id": 2,
+    "time": 25.705526089770885,
+    "hits": 0
+   },
+   {
+    "id": 1,
+    "time": 28.82230778040353,
+    "hits": 1
+   },
+   {
+    "id": 0,
+    "time": 29.11985655259275,
+    "hits": 1
+   }
+  ]
+ },
+ {
+  "version": 1,
+  "savedAt": "2026-12-21T00:00:00.000Z",
+  "config": {
+   "version": 25,
+   "grid": [
+    3,
+    2,
+    1,
+    0
+   ],
+   "laps": 1,
+   "seed": 25276,
+   "cars": [
+    {
+     "model": "jeep",
+     "tuning": {},
+     "partSeed": 73268615,
+     "part": 3,
+     "skill": "warp"
+    },
+    {
+     "model": "growth",
+     "tuning": {},
+     "partSeed": 146496714,
+     "part": 0,
+     "skill": "dash"
+    },
+    {
+     "model": "standard",
+     "tuning": {},
+     "partSeed": 219725581,
+     "part": 4
+    },
+    {
+     "model": "duck",
+     "tuning": {},
+     "partSeed": 292953680,
+     "part": 2,
+     "skill": "warp"
+    }
+   ]
+  },
+  "results": [
+   {
+    "id": 3,
+    "time": 15.586405492394038,
+    "hits": 0
+   },
+   {
+    "id": 1,
+    "time": 16.67321434521246,
+    "hits": 3
+   },
+   {
+    "id": 0,
+    "time": 17.094083339245188,
+    "hits": 3
+   },
+   {
+    "id": 2,
+    "time": 17.11932805424724,
+    "hits": 0
+   }
+  ]
+ },
+ {
+  "version": 1,
+  "savedAt": "2026-12-21T00:00:00.000Z",
+  "config": {
+   "version": 25,
+   "grid": [
+    1,
+    0
+   ],
+   "laps": 3,
+   "seed": 25293,
+   "cars": [
+    {
+     "model": "growth",
+     "tuning": {},
+     "partSeed": 73268726,
+     "part": 4,
+     "skill": "warp"
+    },
+    {
+     "model": "standard",
+     "tuning": {},
+     "partSeed": 146496699,
+     "part": 0,
+     "skill": "dash"
+    }
+   ]
+  },
+  "results": [
+   {
+    "id": 0,
+    "time": 40.636488873654585,
+    "hits": 0
+   },
+   {
+    "id": 1,
+    "time": 41.951597591879796,
+    "hits": 0
+   }
+  ]
+ }
+]

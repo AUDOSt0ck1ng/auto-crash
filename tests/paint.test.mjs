@@ -83,3 +83,25 @@ test('agile wing light is independent and optional in older paints',()=>{
     assert.throws(()=>parsePaint(other))
   }
 })
+
+test('vehicle selectors share ruleset order, templates and normalized stats',async()=>{
+  const {models,looks}=await import('../src/game/vehicles.ts')
+  const {modelIds}=await import('../src/game/modelIds.ts')
+  const {modelCatalog,modelLooks,findSkin,starterId,isStarter,statKeys}=await import('../src/garage/looks.ts')
+  assert.deepEqual(modelIds,Object.keys(models))
+  assert.deepEqual(Object.keys(modelCatalog),modelIds)
+  assert.ok(Object.isFrozen(modelIds))
+  for(const id of modelIds){
+    const entry=modelCatalog[id]
+    assert.equal(entry.spec,models[id])
+    assert.equal(entry.template,modelLooks[id])
+    assert.equal(entry.template.body,looks[id])
+    assert.equal(entry.skin,findSkin(starterId(id)))
+    assert.ok(isStarter(entry.skin.id))
+    assert.ok(entry.note.trim())
+    for(const key of statKeys){
+      const max=Math.max(...Object.values(models).map(spec=>spec[key]))
+      assert.equal(entry.ratios[key],max?models[id][key]/max:0)
+    }
+  }
+})

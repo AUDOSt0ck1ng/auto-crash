@@ -414,7 +414,9 @@ test('rear impact wears both sets once, finish freezes tire state',()=>{
   Object.assign(a,{x:b.x,aim:b.x,v:40})
   Object.assign(b,{d:4.15,v:20})
   r.step()
-  for(const c of r.cars)assert.ok(c.tire<99 && c.tire>98.99)
+  for(const c of r.cars)assert.ok(c.tire<98.26 && c.tire>98.22)
+  r.step()
+  for(const c of r.cars)assert.ok(c.tire>98.21)
   while(!r.done)r.step()
   const final=a.tire
   r.step()
@@ -750,11 +752,11 @@ test('a heavier car keeps more speed in a rear impact and shoves the car ahead',
   assert.ok(jeep.v>standard.v)
   assert.ok(pushed.v>front.v)
 })
-test('all-wheel drive never drifts, skids or spins',()=>{
+test('v25 all-wheel drive never drifts, skids or spins',()=>{
   for(let seed=0;seed<10;seed++){
     const config=solo(seed,seed%parts.length)
     config.cars[0].model='jeep'
-    const r=new Race(config)
+    const r=fromConfig({...config,version:25})
     while(!r.done)r.step()
     const [jeep]=r.cars
     assert.deepEqual([jeep.drifts,jeep.slips,jeep.spins],[0,0,0],`seed ${seed}`)
@@ -927,4 +929,70 @@ test('rear contact uses both vehicle lengths for detection and separation',()=>{
       }
     }
   }
+})
+
+test('v26 duck coasts through a spin without steering, engine torque or a speed floor',()=>{
+  const config=solo(42,2,1,3)
+  config.cars[0].model='duck'
+  const race=new Race(config),c=race.cars[0]
+  Object.assign(c,{d:20,v:3,x:0,aim:4,spin:hz,slip:1,skidding:true})
+  for(let i=1;i<hz;i++){
+    const before=c.v
+    race.step()
+    assert.ok(c.v<=before && c.v>=0)
+    assert.equal(c.vx,0)
+    assert.equal(c.target,0)
+  }
+  assert.equal(c.v,0)
+  race.step()
+  assert.equal(c.recovery,hz/2)
+  assert.ok(c.v>0)
+  const initial=c.v
+  for(let i=0;i<hz/2;i++)race.step()
+  assert.equal(c.recovery,0)
+  assert.ok(c.acceleration>initial*hz*1.8)
+})
+
+test('v26 duck and AWD can both spin on worn tires, AWD resists longer',()=>{
+  function trigger(model){
+    const config=solo(42,0,1,2)
+    config.cars[0].model=model
+    const race=new Race(config),c=race.cars[0]
+    Object.assign(c,{v:50,d:straight+.2,x:0,aim:0,tire:0})
+    race.tick=1
+    while(!c.spin && race.tick<hz)race.step()
+    assert.equal(c.spin,hz)
+    assert.ok(c.v<=c.oldV*.3)
+    const start=c.d,tick=race.tick
+    for(let i=1;i<hz;i++)race.step()
+    assert.ok(c.x>1 && c.d-start<13)
+    assert.equal(c.drifts,0)
+    return tick
+  }
+  assert.ok(trigger('jeep')>trigger('duck'))
+})
+
+test('v26 hard side contact transfers lateral momentum, gentle rubbing does not',()=>{
+  const [a,b]=sideHit(['standard','standard'],undefined,([a,b])=>{
+    a.aim=-3
+    b.aim=3
+  })
+  assert.ok(a.sideSpeed>0 && b.sideSpeed<0 && a.slip>.15 && b.slip>.15)
+  assert.equal(a.sideSpeed,-b.sideSpeed)
+  for(const car of sideHit(['standard','standard']))assert.equal(car.sideSpeed,0)
+})
+
+test('v26 rear collision penalty scales with closing speed and is capped',()=>{
+  function impact(v){
+    const race=pair(),[a,b]=race.cars
+    race.tick=1
+    Object.assign(a,{v,d:0,x:b.x,aim:b.x})
+    Object.assign(b,{v:20,d:4.11})
+    race.step()
+    assert.equal(a.hits,1)
+    return a
+  }
+  const soft=impact(23),hard=impact(40),max=impact(60)
+  assert.ok(soft.v>hard.v && hard.v>max.v)
+  assert.ok(soft.tire>hard.tire && hard.tire>max.tire && max.tire>97.98)
 })

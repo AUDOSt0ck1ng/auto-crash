@@ -1,0 +1,10 @@
+{
+  "id":"forest-circuit","version":1,"name":"三寶森林","environment":"forest",
+  "defaultLaps":3,"decorationSeed":792,
+  "segments":[
+    {"type":"straight","length":132},
+    {"type":"curve","radius":36,"angle":180},
+    {"type":"straight","length":132},
+    {"type":"curve","radius":36,"angle":180}
+  ]
+}

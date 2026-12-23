@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
-import {modelLooks} from '../src/garage/looks.ts'
+import {modelLooks,modelCatalog} from '../src/garage/looks.ts'
 
 // Exercise dist without the local plugins, user data or external commentary services.
 const server=await preview({configFile:false,preview:{host:'127.0.0.1',port:0}})
@@ -34,11 +34,18 @@ try{
       return heights.size
     }),1)
     await page.click('#paint')
+    await page.getByRole('button',{name:'成長型'}).click()
+    assert.match(await page.textContent('.bayLabel small'),/暮嶺號/)
+    await page.click('#compareScale')
+    assert.equal(await page.getAttribute('#compareScale','aria-pressed'),'true')
     await page.click('#drive')
     await page.click('#spin')
     assert.equal(await page.getAttribute('#drive','aria-pressed'),'true')
     await page.click('#drive')
     assert.equal(await page.getAttribute('#drive','aria-pressed'),'false')
+    assert.equal(await page.getAttribute('#compareScale','aria-pressed'),'true')
+    await page.click('#compareScale')
+    assert.equal(await page.getAttribute('#compareScale','aria-pressed'),'false')
     assert.equal(await page.getAttribute('#spin','aria-pressed'),'true')
     await page.click('#spin')
     await page.getByRole('button',{name:'靈活型'}).click()
@@ -376,7 +383,7 @@ try{
     await page.getByRole('button',{name:'橡皮鴨'}).click()
     assert.equal(await page.inputValue('#lookChoice'),'')
     assert.equal(await page.inputValue('#lookModel'),'duck')
-    assert.deepEqual(await page.locator('#lookModel option').allTextContents(),['標準型','橡皮鴨','靈活型','越野吉普'])
+    assert.deepEqual(await page.locator('#lookModel option').allTextContents(),Object.values(modelCatalog).map(({spec})=>spec.name))
     await page.selectOption('#lookChoice','sunny')
     await page.selectOption('#lookModel','jeep')
     assert.equal(await page.textContent('.fleet [aria-pressed=true]'),'越野吉普')

@@ -1,14 +1,41 @@
 import * as T from 'three'
+import {random} from '../game/race'
+import {buildRoad,roadSegments,type Pit} from './road.ts'
+import {mesh,box,white} from './primitives.ts'
 import {carShell} from './carShell'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
-import {lanes,length,half,straight,sample} from '../game/track'
+import type {currentTrack} from '../game/track'
+
+type Track=typeof currentTrack
+
+export async function buildForest(scene:T.Scene,world:T.Group,track:Track){
+  const {length,radius}=track
+  const sky=0x85dafa
+  scene.background=new T.Color(sky)
+  scene.fog=new T.Fog(sky,75,290)
+  box(world,0x90c969,-radius,-.55,0,460,1,460)
+  const {segment}=roadSegments(length)
+  // Align the service road with complete curb segments on the first straight.
+  const pit={start:3*segment,inlet:16*segment,outlet:50*segment,end:63*segment}
+  buildRoad(world,track,pit)
+  const rng=random(track.decorationSeed)
+  const updateGate=await decorateForest(scene,world,rng,pit,track)
+  for(let i=0;i<44;i++){
+    const a=i*6.28/44
+
+    mesh(world,new T.ConeGeometry(25+rng()*32,35+rng()*60,7),i%2?0x5998ad:0x74bdb2,
+      150*Math.sin(a)-radius,0,170*Math.cos(a))
+    for(let j=0;j<3;j++) box(world,white,118*Math.sin(a)+j*6,24+i%5*5,143*Math.cos(a),12,4+j%2*5,9)
+  }
+  return updateGate
+}
 
 // Only these models are bundled. The complete catalogue is available in kit.html.
 const sources=import.meta.glob<string>('../../assets/art/racing-kit/{treeLarge,grandStandCovered,tent,flagCheckers,lightPostModern}.glb',
   {eager:true,query:'?url',import:'default'})
 type Placement=[distance:number,offset:number,size:number,turn?:number]
 const loader=new GLTFLoader()
-async function place(scene:T.Scene,name:string,axis:'x'|'y'|'z',points:Placement[]){
+async function place(sample:Track["sample"],scene:T.Scene,name:string,axis:'x'|'y'|'z',points:Placement[]){
   const model=(await loader.loadAsync(sources['../../assets/art/racing-kit/'+name+'.glb'])).scene
   const bounds=new T.Box3().setFromObject(model,true),base=bounds.getCenter(new T.Vector3())
   base.y=bounds.min.y
@@ -48,7 +75,8 @@ function sign(text:string,color:string){
   map.colorSpace=T.SRGBColorSpace
   return new T.MeshBasicMaterial({map})
 }
-export async function buildForest(scene:T.Scene,world:T.Group,rng:()=>number,pit:{start:number,inlet:number,outlet:number,end:number}){
+async function decorateForest(scene:T.Scene,world:T.Group,rng:()=>number,pit:Pit,track:Track){
+  const {lanes,length,half,straight,sample}=track
   const navy=0x183456,cream=0xfff6db,red=0xf4453d,lime=0xd4ff45
   function block(d:number,x:number,y:number,w:number,h:number,l:number,color:number,turn=0){
     const p=sample(d,x)
@@ -175,7 +203,7 @@ export async function buildForest(scene:T.Scene,world:T.Group,rng:()=>number,pit
     ['treeLarge','y',trees],['grandStandCovered','x',stands],['tent','x',tents],
     ['flagCheckers','y',flags],['lightPostModern','y',lights]
   ]
-  await Promise.all(jobs.map(([name,axis,points])=>place(scene,name,axis,points).catch(error=>{
+  await Promise.all(jobs.map(([name,axis,points])=>place(sample,scene,name,axis,points).catch(error=>{
     console.warn('Forest prop unavailable',name,error)
     if(name==='treeLarge')for(const [d,x,h] of points)block(d,x,h*.4,1.6,h*.8,1.6,0x288764)
   })))
@@ -223,7 +251,7 @@ export async function buildForest(scene:T.Scene,world:T.Group,rng:()=>number,pit
   }
   return (count:number,view:T.Camera)=>{
     gate.visible=!(view instanceof T.OrthographicCamera) && (view.position.y<4.9 ||
-      Math.abs(view.position.z-gate.position.z)>3 || Math.abs(view.position.x)>11)
+      Math.abs(view.position.z-gate.position.z)>Math.max(3,(view.position.y-4.9)*3.6) || Math.abs(view.position.x)>11)
     lamps.forEach((lamp,i)=>lamp.material.color.set(count===0?0x4dff87:i>=count?navy:0xff3124))
   }
 }

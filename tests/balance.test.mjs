@@ -90,3 +90,32 @@ test('duck field rotates the tested slot against unskilled standard cars',()=>{
   }
   assert.throws(()=>options(['--duck-field','2']))
 })
+
+test('selecting one model preserves paired scenarios and its full-run result',()=>{
+  const args=['--runs','3','--seed','42']
+  const all=simulate(options(args))
+  const one=simulate(options([...args,'--model','growth']))
+  assert.equal(one.races,3)
+  const row=r=>r.group==='車款' && r.label===models.growth.name
+  assert.deepEqual(one.rows.find(row),all.rows.find(row))
+  assert.equal(options(['--mode','grid','--model','growth']).model,'growth')
+  assert.throws(()=>options(['--model','unknown']),/model/)
+  assert.throws(()=>options(['--mode','duel','--model','growth']),/model/)
+})
+
+
+test('rotating solo pairs all four grid slots with identical draws',()=>{
+  const args=['--seed','42','--runs','3','--model','growth']
+  const settings=options([...args,'--rotate'])
+  const fixed=[...scenarios(options(args))]
+  const rotated=[...scenarios(settings)]
+  assert.equal(rotated.length,12)
+  rotated.forEach(({cfg,slot},i)=>{
+    assert.deepEqual(cfg,fixed[Math.floor(i/4)].cfg)
+    assert.equal(slot,i%4)
+  })
+  const report=simulate(settings)
+  assert.equal(report.races,12)
+  assert.deepEqual(report.rows.filter(r=>r.group==='起跑位').map(r=>r.n),[3,3,3,3])
+  for(const mode of ['grid','duel'])assert.throws(()=>options(['--mode',mode,'--rotate']),/rotate/)
+})
