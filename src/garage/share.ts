@@ -1,4 +1,4 @@
-import {lookThumbnail} from '../rendering/scene'
+import {lookThumbnail,prepareThumbnail} from '../rendering/scene'
 import {discussions} from './post'
 import {community,directShare} from './github'
 import {models} from '../game/vehicles'
@@ -31,13 +31,23 @@ function summary(title:string,lines:string[]){
   return dialog
 }
 
-function output(dialog:HTMLDialogElement,event:SubmitEvent,data:CarCard,preview:Paint,cardId:string){
+async function output(dialog:HTMLDialogElement,event:SubmitEvent,data:CarCard,preview:Paint,cardId:string){
   const json=JSON.stringify(data)
   if(event.submitter?.classList.contains('sharePost')){
     const type='車輛卡'
     const category='車輛卡分享'
     const model=models[data.model].name
     const title='【'+type+'】'+data.name.replace(/[\r\n]/g,' ')+'｜'+model
+    const button=event.submitter as HTMLButtonElement
+    button.disabled=true
+    try{
+      await prepareThumbnail(preview)
+    }catch{
+      button.disabled=false
+      if(dialog.open)alert('無法載入車輛預覽，請再試一次。')
+      return
+    }
+    if(!dialog.open)return
     const picture=lookThumbnail(preview,preview)
     const clean=(text:string)=>text.replace(/[<>`\\[\]\r\n]/g,' ').replaceAll('@','＠')
     const ref=data.skin

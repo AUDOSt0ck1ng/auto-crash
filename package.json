@@ -16,7 +16,8 @@
     "lint:py": "uvx ruff@0.17.8 check tools",
     "typecheck": "tsc --noEmit",
     "test:browser": "node tests/browser.mjs",
-    "bench:vehicles": "node tools/bench-vehicles.mjs"
+    "bench:vehicles": "node tools/bench-vehicles.mjs",
+    "test:vehicles": "node tests/vehicle-rendering.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",
