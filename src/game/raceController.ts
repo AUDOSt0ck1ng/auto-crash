@@ -204,10 +204,11 @@ function skillStatus(c:Race['cars'][number]){
   }
   if(race.laps===1)return meter('單圈不觸發')
   if(race.cars.length===1)return meter('單車不觸發')
-  if(finished)return meter(`已用 ${c.warpUses}/${rules.warpLimit(race.laps)} · 成功 ${c.jumpCount} 次`)
+  if(finished)return meter(`已用 ${c.warpUses}/${rules.warpLimit(race.laps)+(c.pits??0)} · 成功 ${c.jumpCount} 次`)
   if(c.charge)return meter(`蓄力 ${seconds(c.charge/hz)} · 撞 ${c.warpHits}/${rules.warpHitLimit}`,1-c.charge/rules.chargeTicks)
   if(c.jumpCount && race.tick-c.jumpTick<2*hz)return meter(`跳躍 ${c.jumpSeconds} 秒 · ${Math.round(c.exitD-c.entryD)} m`)
   const interrupted=c.warpHits>=rules.warpHitLimit?'打斷 · ':''
+  if(c.warpBonus && !c.pit)return meter('維修站補充 · 等落後',1)
   if(c.nextWarpLap>race.laps)return meter(interrupted+'本場已用完')
   const distance=(c.nextWarpLap-1)*(race.trackLength??rules.length)-c.d
   if(distance<=0)return meter('就緒 · 等落後',1)

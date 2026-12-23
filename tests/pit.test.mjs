@@ -88,3 +88,27 @@ test('a leaking duck is pumped up and its leak count starts over',()=>{
   assert.equal(c.hits,14)
   assert.equal(c.airHits,14)
 })
+
+test('a stop refills the skill without using up the regular jumps',()=>{
+  for(const skill of ['dash','warp']){
+    const config=solo(3,0,2,20)
+    config.cars[0].skill=skill
+    const race=new Race(config),[c,leader]=race.cars
+    const lap=race.trackLength,next=race.course.pit.entry+8*lap
+    Object.assign(leader,{startTick:0,d:next+900,pitNext:next+2*lap})
+    // The regular jump is not due again until lap 11.
+    Object.assign(c,{startTick:0,d:next-100,pitNext:next,v:20,tire:10,x:4.8,aim:4.8,energy:0,nextWarpLap:11})
+    while(!c.pits)race.step()
+    if(skill==='dash'){
+      assert.equal(c.energy,100)
+      continue
+    }
+    assert.equal(c.warpBonus,1)
+    while(c.pit)race.step()
+    for(let i=0;i<5*hz&&!c.jumpCount;i++)race.step()
+    assert.equal(c.warpUses,1)
+    assert.equal(c.jumpCount,1)
+    assert.equal(c.warpBonus,0)
+    assert.equal(c.nextWarpLap,11)
+  }
+})

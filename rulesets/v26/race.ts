@@ -76,7 +76,7 @@ function vehicle(config:CarConfig,id:number,slot:number){
     startTick:startTicks[slot],rearImpact:false,...freshTires(),
     size:1,misses:0,missTick:-hz,leakTick:-hz,kick:0,gust:0,
     dash:config.skill==='dash',duckDash,dashRegen:duckDash?duckDashRegen:dashRules.regen,energy:0,dashLeft:0,dashCount:0,dashTicks:0,hitCooldown:0,
-    warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
+    warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,warpBonus:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
     // pit: on the way in, stopped, on the way out. pitNext is the progress of the next entry.
     pit:'' as ''|'in'|'stop'|'out',pitting:false,pitDecided:false,pitNext:0,pitFrom:0,pitBox:0,pitLeft:0,pits:0,serviceD:0,airHits:0,
     branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
@@ -507,6 +507,9 @@ function drivePit(c:Car,race:Race){
       c.airHits=c.hits
       c.serviceD=c.d
       c.pits++
+      // The stop also refills the skill: a full dash, or one jump on top of the regular ones.
+      if(c.dash)c.energy=dashRules.cap
+      if(c.warp)c.warpBonus=1
     }
     c.pit='out'
   }
@@ -600,14 +603,16 @@ export class Race {
     if(!this.tick)this.events.emit('OnRaceStart',0,{seed:this.seed})
     const field=this.cars.filter(c=>!isFinite(c.time) && this.tick>=c.startTick)
     for(const c of field){
-      if(!c.warp || (!c.charge && (c.pit||c.pitting)) || (!c.charge && (c.nextWarpLap>laps || c.d<(c.nextWarpLap-1)*length)))continue
+      if(!c.warp || (!c.charge && (c.pit||c.pitting)) || (!c.charge && !c.warpBonus && (c.nextWarpLap>laps || c.d<(c.nextWarpLap-1)*length)))continue
       if(this.order[0]===c){
         if(c.charge)this.events.emit('OnSkillEnd',this.tick,{carId:c.id,skill:'warp',reason:'cancelled'})
         c.charge=0
       }else if(!c.charge && !skillLocked(c,this)){
         // Opening the portal spends the charge, regardless of how the windup ends.
         c.warpUses++
-        while((c.nextWarpLap-1)*length<=c.d)c.nextWarpLap+=warpInterval
+        // The regular charge goes first. One from the pits waits until it is needed.
+        if(c.nextWarpLap<=laps && c.d>=(c.nextWarpLap-1)*length)while((c.nextWarpLap-1)*length<=c.d)c.nextWarpLap+=warpInterval
+        else c.warpBonus=0
         c.warpHits=0
         c.charge=chargeTicks
         this.events.emit('OnSkillCharge',this.tick,{carId:c.id,skill:'warp'})
