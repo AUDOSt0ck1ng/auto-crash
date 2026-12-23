@@ -27,6 +27,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   const active=()=>card?carPaint(card):playerLook(model)
   const baseLook=(id:Model)=>defaultPaint(id,starterId(id))
   let base=baseLook(current)
+  let previewCard:CarCard|undefined
   const paint=()=>tab===2?draft??base:active()
   let tab=0,editing=false,yaw=-.7,zoom=1
   const dialog=document.createElement('dialog')
@@ -162,6 +163,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
       card=undefined
       cards.reset()
     }
+    previewCard=undefined
     fleetModel=id
     base=baseLook(id)
     draft=undefined
@@ -179,6 +181,12 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   const views=dialog.querySelectorAll<HTMLButtonElement>('.views button')
   views.forEach((button,i)=>button.onclick=()=>{
     if(cards.editing()&&i!==1){message.textContent='請先儲存或取消編輯。';return}
+    if(tab===2&&i!==2&&previewCard){
+      previewCard=undefined
+      fleetModel=current
+      base=baseLook(current)
+      draft=undefined
+    }
     tab=i
     show()
   })
@@ -198,6 +206,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   const message=el('.catalog > [role=status]')
   function useSkin(definition:SkinCard){
     installSkin(definition)
+    previewCard=undefined
     fleetModel=definition.model
     base=baseLook(fleetModel)
     draft=defaultPaint(fleetModel,definition.id)
@@ -276,6 +285,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     source.href=custom?.sourceUrl??''
     el('#removeLook').hidden=!custom||cards.editing()
     el('.lookMeta small').textContent=cards.editing()?'請先儲存或取消編輯。':
+      previewCard&&draft?.skin===previewCard.skin.id?`正在預覽「${previewCard.name}」的造型`:
       draft?'適用車款 · '+spec.name:'目前預覽基礎版'
     el('.looks p').textContent=look?[look.author&&'作者｜'+look.author,look.description].filter(Boolean).join(' · '):''
     el('.catalog > [role=status]').textContent=''
@@ -293,7 +303,18 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     el('#editPaint').focus()
   }
   el('#editPaint').onclick=()=>{
-    if(tab===1){views[2].click();select.focus();return}
+    if(tab===1){
+      if(card){
+        previewCard=card
+        fleetModel=card.model
+        base=baseLook(fleetModel)
+        draft=carPaint(card)
+      }
+      tab=2
+      show()
+      select.focus()
+      return
+    }
     el('#leaveHangar').hidden=true
     el('.fleet').inert=true
     editing=true
@@ -305,6 +326,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
   equip.onclick=async()=>{
     if(tab===2){
       const selected=paint()
+      previewCard=undefined
       tab=1
       show()
       try{await cards.create(selected)}
