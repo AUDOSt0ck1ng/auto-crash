@@ -34,6 +34,20 @@ test('A sample stays on the module and uses the forest lateral convention',()=>{
   }
 })
 
+test('cars turn smoothly through every bend instead of in steps',()=>{
+  // 0.3 m is one frame at the garage's cruising speed. Entering a tight bend may add about one degree.
+  for(const road of Object.values(industrialLoop.roads)){
+    let last,before
+    for(let d=0;d<=road.length;d+=.3){
+      const {yaw}=road.sample(d)
+      const turn=last===undefined?undefined:Math.atan2(Math.sin(yaw-last),Math.cos(yaw-last))
+      if(before!==undefined)assert.ok(Math.abs(turn-before)<.02,`${d}: ${before} to ${turn}`)
+      last=yaw
+      before=turn
+    }
+  }
+})
+
 test('A laps cross the bridge once, bypass closed links and return to the grid',()=>{
   const {roads,closed,laps}=industrialLoop
   for(const lap of laps){
