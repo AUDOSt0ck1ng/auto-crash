@@ -3,6 +3,7 @@ import type {Course} from './course.ts'
 import {gravity} from './gravity.ts'
 import {plainSpec} from './skillBalance.ts'
 import {pitRules,pitLine,shouldPit,stopSeconds} from './pit.ts'
+import {drawPart,fitPart,startGear,type PitPart} from './pitParts.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
@@ -55,7 +56,7 @@ const boxes:Record<CarConfig['model'],Readonly<{width:number,length:number}>>={
   standard:standardBox,duck:standardBox,agile:agileBox,jeep:jeepBox,growth:growthRules.box,motorcycle:Object.freeze({width:1.2,length:3.1})
 }
 function vehicle(config:CarConfig,id:number,slot:number,distance:number){
-  const base=plainSpec(resolveCar(config),config,distance)
+  const stock=resolveCar(config),base=plainSpec(stock,config,distance)
   const stages=config.model==='growth'?Array.from({length:101},(_,percent)=>{
     const growth=percent/100
     const loss=1-growthRules.lossReduction*growth
@@ -80,6 +81,7 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number){
     warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,warpBonus:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
     // pit: on the way in, stopped, on the way out. pitNext is the progress of the next entry.
     pit:'' as ''|'in'|'stop'|'out',pitting:false,pitDecided:false,pitNext:0,pitFrom:0,pitBox:0,pitLeft:0,pits:0,serviceD:0,airHits:0,
+    gear:startGear(config,stock.equipment),pitParts:[] as PitPart[],
     branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
 type Car=ReturnType<typeof vehicle>
@@ -465,7 +467,8 @@ function planPit(c:Car,race:Race){
   c.pitDecided=true
   const driven=c.d-c.serviceD
   if(driven<200)return
-  c.pitting=shouldPit(c.tire,(100-c.tire)/driven,race.trackLength*race.laps-c.pitNext,race.course,stopSeconds(c.model))
+  c.pitting=shouldPit(c.tire,(100-c.tire)/driven,race.trackLength*race.laps-c.pitNext,race.course,stopSeconds(c.model),
+    c.model==='duck'?controlFactor(c.size,race.leakStep):1)
 }
 // Called once a car has passed the entry. A spinning, sliding or charging car misses it.
 function passPit(c:Car,race:Race){
@@ -507,6 +510,9 @@ function drivePit(c:Car,race:Race){
       Object.assign(c,freshTires())
       c.airHits=c.hits
       c.serviceD=c.d
+      const {index,part}=drawPart(race.seed,c.id,c.pits)
+      fitPart(c,index,part)
+      race.events.emit('OnPitPart',race.tick,{carId:c.id,part:part.name})
       c.pits++
       // The stop also refills the skill: a full dash, or one jump on top of the regular ones.
       if(c.dash)c.energy=dashRules.cap
@@ -680,7 +686,7 @@ export class Race {
         c.boost=c.boostLeft>0
         if(c.boost)c.boostLeft--
       }
-      const turboTop=1+turbo.topPct/100
+      const turboTop=1+c.gear.turboTop/100
       const turboPower=c.boost?base.boost:1
       const drive=c.dashLeft?1:1-base.lanePenalty*Math.abs(c.vx)/lateral
       // Deflation limits sustainable speed independently of collision penalties.

@@ -33,9 +33,11 @@ export function pitSeconds(pit:PitLane,stop=pitRules.seconds){
   return stop+pit.metres*(1/pitRules.limit-1/33)+1.5
 }
 // Stop when the rubber will not last to the next chance (or the finish) and new tires repay the time.
-export function shouldPit(tire:number,perMetre:number,left:number,course:Course,stop=pitRules.seconds){
+// control is the share of speed a leaking duck keeps: it may also stop early for air. The random part is never counted.
+export function shouldPit(tire:number,perMetre:number,left:number,course:Course,stop=pitRules.seconds,control=1){
   if(!course.pit)return false
   const last=left<=course.length
-  if(tire-perMetre*Math.min(left,course.length)>=(last?0:pitRules.reserve))return false
-  return wornSeconds(tire,perMetre,left,course.bends)-wornSeconds(100,perMetre,left,course.bends)>pitSeconds(course.pit,stop)
+  if(control===1 && tire-perMetre*Math.min(left,course.length)>=(last?0:pitRules.reserve))return false
+  const air=left*(course.bends/22+(1-course.bends)/35)*(1/control-1)
+  return wornSeconds(tire,perMetre,left,course.bends)-wornSeconds(100,perMetre,left,course.bends)+air>pitSeconds(course.pit,stop)
 }

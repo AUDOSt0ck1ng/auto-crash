@@ -36,6 +36,7 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
     on('OnSkillActivate',e=>add(e.tick,'發動技能',e.carId,undefined,skillNames[e.skill]))
     on('OnSkillEnd',e=>{if(e.reason==='interrupted')add(e.tick,'技能被打斷',e.carId,undefined,skillNames[e.skill])})
     on('OnPitEnter',e=>add(e.tick,'進站補胎',e.carId))
+    on('OnPitPart',e=>add(e.tick,'維修站隨機加裝'+e.part,e.carId))
     on('OnPitExit',e=>add(e.tick,'換胎完成出站',e.carId))
     on('OnFinalLap',e=>add(e.tick,'進入最後一圈',e.carId))
   }
