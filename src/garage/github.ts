@@ -79,7 +79,7 @@ export function directShare(dialog:HTMLDialogElement,title:string,body:string,ca
     let post:Publication|undefined
     try{post=previous()}catch{status.textContent='無法讀取發布紀錄，已暫停發布。';action.disabled=true;return}
     const blocked=session&&post&&post.userId!==session.userId
-    status.textContent=message||(blocked?'請改用原發布帳號更新這張車輛卡。':session&&post?
+    status.textContent=message||(blocked?'請改用原發布帳號更新這張卡片。':session&&post?
       '將更新原討論串 #'+post.number+' 的標題與內文，保留留言。':'')||(onLogin
       ?session?'@'+session.login+' · 已登入':'GitHub 帳號'
       :session?'以 @'+session.login+' · 發布至 '+target()?.name:'登入授權後仍需確認才會發文。')
@@ -173,7 +173,7 @@ export function directShare(dialog:HTMLDialogElement,title:string,body:string,ca
       link.href=published.url
       link.textContent='查看已發布的作品 ↗'
       link.hidden=false
-      status.textContent=(original?'更新成功':'發布成功')+'。可到討論串留言附上車輛照片。'
+      status.textContent=(original?'更新成功':'發布成功')+(category==='主播卡分享'?'。':'。可到討論串留言附上車輛照片。')
       if(!original)try{
         const {repository}=await graphql(token,'query TagId($name:String!){repository(owner:"AUDOSt0ck1ng",name:"auto-crash"){label(name:$name){id}}}',{name:category},signal)
         if(repository.label)await graphql(token,'mutation Tag($tag:AddLabelsToLabelableInput!){addLabelsToLabelable(input:$tag){clientMutationId}}',

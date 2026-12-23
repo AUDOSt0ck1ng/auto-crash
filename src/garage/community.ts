@@ -1,3 +1,4 @@
+import {readCaster,type CasterText} from '../commentary/casterText'
 import {community,directShare} from './github'
 import {discussions,readPost,threadNumber,thumbnail,type Post} from './post'
 import {unpackCar,type CarCard} from './carCard'
@@ -5,11 +6,28 @@ import {modelIds} from '../game/modelIds'
 import {modelCatalog} from './looks'
 
 export function browse(useCar:(card:CarCard)=>void){
+  gallery({useCar})
+}
+export function browseCasters(useCaster:(card:CasterText)=>void){
+  gallery({useCaster})
+}
+function gallery(options:{useCar:(card:CarCard)=>void}|{useCaster:(card:CasterText)=>void}){
+  const caster='useCaster' in options
+  function describe(raw:ReturnType<typeof readPost>){
+    if('useCaster' in options){
+      const card=readCaster(raw)
+      return {name:card.name,detail:card.persona,keywords:card.gags,model:'',open:()=>options.useCaster(card)}
+    }
+    const {card}=unpackCar(raw)
+    const model=modelCatalog[card.model].spec.name
+    return {name:card.name+' ｜ '+model,detail:raw.description??'',keywords:[card.author,card.skin.name],
+      model:card.model,open:()=>options.useCar(raw)}
+  }
   const dialog=document.createElement('dialog')
   dialog.className='exportSummary gallery'
   dialog.setAttribute('aria-labelledby','galleryTitle')
   dialog.innerHTML=`<div class="galleryHead">
-      <strong id="galleryTitle">社群車輛卡</strong>
+      <strong id="galleryTitle">社群${caster?"主播卡":"車輛卡"}</strong>
       <a href="${discussions}" target="_blank" rel="noopener noreferrer">GitHub 討論區 ↗</a>
       <button aria-label="關閉" title="關閉">×</button>
     </div>
@@ -24,6 +42,11 @@ export function browse(useCar:(card:CarCard)=>void){
     <button hidden>載入更多</button>`
   const [close,,more]=dialog.querySelectorAll('button')
   const form=dialog.querySelector('form')!,input=form.querySelector('input')!,kind=form.querySelector('select')!
+  if(caster){
+    kind.hidden=true
+    input.placeholder='名字、人設、台詞或 GitHub 網址'
+    form.className='casterSearch'
+  }
   for(const id of modelIds)kind.add(new Option(modelCatalog[id].spec.name,id))
   const status=dialog.querySelector('small')!,list=dialog.querySelector<HTMLElement>('.works')!
   let posts:Post[]=[],cursor='',serial=0
@@ -33,12 +56,11 @@ export function browse(useCar:(card:CarCard)=>void){
     for(const post of posts){
       try{
         const raw=readPost(post.body)
-        const {card}=unpackCar(raw)
-        const model=modelCatalog[card.model].spec.name
+        const work=describe(raw)
         const by=post.author?.login??'匿名'
-        if(kind.value&&card.model!==kind.value||![post.title,card.name,card.author,card.skin.name,by,model].join(' ').toLowerCase().includes(q))continue
+        if(kind.value&&work.model!==kind.value||![post.title,work.name,...work.keywords,by,work.detail].join(' ').toLowerCase().includes(q))continue
         const item=document.createElement('article'),url=discussions+'/'+post.number
-        const image=thumbnail(post.body)
+        const image=!caster&&thumbnail(post.body)
         if(image){
           const img=new Image()
           img.src=image
@@ -46,17 +68,17 @@ export function browse(useCar:(card:CarCard)=>void){
           item.append(img)
         }
         const heading=document.createElement('strong'),detail=document.createElement('p')
-        heading.textContent=card.name+' ｜ '+model
-        detail.textContent='@'+by+' · '+(raw.description??'')
+        heading.textContent=work.name
+        detail.textContent='@'+by+' · '+work.detail
         const link=document.createElement('a'),save=document.createElement('button')
         link.href=url
         link.target='_blank'
         link.rel='noopener noreferrer'
         link.textContent='原文 ↗'
-        save.textContent='預覽車輛卡'
+        save.textContent=caster?'預覽主播卡':'預覽車輛卡'
         save.onclick=()=>{
           try{
-            useCar(raw)
+            work.open()
             dialog.close()
           }catch(error){status.textContent=String(error)}
         }
@@ -79,7 +101,7 @@ export function browse(useCar:(card:CarCard)=>void){
       if(id!==serial||!dialog.open)return
       if(number){
         if(!repo.discussion)throw Error('找不到討論串')
-        unpackCar(readPost(repo.discussion.body))
+        describe(readPost(repo.discussion.body))
         posts=[repo.discussion]
       }else{
         posts.push(...repo.discussions.nodes)

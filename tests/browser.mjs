@@ -47,6 +47,46 @@ try{
       }
       return heights.size
     }),1)
+    {
+      // Mock both services. Preview and export must not write cards or run commentary.
+      const kit={agent:'local-only',dub:'windows',voice:'private-voice',simplify:true}
+      const caster={name:'Local',persona:'Local host',gags:['Go!']}
+      const original={id:'caster-2',avatar:null,...caster,...kit}
+      const incoming={type:'caster',version:1,name:'Guest',persona:'<b>test</b>',gags:['Hello']}
+      const created=[]
+      await page.route('**/api/commentary/status',route=>route.fulfill({json:{
+        enabled:true,agents:[{name:kit.agent,found:true}],dubs:[{name:'windows',found:true,voices:[]}],
+        tts:true,prompt:true,cards:[original],castersDir:'local',configFile:'config',promptFile:'prompt'
+      }}))
+      await page.route('**/api/commentary/cards',route=>{
+        const data=route.request().postDataJSON()
+        created.push(data)
+        return route.fulfill({json:{...data,id:'caster-1',avatar:null}})
+      })
+      await page.route('**/api/github/community?*',route=>route.fulfill({json:{discussions:{
+        nodes:[{number:5,title:'Guest',body:'```json\n'+JSON.stringify(incoming)+'\n```'}],pageInfo:{hasNextPage:false}}}}))
+      await page.click('#menuButton')
+      await page.click('#casterOpen')
+      const bar=page.locator('.casterSharing')
+      const [casterDownload]=await Promise.all([page.waitForEvent('download'),bar.getByText('匯出 JSON').click()])
+      assert.deepEqual(JSON.parse(await readFile(await casterDownload.path(),'utf8')),{type:'caster',version:1,...caster})
+      await bar.getByText('分享主播').click()
+      assert.doesNotMatch(await page.inputValue('.casterSheet textarea'),/local-only|private-voice/)
+      await page.click('.casterSheet [aria-label=關閉]')
+      await bar.locator('input').setInputFiles({name:'guest.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(incoming))})
+      assert.equal(await page.textContent('.casterSheet .profile'),incoming.persona)
+      await page.click('.casterSheet [aria-label=關閉]')
+      assert.equal(created.length,0)
+      await bar.getByText('瀏覽社群').click()
+      await page.getByText('預覽主播卡',{exact:true}).click()
+      await page.click('.casterSheet .go')
+      await page.waitForSelector('.casterSheet',{state:'detached'})
+      assert.deepEqual(created,[{...kit,name:incoming.name,persona:incoming.persona,gags:incoming.gags}])
+      assert.equal(await page.textContent('#casterSettings .hostName'),caster.name)
+      assert.equal(await page.locator('#casterSettings .miniCard').count(),3)
+      await page.click('#closeCaster')
+      await page.unroute('**/api/github/community?*')
+    }
     await page.click('#paint')
     await page.getByRole('button',{name:'成長型'}).click()
     assert.match(await page.textContent('.bayLabel small'),/暮嶺號/)
