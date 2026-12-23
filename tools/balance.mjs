@@ -3,16 +3,19 @@ import {writeFileSync} from 'node:fs'
 import {randomBytes,createHash} from 'node:crypto'
 import {Race,solo,draw,parts,hz,dashRules,laps,maxLaps,defaultLeakStep} from '../src/game/race.ts'
 import {models} from '../src/game/vehicles.ts'
+import {modelIds as ids} from '../src/game/modelIds.ts'
 
-const ids=Object.keys(models)
 export function options(args){
   const string={type:'string'}
   const {values:v}=parseArgs({args,options:{
-    warp:{type:'boolean'},'dash-speed':string,'dash-seconds':string,'duck-match':{type:'boolean'},
-    'duck-field':string,'leak-step':string,mode:string,laps:string,seed:string,runs:string,prefer:string,refresh:string,out:string,delay:string,lead:string,help:{type:'boolean'}
+    rotate:{type:'boolean'},warp:{type:'boolean'},'dash-speed':string,'dash-seconds':string,'duck-match':{type:'boolean'},
+    'duck-field':string,'leak-step':string,mode:string,model:string,laps:string,seed:string,runs:string,prefer:string,refresh:string,out:string,delay:string,lead:string,help:{type:'boolean'}
   }})
   if(v.help)return v
   const mode=v.mode??'solo'
+  if(v.rotate && mode!=='solo')throw Error('--rotate 僅適用 solo')
+  if(v.model!==undefined && (mode==='duel'||!ids.includes(v.model)))throw Error('--model 僅限 solo / grid，車款須為 '+ids.join(', '))
+  const selection=v.model===undefined?{}:{model:v.model}
   if(v['duck-match'] && mode!=='duel')throw Error('--duck-match 僅適用 duel')
   if(!['solo','grid','duel'].includes(mode))throw Error('模式須為 solo、grid 或 duel')
   if(mode==='duel' && ['prefer','refresh','warp'].some(k=>k in v))throw Error('duel 自動輪換技能與隨機零件')
@@ -32,7 +35,7 @@ export function options(args){
   if(v.refresh && !v.prefer)throw Error('--refresh 需搭配 --prefer')
   if(v.out!==undefined && !v.out.endsWith('.json'))throw Error('--out 請指定新的 .json 檔案')
   if(mode==='grid'){
-    const grid={mode,out:v.out,laps:number('laps',1,maxLaps,laps)}
+    const grid={mode,...selection,out:v.out,laps:number('laps',1,maxLaps,laps)}
     for(const name of ['delay','lead']){
       if(!(name in v))continue
       const values=v[name].split(',')
@@ -44,7 +47,7 @@ export function options(args){
     return grid
   }
   if('delay' in v||'lead' in v)throw Error('起跑實驗僅適用於 grid')
-  return {mode,duckField:number('duck-field',2,4,undefined),leakStep:number('leak-step',0,5,defaultLeakStep),duckMatch:!!v['duck-match'],warp:!!v.warp,dashSpeed:mode==='duel'?speed:undefined,dashDuration:mode==='duel'?duration:undefined,out:v.out,seed:number('seed',0,4294967295,randomBytes(4).readUInt32LE()),
+  return {mode,...selection,...(v.rotate?{rotate:true}:{}),duckField:number('duck-field',2,4,undefined),leakStep:number('leak-step',0,5,defaultLeakStep),duckMatch:!!v['duck-match'],warp:!!v.warp,dashSpeed:mode==='duel'?speed:undefined,dashDuration:mode==='duel'?duration:undefined,out:v.out,seed:number('seed',0,4294967295,randomBytes(4).readUInt32LE()),
     laps:number('laps',1,maxLaps,laps),runs:number('runs',1,100000,1000),prefer:number('prefer',1,parts.length,null),refresh:number('refresh',0,1000,0)}
 }
 
@@ -64,7 +67,8 @@ export function* scenarios(o){
     const desired=o.prefer-1
     for(let j=1;j<=o.refresh && !hand.includes(desired);j++)hand=draw(roll(j))
     const part=hand.includes(desired)?desired:hand[Math.floor(roll('pick')/2**32*hand.length)]
-    yield {cfg:solo(roll('race'),part,o.duckField??4,o.laps),slot:0}
+    const cfg=solo(roll('race'),part,o.duckField??4,o.laps)
+    for(let slot=0;slot<(o.rotate?cfg.cars.length:1);slot++)yield {cfg,slot}
   }
 }
 
@@ -179,9 +183,10 @@ export function simulate(o){
     addGrip(t,r.car)
     for(const k of ['rank','time','hits','passes','tire'])t[k]+=r[k]
   }
+  const selected=o.model?[o.model]:ids
   let races=0
   for(const {cfg,slot} of scenarios(o)){
-    for(const model of ids){
+    for(const model of selected){
       const r=run(cfg,slot,model,o)
       const name=models[model].name, part=parts[cfg.cars[0].part].name
       record('車款',name,r)
@@ -194,7 +199,7 @@ export function simulate(o){
         record('跳躍次數',r.rolls.length+' 次',r)
         for(const seconds of r.rolls)record('骰點',seconds+' 秒',r)
       }
-      if(o.mode==='grid')record('車款與起跑位',name+' '+(slot+1),r)
+      if(o.mode==='grid'||o.rotate)record('車款與起跑位',name+' '+(slot+1),r)
       races++
     }
   }
@@ -210,7 +215,8 @@ if(import.meta.main){
     const o=options(process.argv.slice(2))
     if(o.help){
       console.log(`npm run balance -- [--mode solo] [--laps 3] [--runs 1000] [--seed 42] [--prefer 1 --refresh 2] [--out report.json]
-每款車同一批抽選，固定第一格。預設任選一件、不刷新。可指定偏好與最多刷新次數。
+solo 可加 --rotate 讓每次抽選輪換四個起跑格。
+solo / grid 可加 --model growth 只統計指定車款。每款車同一批抽選，固定第一格。預設任選一件、不刷新。可指定偏好與最多刷新次數。
 --mode duel --duck-match 可加 --duck-field 2 至 4（全員無技能，對手標準型）及 --leak-step 0 至 5（每階減速百分點）。
 加 --warp 啟用玩家亞空間跳躍（僅 solo），預設無技能。
 npm run balance -- --mode duel --runs 500 --seed 42 [--dash-speed 1.65] [--dash-seconds 2]
@@ -232,7 +238,7 @@ npm run balance -- --mode grid [--out grid.json] [--delay 0,0.05,0.1,0.15] [--le
         })))
       }else{
       console.log(result.settings,'共',result.races,'場，對手均為標準型，全車零調校')
-      console.log(o.mode==='grid'?'完整枚舉，輪換四個起跑位':'第一格起跑，三選一，未抽到偏好時刷新至上限再任選')
+      console.log(o.mode==='grid'?'完整枚舉，輪換四個起跑位':o.rotate?'每組抽選輪換四個起跑位':'第一格起跑，三選一，未抽到偏好時刷新至上限再任選')
       console.table(result.rows.map(r=>({
         分組:r.group,項目:r.label,場次:r.n,'勝率%':r.winPct.toFixed(2),平均名次:r.rank.toFixed(2),
         平均秒數:r.seconds.toFixed(3),平均碰撞:r.hits.toFixed(2),打滑:r.slips.toFixed(2),滑行秒數:r.slipSeconds.toFixed(2),打轉:r.spins.toFixed(2),撞牆:r.walls.toFixed(2),歸零圈:r.emptyLap?.toFixed(1)??"-",平均甩尾:r.drifts.toFixed(2),平均超車:r.passes.toFixed(2),剩餘胎量:r.tirePct.toFixed(2)

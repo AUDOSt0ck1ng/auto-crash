@@ -1,5 +1,11 @@
 // The newest ruleset's track. Rulesets are frozen in rulesets/vN; see rulesets/README.md.
-export * from '../../rulesets/v23/track.ts'
+export * from '../../rulesets/v26/track.ts'
 
-// The name shown to players. Frozen track JSON keeps its old name; this is display only, not rules.
-export const trackName='三寶森林賽車場'
+import {forest,straight,radius,half,lanes,sample,gridPosition,isBend,runway} from '../../rulesets/v26/track.ts'
+
+// Keep display choices outside the frozen simulation data.
+export const currentTrack=Object.freeze({
+  ...forest,name:'三寶森林賽車場',theme:'forest' as const,
+  straight,radius,half,lanes,sample,gridPosition,isBend,runway
+})
+export const trackName=currentTrack.name

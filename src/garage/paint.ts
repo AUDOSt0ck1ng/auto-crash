@@ -1,10 +1,11 @@
+import {readRider,type Rider} from './riders.ts'
 import {zoneLabels,modelLooks,fits,template,type Skin,type Model,type Zone} from './looks.ts'
 
 export type {Model,Zone}
 export const labels=zoneLabels
 // Colours for one template. skin is set when they are for a skin; without it they are the
 // model's own paint, shown when the car wears no skin.
-export type Paint={version:1,model:Model,skin?:string,colors:Partial<Record<Zone,string>> & {body:string,rim:string}}
+export type Paint={version:1,model:Model,rider?:Rider,skin?:string,colors:Partial<Record<Zone,string>> & {body:string,rim:string}}
 
 export function defaultPaint(model:Model,skin?:string):Paint{
   if(skin!==undefined && !fits(skin,model))throw new RangeError('造型不屬於這個車款')
@@ -29,7 +30,7 @@ export function parsePaint(value:unknown,expected?:Model,expectedSkin?:string,de
   if(expected && skin!==expectedSkin)throw Error(skin===undefined?'這是車款塗裝，不是造型配色':'造型不符，請先切換到對應造型')
   const keys=definition?.paintable??zones(model,skin)
   if(!colors || typeof colors!=='object'||Array.isArray(colors)||Object.keys(colors).some(key=>!keys.includes(key as Zone)) ||
-    Object.keys(value).length!==(hasSkin?4:3))throw Error('塗裝欄位不符')
+    Object.keys(value).length!==(hasSkin?4:3)+Number(Object.hasOwn(value,'rider')))throw Error('塗裝欄位不符')
   const paint:Paint=definition?{version,model,skin,colors:{...definition.defaults} as Paint['colors']}:defaultPaint(model,skin)
   for(const key of keys){
     // Older version 1 paints predate the frame and wing light colours.
@@ -39,5 +40,5 @@ export function parsePaint(value:unknown,expected?:Model,expectedSkin?:string,de
       throw Error(labels[key]+' 需要 #RRGGBB 色碼')
     paint.colors[key]=color.toLowerCase()
   }
-  return paint
+  return Object.assign(paint,readRider((value as Paint).rider))
 }

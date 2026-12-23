@@ -1,11 +1,12 @@
-import {trackName} from '../game/track'
-import {Race,draw,solo,equipmentSeed,hz,length,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
+import {currentTrack} from '../game/track'
+import {Race,draw,solo,equipmentSeed,hz,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
 import {duckDashRegen} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
 import {colors,applyPaint} from '../rendering/scene'
 import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
-import {skinsFor} from './looks'
-import {models,parts,rollPart} from '../game/vehicles'
+import {modelIds} from '../game/modelIds'
+import {formatLoss,modelCatalog,skinsFor} from './looks'
+import {parts,rollPart,growthRules} from '../game/vehicles'
 import {soundButton} from '../audio/sound'
 import {themes,theme,setTheme,type Theme} from '../ui/theme'
 import {main,ui,names,closeMenu,toggleMenu} from '../ui/chrome'
@@ -14,6 +15,8 @@ import {casterMenu,casterDialog} from '../commentary/casterDialog'
 import {historyDialog} from '../history/historyDialog'
 
 import {openHangar} from './hangar'
+import {drawGrid} from './gridDraw'
+import './gridDraw.css'
 
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0]
 const icons=[
@@ -22,8 +25,6 @@ const icons=[
 'M23 3L6 23H18L16 37 34 15H22Z',
 'M30 4L33 8Q29 31 7 33L4 29Q22 26 27 9ZM27 9Q29 26 36 30Q25 33 23 22',
 'M22 35A15 15 0 1 1 35 20V33H28V21A8 8 0 1 0 20 29ZM19 17a3 3 0 1 0 1 6a3 3 0 1 0-1-6']
-const fastest=Math.max(...Object.values(models).map(m=>m.top)),grippiest=Math.max(...Object.values(models).map(m=>m.turn))
-const modelIds=Object.keys(models) as (keyof typeof models)[]
 const carModels:CarConfig['model'][]=['standard','standard','duck','standard']
 let carCount=maxCars,lapCount=defaultLaps
 const skills:CarConfig['skill'][]=['warp']
@@ -36,6 +37,47 @@ function configured(seed:number,part:number){
   })
   return config
 }
+function die(face:number){
+  const dots=[]
+  if(face%2)dots.push([16,16])
+  if(face>=2)dots.push([8,24],[24,8])
+  if(face>=4)dots.push([8,8],[24,24])
+  if(face===6)dots.push([8,16],[24,16])
+  return `<svg role="img" aria-label="${face} 點" viewBox="0 0 32 32" width="30" height="30">
+    <rect width="32" height="32" rx="6" fill="#fff"/>
+    ${dots.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#161925"/>`).join('')}</svg>`
+}
+function showDraw(config:ReturnType<typeof configured>,start:StartRace){
+  if(config.cars.length===1)return start(config)
+  const {grid,rolls}=drawGrid(config.seed,config.cars.length)
+  config.grid=grid
+  const dialog=document.createElement('dialog')
+  dialog.id='gridDraw'
+  dialog.setAttribute('aria-label','起跑抽籤')
+  dialog.innerHTML=`<h2>起跑抽籤</h2><small>點數高的先出發 · 同點加骰 · 由外往內排列</small>
+    <ol>${grid.map((slot,id)=>`<li style="--car:${colors[id]}">
+      <strong>${names[id]}${id===0?'（你）':''}</strong>
+      <span>${rolls[id].map(die).join('')}</span>
+      <b>第 ${slot+1} 道</b></li>`).join('')}</ol>
+    <button>跳過抽籤</button>`
+  main.append(dialog)
+  const rows=Array.from(dialog.querySelectorAll('li'))
+  const button=dialog.querySelector('button')!
+  const reveal=window.setTimeout(()=>{
+    dialog.classList.add('revealed')
+    rows.forEach((row,id)=>row.style.order=String(grid[id]))
+    button.textContent='立即出發'
+  },650)
+  const finish=window.setTimeout(()=>dialog.close(),2600)
+  button.onclick=()=>dialog.close()
+  dialog.onclose=()=>{
+    clearTimeout(reveal)
+    clearTimeout(finish)
+    dialog.remove()
+    start(config)
+  }
+  dialog.showModal()
+}
 let race:Race
 function carPickers(){
   const picker=main.querySelector('#skills')!
@@ -43,7 +85,7 @@ function carPickers(){
     const label=document.createElement('div')
     label.innerHTML=`<span><em style="background:${colors[i]}"></em>${name}${i?'':' (你)'}</span>
       <select class="model" aria-label="${name}的車款">
-        ${modelIds.map(key=>`<option value="${key}">${models[key].name}</option>`).join('')}
+        ${modelIds.map(key=>`<option value="${key}">${modelCatalog[key].spec.name}</option>`).join('')}
       </select>
       <select class="ability" aria-label="${name}的技能">
         <option value="">無技能</option><option value="warp">亞空間跳躍</option><option value="dash">暴走衝鋒</option>
@@ -71,16 +113,16 @@ function updateGrid(){
   if(marker)marker.style.background=colors[0]
   race.cars.forEach(c=>{c.model=carModels[c.id]})
   main.querySelector('#team')!.innerHTML=`<small>比賽設定</small>${carCount} 台 · ${lapCount} 圈`
-  const spec=models[carModels[0]]
+  const {spec,ratios}=modelCatalog[carModels[0]]
   main.querySelector('#modelName')!.innerHTML=`<em style="background:${colors[0]}"></em><strong>${names[0]}</strong><small>${spec.name}</small>`
   const stat=(label:string,value:number,ratio:number)=>`<div class="stat"><small>${label}</small><span class="bar"><span style="width:${Math.round(ratio*100)}%"></span></span><span class="value">${value.toFixed(1)}</span></div>`
-  main.querySelector('#modelStats')!.innerHTML=stat('極速',spec.top*3.6,spec.top/fastest)+stat('彎速',spec.turn*3.6,spec.turn/grippiest)
+  main.querySelector('#modelStats')!.innerHTML=stat('極速',spec.top*3.6,ratios.top)+stat('彎速',spec.turn*3.6,ratios.turn)
   const num=(label:string,value:string)=>`<div><small>${label}</small><span class="value">${value}</span></div>`
   main.querySelector('#modelNums')!.innerHTML=num('極速',(spec.top*3.6).toFixed(1))+num('彎速',(spec.turn*3.6).toFixed(1))+
-    num('變道損失',spec.lanePenalty*100+'%')+num('側擦損失',spec.sideLoss*100+'%')
+    num('變道損失',formatLoss(spec.lanePenalty))+num('側擦損失',formatLoss(spec.sideLoss))
   main.querySelector('#modelMore')!.innerHTML=`<small>速度單位 km/h</small>
-    <small>變道損失 ${spec.lanePenalty*100}% · 側擦損失 ${spec.sideLoss*100}%</small>
-    <small>馬力 ${spec.power} · 重量 ${spec.mass}${carModels[0]==='duck'?'（洩氣時降至 '+spec.mass*.7+'）· 氣飽飽：滿氣動力 +3%，85% 時 +2%，70% 時 +1%，55% 以下無加成且不能發動技能。暴走衝鋒每秒回充 '+duckDashRegen+' 點，衝刺不額外耗胎':''}${spec.awd?' · 四驅：不甩尾、不打滑':''}</small>`
+    <small>變道損失 ${formatLoss(spec.lanePenalty)} · 側擦損失 ${formatLoss(spec.sideLoss)}</small>
+    <small>馬力 ${spec.power} · 重量 ${spec.mass}${carModels[0]==='duck'?'（洩氣時降至 '+spec.mass*.7+'）· 氣飽飽：滿氣動力 +3%，85% 時 +2%，70% 時 +1%，55% 以下無加成且不能發動技能。暴走衝鋒每秒回充 '+duckDashRegen+' 點，衝刺不額外耗胎':''}${carModels[0]==='growth'?` · 長 ${growthRules.box.length} m、寬 ${growthRules.box.width} m · 依賽程進度提升極速、動力及抗撞能力`:''}${spec.awd?' · 四驅：不主動甩尾，較難打滑、恢復較快':''}</small>`
   main.querySelectorAll('#gridSize button').forEach((button,i)=>{
     button.setAttribute('aria-pressed',String(i+1===carCount))
   })
@@ -134,7 +176,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         <details><summary>詳細數據</summary><div id="modelMore"></div></details>
         <button id="paint" aria-haspopup="dialog" title="格納庫">${ui.wrench}<span>格納庫</span></button>
       </div>
-      <div class="trackChip">${ui.pin}<span><small>賽道</small>${trackName}<span class="value">${Math.round(length)} m</span></span></div>
+      <div class="trackChip">${ui.pin}<span><small>賽道</small>${currentTrack.name}<span class="value">${Math.round(currentTrack.length)} m</span></span></div>
     </div>
     <section class="tray"><div class="label"><strong>選擇一個零件</strong><button id="refresh">${ui.refresh}免費刷新</button></div>
     <div class="cards"></div>
@@ -245,7 +287,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         cards.querySelector('.selected')?.classList.remove('selected')
         button.classList.add('selected')
         go.disabled=false
-        go.onclick=()=>start(configured(raceSeed,index))
+        go.onclick=()=>showDraw(configured(raceSeed,index),start)
       }
       return button
     }))

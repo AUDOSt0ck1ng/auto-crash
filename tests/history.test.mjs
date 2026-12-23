@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import {Race,solo,hz} from '../src/game/race.ts'
 import {createRecord,parseRecord,checkRecord,pushRecord,loadHistory,saveHistory,historyKey,historyLimit,favoritesKey,favoriteKey,loadFavorites,isFavorite,newFavorite,saveFavorite,removeFavorite,setFavoriteMemo,favoriteText,readFavorite} from '../src/history/history.ts'
 
-function finished(config){
-  const race=new Race(structuredClone(config))
+import * as v22 from '../rulesets/v22/rules.ts'
+
+function finished(config,Simulator=Race){
+  const race=new Simulator(structuredClone(config))
   while(!race.done && race.tick<200*hz)race.step()
   return race
 }
@@ -48,9 +50,9 @@ test('storage round trip drops damaged and outdated entries',()=>{
 })
 
 test('imported v22 replays retain the original grid delays',()=>{
-  const config={...solo(42,0),version:22}
-  const saved=createRecord(config,finished(config))
-  const replay=new Race(parseRecord(saved).config)
+  const config=v22.solo(42,0)
+  const saved=createRecord(config,finished(config,v22.Race))
+  const replay=new v22.Race(parseRecord(saved).config)
   assert.deepEqual(replay.cars.map(c=>c.startTick),[0,12,24,36])
 })
 test('imports reject wrong rulesets, seeds and car settings',async()=>{

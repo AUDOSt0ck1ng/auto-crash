@@ -10,11 +10,12 @@ for(const arg of process.argv.slice(2)){
   const file=new URL(`./golden/v${version}.json`,import.meta.url)
   if(existsSync(file)){console.error(`golden/v${version}.json 已存在，不覆寫`);process.exitCode=1;continue}
   const sim=await simulator(version),records=[]
+  const models=Object.keys((await import('./v'+version+'/vehicles.ts')).models)
   // A mix of field sizes, lap counts, models and skills, so collisions and skills are exercised.
   for(let i=1;i<=4;i++){
     const r=random(version*101+i)
     const config={...solo(version*1009+i*17,i%5,[4,3,4,2][i-1],[3,2,1,3][i-1]),version}
-    const models=Object.keys((await import('../src/game/vehicles.ts')).models).filter(m=>version>=17 || m!=='jeep')
+    if(version>=24)config.grid.reverse()
     config.cars.forEach((car,id)=>{
       car.model=models[(id+i)%models.length]
       const roll=r()

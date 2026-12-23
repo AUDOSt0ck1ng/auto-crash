@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import * as sim from '../rulesets/v23/rules.ts'
+import * as sim from '../rulesets/v26/rules.ts'
 import {timeline,moments,clock} from '../src/game/timeline.ts'
 
 const names=['赤焰','海浪','芒果','葡萄']
