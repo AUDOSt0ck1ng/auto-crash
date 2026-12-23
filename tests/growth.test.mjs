@@ -9,6 +9,8 @@ import {buildShell} from '../src/rendering/inflatableShell.ts'
 function train(laps=3,model='growth'){
   const config=solo(42,4,2,laps)
   config.cars[0].model=model
+  // Cars without a skill get a bonus of their own.
+  config.cars[0].skill='warp'
   return new Race(config)
 }
 
@@ -104,6 +106,7 @@ test('growth retains tuning, part bonuses and earned stages after a shove',()=>{
   const cfg=solo(42,0,2,3)
   cfg.cars[0].model='growth'
   cfg.cars[0].tuning={engine:2,protection:2}
+  cfg.cars[0].skill='warp'
   const race=new Race(cfg),car=race.cars[0]
   const base=car.spec
   car.d=length*race.laps*growthRules.fullAt/2

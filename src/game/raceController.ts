@@ -3,7 +3,7 @@ import {Race,solo,hz} from './race'
 import {type RaceConfig} from './race'
 import {createRecord} from '../history/history'
 import {simulator,use,newest,active as rules} from '../../rulesets/index.ts'
-import {render,colors,applyPaint} from '../rendering/scene'
+import {render,colors,applyPaint,loadPort} from '../rendering/scene'
 import {playerLook} from '../garage/paintEditor'
 import {renderEditor} from '../garage/hangar'
 import type {Paint} from '../garage/paint'
@@ -14,7 +14,7 @@ import {liveStatus} from './telemetry'
 import {type Broadcast,type Redo} from '../commentary/broadcast'
 import {main,names,views,closeMenu} from '../ui/chrome'
 import {prepareCast} from '../commentary/casterDialog'
-import {showGarage,switchModel,cruise} from '../garage/garage'
+import {showGarage,switchModel,cruise,portPreview} from '../garage/garage'
 import {showResults} from './results'
 
 let race=new Race(solo(0,0)), mode=0,id=0,zoom=1,snap=true,last=0,active=false
@@ -57,6 +57,7 @@ async function start(config:RaceConfig,save=true,look?:Paint,replay=false,cast:C
 }
 async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean,{cast=false,redo}:Cast){
   const sim=await simulator(config.version)
+  if(config.track==='industrial-a')await loadPort()
   broadcast?.stop()
   const forced=cast || !!redo
   broadcast=await prepareCast(sim,config,forced,redo)
@@ -203,20 +204,21 @@ function skillStatus(c:Race['cars'][number]){
   }
   if(race.laps===1)return meter('單圈不觸發')
   if(race.cars.length===1)return meter('單車不觸發')
-  if(finished)return meter(`已用 ${c.warpUses}/${rules.warpLimit(race.laps)} · 成功 ${c.jumpCount} 次`)
+  if(finished)return meter(`已用 ${c.warpUses}/${rules.warpLimit(race.laps)+(c.pits??0)} · 成功 ${c.jumpCount} 次`)
   if(c.charge)return meter(`蓄力 ${seconds(c.charge/hz)} · 撞 ${c.warpHits}/${rules.warpHitLimit}`,1-c.charge/rules.chargeTicks)
   if(c.jumpCount && race.tick-c.jumpTick<2*hz)return meter(`跳躍 ${c.jumpSeconds} 秒 · ${Math.round(c.exitD-c.entryD)} m`)
   const interrupted=c.warpHits>=rules.warpHitLimit?'打斷 · ':''
+  if(c.warpBonus && !c.pit)return meter('維修站補充 · 等落後',1)
   if(c.nextWarpLap>race.laps)return meter(interrupted+'本場已用完')
-  const distance=(c.nextWarpLap-1)*rules.length-c.d
+  const distance=(c.nextWarpLap-1)*(race.trackLength??rules.length)-c.d
   if(distance<=0)return meter('就緒 · 等落後',1)
-  const interval=(c.nextWarpLap===2?1:rules.warpInterval)*rules.length
+  const interval=(c.nextWarpLap===2?1:rules.warpInterval)*(race.trackLength??rules.length)
   return meter(`${interrupted}第 ${c.nextWarpLap} 圈 · ${Math.ceil(distance)} m`,1-distance/interval)
 }
 function board(results=false){
-  return race.order.map((c,i)=>`<div class="row"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${isFinite(c.time)?c.time.toFixed(3)+' s':c.spin?'打轉':race.tick-c.wallTick<42?'撞牆':c.skidding?'打滑':c.earlyBrake?'提前煞車':c.drifting?'甩尾':c.curve?'抓地過彎':c.spec.equipment.name}</small></div>
+  return race.order.map((c,i)=>`<div class="row"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${isFinite(c.time)?c.time.toFixed(3)+' s':c.pit==='stop'?(c.model==='duck'?'補胎補氣 ':'補胎 ')+(c.pitLeft/hz).toFixed(1)+' 秒':c.pit?'進站中':c.pitting?'準備進站':c.spin?'打轉':race.tick-c.wallTick<42?'撞牆':c.skidding?'打滑':c.earlyBrake?'提前煞車':c.drifting?'甩尾':c.curve?'抓地過彎':c.spec.equipment.name}</small></div>
     <div class="tire" style="--rubber:var(${c.tire>=80?'--good':c.tire>=50?'--warn':'--bad'})">
-      胎量 ${Math.round(c.tire)}%${c.temperature===undefined?'':' · '+temperatureState(c.temperature)+' '+Math.round(c.temperature)+'°C'}${c.model==='growth'?' · 成長 '+Math.round(c.growth*100)+'%':''}<span><span style="width:${c.tire}%"></span></span>
+      胎量 ${Math.round(c.tire)}%${c.temperature===undefined?'':' · '+temperatureState(c.temperature)+' '+Math.round(c.temperature)+'°C'}${c.model==='growth'?' · 成長 '+Math.round(c.growth*100)+'%':''}${c.pits?' · 進站 '+c.pits+' 次':''}<span><span style="width:${c.tire}%"></span></span>
     </div>${results?`<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name} · ${c.spec.equipment.effect}</small>`:''}${skillStatus(c)}`).join('')
 }
 function telemetry(){
@@ -239,7 +241,7 @@ function telemetry(){
 }
 function standings(){
   const {laps}=race
-  const lap=Math.min(laps,1+Math.floor(race.cars[0].d/rules.length))
+  const lap=Math.min(laps,1+Math.floor(race.cars[0].d/(race.trackLength??rules.length)))
   const html=`<strong>第 ${lap} / ${laps} 圈</strong>${board()}`
   const panel=main.querySelector('aside')!
   panel.innerHTML=html
@@ -376,7 +378,7 @@ function frame(now:number){
       caption.hidden=!text
     }
   }
-  render(race,mode,id,zoom,pausedAt===undefined?(now-previous)/1000:0,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'))
+  render(race,mode,id,zoom,pausedAt===undefined?(now-previous)/1000:0,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'),!active&&!race.done&&portPreview)
   snap=false
   previous=now
   requestAnimationFrame(frame)

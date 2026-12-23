@@ -35,6 +35,8 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
     on('OnCollision',e=>add(e.tick,e.kind==='rear'?'追撞':'側撞',e.carId,e.otherId))
     on('OnSkillActivate',e=>add(e.tick,'發動技能',e.carId,undefined,skillNames[e.skill]))
     on('OnSkillEnd',e=>{if(e.reason==='interrupted')add(e.tick,'技能被打斷',e.carId,undefined,skillNames[e.skill])})
+    on('OnPitEnter',e=>add(e.tick,'進站補胎',e.carId))
+    on('OnPitExit',e=>add(e.tick,'換胎完成出站',e.carId))
     on('OnFinalLap',e=>add(e.tick,'進入最後一圈',e.carId))
   }
   const lapOrder:Digest['lapOrder']=[]
@@ -42,7 +44,7 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
   while(!race.done){
     race.step()
     const lead=Math.max(...race.cars.map(c=>c.d))
-    const now=Math.min(race.laps,Math.floor(lead/sim.length))
+    const now=Math.min(race.laps,Math.floor(lead/(race.trackLength??sim.length)))
     if(now>lap){
       lap=now
       lapOrder.push({lap,order:race.order.map(c=>names[c.id])})
@@ -50,7 +52,7 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
   }
   events.sort((a,b)=>a.t-b.t)
   const order=race.order
-  return {laps:race.laps,trackLength:Math.round(sim.length),
+  return {laps:race.laps,trackLength:Math.round((race.trackLength??sim.length)),
     duration:round(Math.max(...order.map(c=>c.time))),
     cars:config.cars.map((car,id)=>({id,name:names[id],model:modelName(car.model),...car.skill?{skill:skillNames[car.skill]}:{}})),
     // Grid boxes 1 to 4, left to right as the start camera sees them. Older races use car order.

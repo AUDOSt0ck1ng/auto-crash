@@ -72,3 +72,14 @@ footer #sound .icon{width:16px;height:16px}
 [data-grade="3"]{--quality:var(--q3)}
 [data-grade] b{color:var(--quality);font:900 .8em var(--ui)}
 [data-grade="4"]{--quality:var(--q4)}
+
+.trackChoices{display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:8px;margin:0 0 12px}
+.trackChoices span,.trackChoices button{display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px}
+.trackChoices button{padding:7px 4px;box-shadow:none}
+.trackChoices button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.trackChoices small{font-size:12px;color:inherit}
+@media(max-width:620px),(max-height:500px){
+  .trackChoices{grid-template-columns:1fr 1fr;margin-bottom:6px}
+  .trackChoices span{display:none}
+  .trackChoices button{flex-wrap:wrap;font-size:13px;gap:3px}
+}

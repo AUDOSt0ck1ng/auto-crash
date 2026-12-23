@@ -1,13 +1,18 @@
+import {courseOf,type TrackId} from './courses.ts'
+import type {Course} from './course.ts'
+import {gravity} from './gravity.ts'
+import {plainSpec} from './skillBalance.ts'
+import {pitRules,pitLine,shouldPit,stopSeconds} from './pit.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
-import {radius,half,length,forest,lanes,gap,runway,isBend,progressScale} from './track.ts'
+import {radius,half,length,forest,lanes,gap,runway,isBend} from './track.ts'
 export {straight,radius,half,length} from './track.ts'
 export const hz = 120, laps = forest.defaultLaps, maxLaps = 30
 const wake={range:32, width:2.8, speed:.10, acceleration:.20, hold:1.4, fade:1}
 export const ruleset=26
-export type RaceConfig = {version:13|14|15|16|17|18|19|20|21|22|23|24|25|typeof ruleset, grid?:number[], laps:number, seed:number, cars:CarConfig[]}
+export type RaceConfig = {track?:TrackId,version:13|14|15|16|17|18|19|20|21|22|23|24|25|typeof ruleset, grid?:number[], laps:number, seed:number, cars:CarConfig[]}
 export function random(seed:number){
   return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
@@ -49,8 +54,8 @@ export const duckDashRegen=9
 const boxes:Record<CarConfig['model'],Readonly<{width:number,length:number}>>={
   standard:standardBox,duck:standardBox,agile:agileBox,jeep:jeepBox,growth:growthRules.box,motorcycle:Object.freeze({width:1.2,length:3.1})
 }
-function vehicle(config:CarConfig,id:number,slot:number){
-  const base=resolveCar(config)
+function vehicle(config:CarConfig,id:number,slot:number,distance:number){
+  const base=plainSpec(resolveCar(config),config,distance)
   const stages=config.model==='growth'?Array.from({length:101},(_,percent)=>{
     const growth=percent/100
     const loss=1-growthRules.lossReduction*growth
@@ -72,8 +77,10 @@ function vehicle(config:CarConfig,id:number,slot:number){
     startTick:startTicks[slot],rearImpact:false,...freshTires(),
     size:1,misses:0,missTick:-hz,leakTick:-hz,kick:0,gust:0,
     dash:config.skill==='dash',duckDash,dashRegen:duckDash?duckDashRegen:dashRules.regen,energy:0,dashLeft:0,dashCount:0,dashTicks:0,hitCooldown:0,
-    warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
-    x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
+    warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,warpBonus:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
+    // pit: on the way in, stopped, on the way out. pitNext is the progress of the next entry.
+    pit:'' as ''|'in'|'stop'|'out',pitting:false,pitDecided:false,pitNext:0,pitFrom:0,pitBox:0,pitLeft:0,pits:0,serviceD:0,airHits:0,
+    branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
 type Car=ReturnType<typeof vehicle>
 export function duckPowerPct(c:Car,race:Race){
@@ -92,7 +99,7 @@ function updateDash(c:Car,duration:number,race:Race,approach:number){
   if(!c.dashLeft && !skillLocked(c,race)){
     if(!c.energy)race.events.emit('OnSkillCharge',race.tick,{carId:c.id,skill:'dash'})
     c.energy=Math.min(dashRules.cap,c.energy+c.dashRegen/hz)
-    if(c.energy>=dashRules.cap-1e-8 && runway(c.d)>=dashRules.runway && !c.skidding && !c.recovery &&
+    if(c.energy>=dashRules.cap-1e-8 && race.runway(c)>=dashRules.runway && !c.skidding && !c.recovery &&
       c.v+c.spec.power/mass(c,race)*dashRules.accel*tireFactors(c.tire,c.temperature).grip*.28<approach){
       c.energy=0
       c.dashLeft=duration
@@ -114,7 +121,8 @@ export function warpSeconds(seed:number,id:number,cast=0){
   return roll<.5 ? 3 : roll<.85 ? 4 : 5
 }
 // Sweep a shallow arc across the track, nearest to the requested exit first.
-function jump(c:Car,field:Car[],tick:number,seed:number,laps:number){
+function jump(c:Car,race:Race,tick:number){
+  const {seed,laps,trackLength:length,cars:field}=race
   const seconds=warpSeconds(seed,c.id,c.jumpCount)
   const target=Math.min(length*laps,c.d+c.v*seconds)
   for(let back=0;back<=18;back+=.5){
@@ -124,7 +132,9 @@ function jump(c:Car,field:Car[],tick:number,seed:number,laps:number){
       if(Math.abs(x)>c.edge)continue
       const d=target-back-(12-Math.sqrt(144-dx*dx))
       if(d<=c.d)continue
-      if(field.some(o=>o!==c && Math.abs(gap(o.d-d))<6 && Math.abs(o.x-x)<Math.max(3,separation(c,o))))continue
+      const branch=race.course.split(d)?Math.sign(x):0
+      if(race.course.split(d)&&Math.abs(x)<c.box.width/2)continue
+      if(field.some(o=>o!==c && !o.pit && Math.abs(race.gap(o.d-d))<6 && Math.abs(o.x-x)<Math.max(3,separation(c,o))))continue
       c.entryD=c.d
       c.entryX=c.x
       // One ready charge at a time. A jump crossing a refill point cannot chain.
@@ -136,7 +146,8 @@ function jump(c:Car,field:Car[],tick:number,seed:number,laps:number){
       c.exitD=c.d=d
       c.exitX=c.x=c.aim=x
       c.vx=c.draft=c.hold=0
-      c.curve=isBend(c.d)
+      c.branch=branch
+      c.curve=race.runway(c)<=0
       return
     }
   }
@@ -145,7 +156,8 @@ function jump(c:Car,field:Car[],tick:number,seed:number,laps:number){
 function updateDraft(c:Car,field:Car[],race:Race){
   let strength=0
   for(const front of field){
-    const ahead=gap(front.d-c.d)
+    if(race.separated(front,c))continue
+    const ahead=race.gap(front.d-c.d)
     if(ahead<longitudinalGap(c,front) || ahead>=wake.range || front.v<15)continue
     const alignment=Math.max(0,1-Math.abs(c.x-front.x)/wake.width)
     strength=Math.max(strength,alignment*Math.min(1,(wake.range-ahead)/20))
@@ -169,7 +181,7 @@ function gripCapacity(c:Car,grip:number){
   return (47**2/radius)*grip**3*(c.spec.turn/22)**.65*(c.spec.lateralSpeed/5.6)
 }
 function risk(c:Car,race:Race){
-  if(c.d<length*race.laps-half)return .35
+  if(c.d<race.trackLength*race.laps-half)return .35
   const order=race.order, rank=order.indexOf(c)
   if(!rank)return order.length===1 || c.d-order[1].d>12 ? 0 : .45
   if(rank===order.length-1)return 1
@@ -182,7 +194,8 @@ function resetSlide(c:Car){
 }
 function updateGrip(c:Car,race:Race,grip:number,braking:boolean,lateral:number){
   c.capacity=gripCapacity(c,grip)
-  const corner=c.curve?c.v**2/(radius+c.x):0
+  const turnRadius=race.course.turnRadius(c.d,c.x),outward=race.course.outward(c.d,c.x)
+  const corner=c.curve?c.v**2/turnRadius:0
   const steering=Math.abs(c.vx)/lateral
   c.demand=corner*(c.drifting?1.12:1)+(braking?4:0)+steering*Math.min(6,c.v*.16)
   const overload=c.demand/c.capacity-1
@@ -216,14 +229,14 @@ function updateGrip(c:Car,race:Race,grip:number,braking:boolean,lateral:number){
   }
   if(c.skidding){
     c.slipTicks++
-    c.target=c.spin?0:Math.min(c.target,Math.sqrt(c.capacity*(radius+c.x))*.6)
-    const direction=c.curve?1:Math.sign(c.sideSpeed || c.vx || 1)
+    c.target=c.spin?0:Math.min(c.target,Math.sqrt(c.capacity*turnRadius)*.6)
+    const direction=c.curve?outward:Math.sign(c.sideSpeed || c.vx || 1)
     if(!c.spin)c.sideSpeed+=direction*22*c.slip/hz
   }
   if(c.spin){
     // In track coordinates an unsteered car slides outward as the road curves.
     if(c.curve){
-      const angle=c.v/(radius+c.x)/hz
+      const angle=c.v/turnRadius/hz*outward
       const v=c.v*Math.cos(angle)-c.sideSpeed*Math.sin(angle)
       c.sideSpeed=c.v*Math.sin(angle)+c.sideSpeed*Math.cos(angle)
       c.v=Math.max(0,v)
@@ -264,21 +277,24 @@ function chooseDrift(c:Car,field:Car[],race:Race){
   const chasing=c.d>=length*(race.laps-1) && field.some(o=>o.d>c.d)
   const reserve=finalBend ? 0 : (chasing?.04:.1)+Math.max(0,80-c.tire)*.007
   if(saved<=reserve)return false
-  return !field.some(o=>o!==c && o.x>c.x-separation(c,o) && o.x<c.x+slide+separation(c,o) &&
+  return !field.some(o=>o!==c && !o.pit && o.x>c.x-separation(c,o) && o.x<c.x+slide+separation(c,o) &&
     Math.abs(gap(o.d-c.d))<9+Math.abs(o.v-c.v)*.6)
 }
 function steer(c:Car,field:Car[],race:Race){
   if(c.drifting || c.skidding)return
   if(c.impact>0 || Math.abs(c.x-c.aim)>.35)return
   let best=Infinity
-  const inside=runway(c.d)<58
+  const inside=race.runway(c)<58
   for(const lane of lanes){
+    if(race.course.split(c.d)&&lane*c.x<0)continue
     const move=Math.abs(lane-c.x)
     if(move>3.6)continue
     let cost=move*.32+(inside?lane:Math.abs(lane)*.45)
+    if(c.pitting)cost+=6*Math.abs(lane-race.course.pit!.lane)
     for(const other of field){
       if(other===c || Math.abs(other.x-lane)>=Math.min(slide-1e-7,separation(c,other)+.35))continue
-      const ahead=gap(other.d-c.d)
+      if(race.separated(c,other))continue
+      const ahead=race.gap(other.d-c.d)
       const clearance=longitudinalGap(c,other)
       // Ram a rival charging a portal while it can still be reached before the jump.
       // Hitting a charging car costs the rammer nothing.
@@ -318,7 +334,7 @@ export function gust(seed:number,id:number,tick:number,size:number){
 }
 function bounce(c:Car,other:Car,race:Race){
   if(c.model!=='duck')return
-  const size=duckSize(c.hits,race.cars.length)
+  const size=duckSize(c.hits-c.airHits,race.cars.length)
   if(size<c.size)c.leakTick=race.tick
   c.size=size
   const side=Math.sign(c.x-other.x)|| (c.id<other.id?1:-1)
@@ -333,8 +349,25 @@ function sideImpulse(c:Car,delta:number){
   if(c.spin || c.recovery)return
   c.slip=Math.min(1,c.slip+Math.abs(delta)*.085*(c.spec.awd ? .6 : 1))
 }
+// A dashing car knocks the one ahead aside and squeezes past. Shares scale each car's own rearLoss.
+const ramRules={rearLoss:.5,frontLoss:.75,push:4,recoil:.3}
+function ram(rear:Car,front:Car,severity:number,race:Race){
+  const mr=mass(rear,race),mf=mass(front,race)
+  const shareR=2*mf/(mr+mf),shareF=2*mr/(mr+mf)
+  rear.v*=1-(1+severity)*rear.spec.rearLoss*shareR*ramRules.rearLoss
+  front.v*=1-(1+severity)*front.spec.rearLoss*shareF*ramRules.frontLoss
+  let side=Math.sign(front.x-rear.x)||(front.x>0?-1:1)
+  // Too close to the edge to give way: throw it across the other side.
+  if(front.x*side>front.edge-1.5)side=-side
+  sideImpulse(front,side*ramRules.push*shareF)
+  sideImpulse(rear,-side*ramRules.push*ramRules.recoil*shareR)
+  front.drifting=false
+  const free=lanes.filter(x=>side*(x-front.x)>1)
+  if(free.length)front.aim=side>0?free[0]:free[free.length-1]
+}
 function contact(a:Car,b:Car,race:Race){
-  const distance=gap(b.d-a.d)
+  if(race.separated(a,b))return false
+  const distance=race.gap(b.d-a.d)
   const width=separation(a,b),clearance=longitudinalGap(a,b)
   const lateral=Math.abs(a.x-b.x)
   const duck=a.model==='duck'||b.model==='duck'
@@ -346,7 +379,7 @@ function contact(a:Car,b:Car,race:Race){
   }
   if(race.contacts[pair]===2)return false
   const fresh=!race.contacts[pair] && ((!a.impact && !b.impact) || !!a.charge || !!b.charge)
-  const rearImpact=Math.abs(gap(b.oldD-a.oldD))>=clearance-1e-6
+  const rearImpact=Math.abs(race.gap(b.oldD-a.oldD))>=clearance-1e-6
   const passThrough=rearImpact && (distance>0?b:a).charge>0
   if(duck && fresh){
     const sequence=++race.encounters[pair]
@@ -371,8 +404,13 @@ function contact(a:Car,b:Car,race:Race){
   // Only closing speed above 5 m/s adds damage, capped at twice the base loss.
   const closing=Math.max(0,Math.sign(distance)*(a.v-b.v))
   const severity=Math.min(1,Math.max(0,closing-5)/20)
-  // A ram through a charging car is one contact, even if the windup ends mid-pass.
+  const ramming=rearImpact && !passThrough && (distance>0?a:b).dashLeft>0
+  // A ram is one contact until the cars separate, even if the windup or dash ends mid-pass.
   if(passThrough){
+    race.contacts[pair]=2
+  }else if(ramming){
+    if(distance>0)ram(a,b,severity,race)
+    else ram(b,a,severity,race)
     race.contacts[pair]=2
   }else if(rearImpact){
     const [rear,front]=distance>0?[a,b]:[b,a]
@@ -404,7 +442,7 @@ function contact(a:Car,b:Car,race:Race){
       outer.aim=lanes.find(x=>x>=outer.x-.1)??lanes[3]
     }
   }
-  if(fresh){
+  if(fresh || ramming){
     if(rearImpact){
       a.tire=Math.max(0,a.tire-wear.impact*(1+severity))
       b.tire=Math.max(0,b.tire-wear.impact*(1+severity))
@@ -418,7 +456,93 @@ function contact(a:Car,b:Car,race:Race){
     a.impact=b.impact=hz/2
     race.events.emit('OnCollision',race.tick,{carId:a.id,otherId:b.id,kind:rearImpact?'rear':'side'})
   }
-  return !passThrough
+  return race.contacts[pair]!==2
+}
+// Plan the next stop shortly before the lane, once enough road has shown how fast the tires wear.
+function planPit(c:Car,race:Race){
+  const {pit}=race.course
+  if(!pit || c.pit || c.pitDecided || c.pitNext-c.d>pitRules.decide)return
+  c.pitDecided=true
+  const driven=c.d-c.serviceD
+  if(driven<200)return
+  c.pitting=shouldPit(c.tire,(100-c.tire)/driven,race.trackLength*race.laps-c.pitNext,race.course,stopSeconds(c.model))
+}
+// Called once a car has passed the entry. A spinning, sliding or charging car misses it.
+function passPit(c:Car,race:Race){
+  const {pit}=race.course
+  if(!pit || c.pit || c.d<c.pitNext)return
+  if(c.pitting && c.d-c.pitNext<2 && !c.spin && !c.skidding && !c.charge){
+    if(c.dashLeft)race.events.emit('OnSkillEnd',race.tick,{carId:c.id,skill:'dash',reason:'cancelled'})
+    c.dashLeft=0
+    resetSlide(c)
+    // First in takes the furthest box, so nobody has to squeeze past a stopped car.
+    const taken=race.cars.filter(o=>o.pit==='in'||o.pit==='stop').map(o=>o.pitBox)
+    c.pitBox=Math.max(0,Math.min(pit.boxes.length,...taken)-1)
+    c.pit='in'
+    c.pitFrom=c.x=c.x-pit.join
+    c.kick=c.impact=c.draft=c.hold=c.boostLeft=0
+    c.inWake=c.boost=c.curve=c.braking=c.earlyBrake=false
+    race.events.emit('OnPitEnter',race.tick,{carId:c.id})
+  }
+  c.pitting=c.pitDecided=false
+  while(c.pitNext<=c.d)c.pitNext+=race.trackLength
+}
+// Speed that keeps a queueing car behind another, given the metres between them.
+function queueSpeed(o:Car,ahead:number){
+  return ahead>0 && ahead<12?Math.max(0,o.v+(ahead-7)*2):Infinity
+}
+function drivePit(c:Car,race:Race){
+  const pit=race.course.pit!,scale=(pit.exit-pit.entry)/pit.metres
+  const start=c.pitNext-race.trackLength,box=pit.boxes[c.pitBox]
+  const s=(c.d-start)/scale
+  const others=race.cars.filter(o=>o!==c && o.pit && o.pit!=='stop')
+  c.demand=0
+  if(c.pit==='stop'){
+    c.v=c.vx=c.target=0
+    if(c.pitLeft>0){
+      c.pitLeft--
+      // Pump a leaking duck back up in steps.
+      if(c.model==='duck')c.size=Math.max(c.size,duckSizes[Math.ceil(4*c.pitLeft/(stopSeconds(c.model)*hz))])
+      if(c.pitLeft)return
+      Object.assign(c,freshTires())
+      c.airHits=c.hits
+      c.serviceD=c.d
+      c.pits++
+      // The stop also refills the skill: a full dash, or one jump on top of the regular ones.
+      if(c.dash)c.energy=dashRules.cap
+      if(c.warp)c.warpBonus=1
+    }
+    c.pit='out'
+  }
+  const base=c.spec,tire=tireFactors(c.tire,c.temperature),brake=base.brake*tire.brake*.5
+  let target=c.pit==='out' && pit.metres-s<pitRules.release?base.turn:pitRules.limit
+  if(c.pit==='in')target=Math.min(target,Math.max(1,Math.sqrt(2*brake*Math.max(0,box-s))))
+  for(const o of others)target=Math.min(target,queueSpeed(o,race.gap(o.d-c.d)/scale))
+  c.target=target
+  c.braking=c.v-target>=brake/hz
+  c.v+=Math.max(-brake*2/hz,Math.min(target-c.v,base.power/mass(c,race)*tire.grip/hz))
+  let next=s+c.v/hz
+  if(c.pit==='in' && next>=box-.02){
+    next=box
+    c.v=0
+    c.pit='stop'
+    c.pitLeft=Math.round(stopSeconds(c.model)*hz)
+  }
+  const x=pitLine(Math.min(next,pit.metres),box,c.pitFrom,pit)
+  c.vx=(x-c.x)*hz
+  c.x=x
+  c.d=start+next*scale
+  c.temperature+=heatRate(c.v,c.temperature,false,false,c.braking,false)/hz
+  c.tire=Math.max(0,c.tire-wear.straight*base.equipment.wearRate/hz)
+  if(next<pit.metres)return
+  c.pit=''
+  c.x=c.aim=pit.lane
+  c.vx=0
+  c.curve=race.runway(c)<=0
+  // Merge through a car already alongside instead of shoving it.
+  for(const o of race.cars)if(o!==c && !o.pit && Math.abs(race.gap(o.d-c.d))<longitudinalGap(c,o)+.2)
+    race.contacts[Math.min(o.id,c.id)*maxCars+Math.max(o.id,c.id)]=2
+  race.events.emit('OnPitExit',race.tick,{carId:c.id})
 }
 export class Race {
   // Per pair: 0 separated, 1 solid contact, 2 passing through.
@@ -447,7 +571,17 @@ export class Race {
   cars: Car[]
   readonly laps:number
   readonly version:RaceConfig["version"]
+  readonly course:Course
+  readonly trackLength:number
+  gap(d:number){return this.course.gap(d)}
+  runway(c:Car){return this.course.runway(c.d,c.x)}
+  separated(a:Car,b:Car){
+    if(a.pit||b.pit)return true
+    return a.x*b.x<0&&this.course.split(a.d)&&this.course.split(b.d)
+  }
   constructor(config:RaceConfig){
+    this.course=courseOf(config.track)
+    this.trackLength=this.course.length
     this.version=config.version
     if(config.version!==ruleset)throw new RangeError('Incompatible race config')
     if(!Number.isInteger(config.laps)||config.laps<1||config.laps>maxLaps)throw new RangeError('Invalid lap count')
@@ -458,25 +592,28 @@ export class Race {
     const {grid}=config
     if(!Array.isArray(grid) || grid.length!==config.cars.length || new Set(grid).size!==grid.length ||
       [...grid].some(slot=>!Number.isInteger(slot) || slot<0 || slot>=grid.length))throw new RangeError('Invalid starting grid')
-    this.cars=config.cars.map((car,id)=>vehicle(car,id,grid[id]))
+    this.cars=config.cars.map((car,id)=>vehicle(car,id,grid[id],this.trackLength*config.laps))
+    for(const c of this.cars)c.pitNext=this.course.pit?.entry??Infinity
   }
   get order(){
     return [...this.cars].sort((a,b)=>a.time-b.time || b.d-a.d || a.startTick-b.startTick || a.id-b.id)
   }
   get done(){return this.cars.every(c=>isFinite(c.time))}
   step(){
-    const laps=this.laps
+    const {laps,course,trackLength:length}=this
     if(!this.tick)this.events.emit('OnRaceStart',0,{seed:this.seed})
     const field=this.cars.filter(c=>!isFinite(c.time) && this.tick>=c.startTick)
     for(const c of field){
-      if(!c.warp || (!c.charge && (c.nextWarpLap>laps || c.d<(c.nextWarpLap-1)*length)))continue
+      if(!c.warp || (!c.charge && (c.pit||c.pitting)) || (!c.charge && !c.warpBonus && (c.nextWarpLap>laps || c.d<(c.nextWarpLap-1)*length)))continue
       if(this.order[0]===c){
         if(c.charge)this.events.emit('OnSkillEnd',this.tick,{carId:c.id,skill:'warp',reason:'cancelled'})
         c.charge=0
       }else if(!c.charge && !skillLocked(c,this)){
         // Opening the portal spends the charge, regardless of how the windup ends.
         c.warpUses++
-        while((c.nextWarpLap-1)*length<=c.d)c.nextWarpLap+=warpInterval
+        // The regular charge goes first. One from the pits waits until it is needed.
+        if(c.nextWarpLap<=laps && c.d>=(c.nextWarpLap-1)*length)while((c.nextWarpLap-1)*length<=c.d)c.nextWarpLap+=warpInterval
+        else c.warpBonus=0
         c.warpHits=0
         c.charge=chargeTicks
         this.events.emit('OnSkillCharge',this.tick,{carId:c.id,skill:'warp'})
@@ -484,9 +621,11 @@ export class Race {
     }
     for(const c of field)updateDraft(c,field,this)
     for(const c of field){
-      const bend=isBend(c.d)
+      planPit(c,this)
+      if(c.pit)continue
+      const bend=this.runway(c)<=0
       if(!bend || c.impact)c.drifting=false
-      else if(!c.curve && chooseDrift(c,field,this)){
+      else if(course.drift && !c.curve && chooseDrift(c,field,this)){
         c.drifting=true
         c.drifts++
         c.slideStart=c.x
@@ -496,11 +635,16 @@ export class Race {
     if(this.tick%30===0){
       // Cars still waiting on the staggered grid occupy their lanes too.
       const traffic=this.cars.filter(c=>!isFinite(c.time))
-      for(const c of field)steer(c,traffic,this)
+      for(const c of field)if(!c.pit)steer(c,traffic,this)
     }
     for(const c of field){
+      if(course.split(c.d)&&c.x*c.aim<=0)c.aim=Math.sign(c.x)*1.6
       c.oldD=c.d
       c.oldV=c.v
+      if(c.pit){
+        drivePit(c,this)
+        continue
+      }
       if(c.impact)c.impact--
       const base=c.spec
       const tire=tireFactors(c.tire,c.temperature)
@@ -512,14 +656,23 @@ export class Race {
       }
       c.x+=c.vx/hz
       const wasCurve=c.curve
-      c.curve=isBend(c.d)
+      c.curve=this.runway(c)<=0
       // Recompute stopping distance every tick, including during a dash.
       const brake=base.brake*tire.brake
+      const weight=gravity.g*gravity.strength
+      // Along the direction of travel: positive downhill, where it also works against the brakes.
+      const pull=-weight*Math.sin(course.pitch(c.d,c.x)),stopping=brake-pull
       let approach=Infinity
       if(!c.curve){
-        const limit=Math.sqrt(gripCapacity(c,tire.grip)*(radius+c.x))
+        const limit=Math.sqrt(gripCapacity(c,tire.grip)*course.entryRadius(c.d,c.x))
         const entry=limit*(.88+.36*risk(c,this))
-        approach=Math.sqrt(entry**2+2*brake*Math.max(0,runway(c.d)-c.v/hz))
+        // The height lost on the way there turns into speed the brakes must also remove.
+        approach=Math.sqrt(Math.max(0,entry**2+2*brake*Math.max(0,this.runway(c)-c.v/hz)-2*weight*course.drop(c.d,c.x)))
+      }
+      if(c.pitting){
+        approach=Math.min(approach,Math.sqrt(pitRules.limit**2+brake*Math.max(0,c.pitNext-c.d)))
+        // Line up behind others heading in, since the lane is one car wide.
+        if(c.pitNext-c.d<40)for(const o of field)if(o!==c && (o.pitting||o.pit==='in'))approach=Math.min(approach,queueSpeed(o,this.gap(o.d-c.d)))
       }
       if(c.dash)updateDash(c,this.dashDuration,this,approach)
       if(base.boost>1){
@@ -532,23 +685,29 @@ export class Race {
       const drive=c.dashLeft?1:1-base.lanePenalty*Math.abs(c.vx)/lateral
       // Deflation limits sustainable speed independently of collision penalties.
       const control=controlFactor(c.size,this.leakStep)
-      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top)*control*(c.boost?turboTop:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)*(c.charge?1-warpRules.slow:1)
       if(c.model==='duck')c.gust=gust(this.seed,c.id,this.tick,c.size)
       const acceleration=(base.power*(1+duckPowerPct(c,this)/100)/mass(c,this)*(1-c.gust))*turboPower*tire.grip*drive*(1+wake.acceleration*c.draft)*(c.dashLeft?dashRules.accel:1)
+      // Drag grows with speed squared, so a slope moves the balance point by the square root of the
+      // change in net push. Cars with little power for their weight feel it most. Bends are limited by grip instead.
+      const climb=Math.sqrt(Math.max(.25,1+pull/acceleration)),step=gravity.settle/hz
+      c.climb+=Math.max(-step,Math.min(step,climb-c.climb))
+      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top*c.climb)*control*(c.boost?turboTop:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)*(c.charge?1-warpRules.slow:1)
       c.earlyBrake=!c.dashLeft && c.v>approach
       if(!c.dashLeft)c.target=Math.min(c.target,approach)
-      updateGrip(c,this,tire.grip,c.v-c.target>=brake/hz,lateral)
-      const hardBrake=!c.spin && c.v-c.target>=brake/hz
+      updateGrip(c,this,tire.grip,c.v-c.target>=stopping/hz,lateral)
+      const hardBrake=!c.spin && c.v-c.target>=stopping/hz
       c.braking=hardBrake
       const traction=1-c.recovery/hz
-      if(!c.spin)c.v+=Math.max(-brake/hz,Math.min(c.target-c.v,acceleration*traction/hz))
+      const change=c.spin?pull/hz:Math.max(-stopping/hz,Math.min(c.target-c.v,(acceleration*traction+pull)/hz))
+      c.v=Math.max(0,c.v+change)
       // Charge only actual lateral travel, not the number of AI steering decisions.
       c.temperature+=heatRate(c.v,c.temperature,c.curve,!!c.dashLeft,hardBrake,c.skidding)/hz
       const rate=(c.curve?wear.curve*(c.drifting?2:1):wear.straight)+(hardBrake?wear.braking:0)
         +(c.dashLeft && !c.duckDash?wear.dash:0)+wear.lane*Math.abs(c.vx)/(lanes[1]-lanes[0])
       c.tire=Math.max(0,c.tire-rate*base.equipment.wearRate/hz)
       // Convert actual travel into centerline progress on concentric arcs.
-      c.d+=c.v/hz*(c.curve?progressScale(c.x):1)
+      c.d+=c.v/hz*course.progress(c.d,c.x)
+      passPit(c,this)
     }
     // Separating one pair may push a car against its other neighbour.
     for(let pass=0;pass<16;pass++){
@@ -561,6 +720,11 @@ export class Race {
       if(!adjusted)break
     }
     for(const c of field){
+      if(course.split(c.d)){
+        const side=c.branch||Math.sign(c.x)||1
+        c.branch=side
+        c.x=side*Math.max(c.box.width/2,side*c.x)
+      }else c.branch=0
       if(!c.tire && !c.emptyLap)c.emptyLap=Math.min(laps,1+Math.floor(c.oldD/length))
       c.acceleration=(c.v-c.oldV)*hz
       if(c.dashLeft && --c.dashLeft===0)
@@ -573,7 +737,7 @@ export class Race {
           c.charge=0
           this.events.emit('OnSkillEnd',this.tick,{carId:c.id,skill:'warp',reason:'cancelled'})
         }else if(--c.charge===0){
-          jump(c,this.cars,this.tick+1,this.seed,laps)
+          jump(c,this,this.tick+1)
           const success=c.jumpTick===this.tick+1
           if(success)this.events.emit('OnSkillActivate',this.tick,{carId:c.id,skill:'warp'})
           this.events.emit('OnSkillEnd',this.tick,{carId:c.id,skill:'warp',reason:success?'completed':'cancelled'})

@@ -16,6 +16,8 @@ export function liveStatus(c:Car,race:Race){
     add('等待起跑')
     return tags
   }
+  if(c.pit)add(c.pit==='stop'?'補胎中 '+seconds(c.pitLeft):c.pit==='in'?'進站':'出站','gain')
+  else if(c.pitting)add('準備進站','gain')
   add(c.curve?'過彎':'直線')
   if(Math.abs(c.vx)>.5)add(c.vx<0?'往內線':'往外線')
   if(c.model==='growth')add('成長 '+percent(c.growth),'model')
@@ -42,8 +44,8 @@ export function liveStatus(c:Car,race:Race){
     add('尺寸 '+percent(c.size),'model')
     add('閃避率 '+percent(1-c.size)+' · 已閃避 '+c.misses+' 次','model')
     if(race.tick-c.missTick<.7*hz)add('閃避','gain')
-    const limit=rules.nextLeak(c.hits,race.cars.length)
-    if(limit)add('再撞 '+(limit-c.hits)+' 次漏氣','model')
+    const limit=rules.nextLeak(c.hits-(c.airHits??0),race.cars.length)
+    if(limit)add('再撞 '+(limit-c.hits+(c.airHits??0))+' 次漏氣','model')
     else if(c.size<1)add('漏氣已達上限','model')
     if(c.size<1)add('漏氣減速 '+percent(1-rules.controlFactor(c.size,race.leakStep)),'bad')
     if(c.gust)add('氣流擾動 · 加速 −'+percent(c.gust),'bad')
