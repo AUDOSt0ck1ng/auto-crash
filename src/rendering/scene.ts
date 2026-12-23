@@ -14,6 +14,9 @@ import {createVehicleChassis,createJeepSpare,createComparisonWheels,vehicleDynam
 import {hz,type Race} from '../game/race'
 import {bodyShell,growthShell,findSkin,type ShellPart,modelLooks,template,type Body} from '../garage/looks'
 import {currentTrack} from '../game/track'
+import {portSection} from '../../rulesets/v26/portCourse'
+import {bridgeProfile,industrialLoop} from '../game/industrialLoop'
+import {plateauProfile} from './industrialTerrain'
 import {buildMap} from './maps'
 const {straight,radius,gridPosition,sample,isBend,runway}=currentTrack
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff']
@@ -30,10 +33,13 @@ function overview(){
   const left=w>=h ? (panel?.right??0) : 0
   const top=w<h ? (panel?.bottom??0) : 0
   const wide=w-left>=bottom-top
-  const long=straight+2*(radius+14), short=2*(radius+14)
+  const long=port?650:straight+2*(radius+14), short=port?560:2*(radius+14)
   const unit=Math.max((wide?long:short)/Math.max(1,w-left),(wide?short:long)/Math.max(1,bottom-top))
   overhead.up.set(wide?1:0,0,wide?0:-1)
-  overhead.lookAt(-radius,0,0)
+  overhead.position.set(port?-120:-radius,port?180:60,port?255:0)
+  overhead.near=port?1:45
+  overhead.far=port?220:70
+  overhead.lookAt(overhead.position.x,0,overhead.position.z)
   overhead.left=-(left+w)*unit/2
   overhead.right=overhead.left+w*unit
   overhead.top=(top+bottom)*unit/2
@@ -54,10 +60,31 @@ resize()
 window.addEventListener('resize',resize)
 
 function pose(d:number,x=0){
+  if(port){
+    const {road,distance,shift}=portSection(d,x)
+    const p=road.sample(distance,x-shift)
+    p.x+=shift
+    const {height,pitch}=road===industrialLoop.roads.bridge?bridgeProfile(distance):plateauProfile(p.z,p.x,p.yaw)
+    return {pos:new V(p.x,height+.05,p.z),yaw:p.yaw,pitch}
+  }
   const p=sample(Math.max(0,d),x)
-  return {pos:new V(p.x,0,p.z+Math.min(0,d)),yaw:p.yaw}
+  return {pos:new V(p.x,0,p.z+Math.min(0,d)),yaw:p.yaw,pitch:0}
 }
-const updateGate=await buildMap(scene,currentTrack)
+const forestScene=new T.Scene()
+const forestGate=await buildMap(forestScene,currentTrack)
+const portScene=new T.Scene()
+portScene.background=new T.Color(0x9dd8ef)
+portScene.fog=new T.Fog(0xaed9ea,250,580)
+scene.add(forestScene,portScene)
+let port=false,loading:Promise<void>|undefined
+export function loadPort(){
+  return loading??=import('./industrialA').then(async({buildIndustrialA})=>{
+    await buildIndustrialA(portScene,'race')
+  }).catch(error=>{loading=undefined;throw error})
+}
+function updateGate(count:number,view:T.Camera){
+  if(!port)forestGate(count,view)
+}
 
 const label=document.createElement('canvas')
 label.width=256
@@ -126,7 +153,7 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
     }
     if(!marks.visible)return
     marks.count=0
-    const distance=c.curve?-runway(c.d):12
+    const distance=port?0:c.curve?-runway(c.d):12
     for(const side of [-1,1]){
       for(let j=0;j<16 && j<distance;j++){
         const a=c.curve?(j+1)/radius:0
@@ -161,7 +188,7 @@ function drawOutline(line:ReturnType<typeof collisionOutline>,c:Race['cars'][num
     const d=gridPosition(c.d+c.box.length*(i/4-.5))
     for(const side of [-1,1]){
       const {pos}=pose(d,c.x+side*c.box.width/2)
-      points.setXYZ(side<0?i:9-i,pos.x,.15,pos.z)
+      points.setXYZ(side<0?i:9-i,pos.x,pos.y+.15,pos.z)
     }
   }
   points.needsUpdate=true
@@ -397,7 +424,13 @@ export function lookThumbnail(paint:Paint,restore:Paint){
 }
 let smokeRace:Race|undefined
 let angle=0
-export function render(race:Race,mode:number,id:number,zoom:number,dt:number,snap:boolean,orbit:{yaw:number,pitch:number},countdown=0,showBoxes=false){
+export function render(race:Race,mode:number,id:number,zoom:number,dt:number,snap:boolean,orbit:{yaw:number,pitch:number},countdown=0,showBoxes=false,previewPort=false){
+  port=previewPort||!!race.port
+  portScene.visible=port
+  forestScene.visible=!port
+  const environment=port?portScene:forestScene
+  scene.background=environment.background
+  scene.fog=environment.fog
   const newRace=smokeRace!==race
   if(newRace){
     for(const car of cars)car.trail(null,0)
@@ -440,9 +473,9 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     cars[i].showModel(look,distance,dt,newRace)
     cars[i].visual.update?.(c,race.tick,time,dt,i)
     cars[i].steam(race.tick/hz,c.v,c.growth??0)
-    const {pos,yaw}=pose(distance,T.MathUtils.lerp(c.x,4.8-i*3.2,coast))
+    const {pos,yaw,pitch}=pose(distance,T.MathUtils.lerp(c.x,4.8-i*3.2,coast))
     root.position.copy(pos)
-    root.rotation.y=yaw
+    root.rotation.set(-pitch,yaw,0,'YXZ')
     const chassis=cars[i].chassis
     const yawOffset=c.skidding ? -.55*c.slip+.06*Math.sin(time*24)
       : c.drifting ? -.38 : Math.atan2(c.vx,Math.max(20,c.v))
@@ -453,7 +486,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
       +motion.wallLift*Math.max(0,1-(race.tick-c.wallTick)/motion.wallTicks)
       +motion.impactLift*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
     cars[i].shadow.lift(body.position.y)
-    body.rotation.z=T.MathUtils.damp(body.rotation.z,isBend(c.d)?motion.roll:0,motion.rollDamping,dt)
+    body.rotation.z=T.MathUtils.damp(body.rotation.z,(port?c.curve:isBend(c.d))?motion.roll:0,motion.rollDamping,dt)
     const dash=c.dashLeft && !race.done && !Number.isFinite(c.time)
       ? T.MathUtils.smoothstep(Math.min(race.dashDuration-c.dashLeft,c.dashLeft)/hz,0,.18):0
     cars[i].dash.draw(dash,time)
@@ -467,10 +500,10 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     camera.fov=48
     const scale=Math.max(1,1.36/aspect)
     const center=race.cars.reduce((sum,c)=>sum+c.d,0)/race.cars.length
-    const {pos,yaw}=pose(center)
+    const {pos,yaw}=port?pose(race.cars[id].d,race.cars[id].x):pose(center)
     camera.position.set(Math.min(8,8/scale),6,15).multiplyScalar(scale)
       .applyAxisAngle(new V(0,1,0),yaw).add(pos)
-    camera.lookAt(pos.x,-2.6*scale,pos.z)
+    camera.lookAt(pos.x,pos.y-2.6*scale,pos.z)
   }else if(mode===2){
     updateGate(countdown,overhead)
     return overview()
@@ -490,8 +523,9 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     camera.lookAt(car.position.clone().add(new V(0,1,lead).applyAxisAngle(axis,angle)))
   }
   if(countdown>0 && mode===1 && !orbit.yaw && !orbit.pitch){
-    camera.position.set(0,5,-straight/2-16)
-    camera.lookAt(0,2.7,-straight/2)
+    const gridZ=port?30:-straight/2
+    camera.position.set(0,5,gridZ-16)
+    camera.lookAt(0,2.7,gridZ)
     camera.fov=Math.max(48,2*Math.atan(10/(15*aspect))*180/Math.PI)
   }
   updateGate(countdown,camera)

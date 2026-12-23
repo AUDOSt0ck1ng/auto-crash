@@ -1,8 +1,9 @@
+import {portLength} from '../../rulesets/v26/portCourse'
 import {currentTrack} from '../game/track'
 import {Race,draw,solo,equipmentSeed,hz,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
 import {duckDashRegen} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
-import {colors,applyPaint} from '../rendering/scene'
+import {colors,applyPaint,loadPort} from '../rendering/scene'
 import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 import {modelIds} from '../game/modelIds'
 import {formatLoss,modelCatalog,skinsFor} from './looks'
@@ -27,10 +28,13 @@ const icons=[
 'M22 35A15 15 0 1 1 35 20V33H28V21A8 8 0 1 0 20 29ZM19 17a3 3 0 1 0 1 6a3 3 0 1 0-1-6']
 const carModels:CarConfig['model'][]=['standard','standard','duck','standard']
 let carCount=maxCars,lapCount=defaultLaps
+let port=false
+export let portPreview=false
 const skills:CarConfig['skill'][]=['warp']
 const choices=[undefined,'warp','dash'] as const
 function configured(seed:number,part:number){
   const config=solo(seed,part,carCount,lapCount)
+  if(port)config.track='industrial-a'
   config.cars.forEach((car,i)=>{
     car.model=carModels[i]
     car.skill=skills[i]
@@ -141,7 +145,7 @@ export function cruise(dt:number){
   for(const c of race.cars){
     const rate=.65+.09*c.id
     const phase=cruiseTime*rate+phases[c.id]
-    c.d=straight+18*cruiseTime+4*Math.sin(phase)
+    c.d=(portPreview?30:straight)+18*cruiseTime+4*Math.sin(phase)
     c.v=18+4*rate*Math.cos(phase)
     c.vx=.24*Math.cos(phase*.8)
     c.x=c.aim+.3/rate*Math.sin(phase*.8)
@@ -176,10 +180,14 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         <details><summary>詳細數據</summary><div id="modelMore"></div></details>
         <button id="paint" aria-haspopup="dialog" title="格納庫">${ui.wrench}<span>格納庫</span></button>
       </div>
-      <div class="trackChip">${ui.pin}<span><small>賽道</small>${currentTrack.name}<span class="value">${Math.round(currentTrack.length)} m</span></span></div>
     </div>
     <section class="tray"><div class="label"><strong>選擇一個零件</strong><button id="refresh">${ui.refresh}免費刷新</button></div>
     <div class="cards"></div>
+    <div class="trackChoices" role="group" aria-label="選擇賽道">
+      <span>${ui.pin}賽道</span>
+      <button data-track="forest">${currentTrack.name}<small>${Math.round(currentTrack.length)} m</small></button>
+      <button data-track="industrial-a">A 工業港<small>${Math.round(portLength)} m</small></button>
+    </div>
     <div class="actions"><button id="team" aria-haspopup="dialog"></button>
     <button class="go" disabled>開始比賽${ui.go}</button></div></section>
   </div></div>
@@ -217,8 +225,27 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     noticeBox.showModal()
   }
   const picker=dialog.querySelector<HTMLInputElement>('#lapCount')!
+  const trackButtons=main.querySelectorAll<HTMLButtonElement>('[data-track]')
   const showLaps=()=>{picker.value=String(lapCount)}
-  showLaps()
+  const selectTrack=()=>{
+    for(const button of trackButtons){
+      button.setAttribute('aria-pressed',String(port===(button.dataset.track==='industrial-a')))
+    }
+    showLaps()
+    portPreview=false
+    if(port)void loadPort().then(()=>{portPreview=port}).catch(()=>{
+      if(!port||!dialog.isConnected)return
+      port=false
+      selectTrack()
+      notice('工業港載入失敗，請重新選擇賽道')
+    })
+    updateGrid()
+  }
+  for(const button of trackButtons)button.onclick=()=>{
+    port=button.dataset.track==='industrial-a'
+    selectTrack()
+  }
+  selectTrack()
   picker.oninput=()=>{picker.value=picker.value.replace(/\D/g,'')}
   picker.onchange=()=>{
     const laps=Number(picker.value)

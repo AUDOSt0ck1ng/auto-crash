@@ -222,9 +222,9 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
       play('overtake_whoosh',.38*level)
       lastPass=race.tick
     }
-    const lap=Math.floor(race.cars[0].d/length)
+    const lap=Math.floor(race.cars[0].d/(race.trackLength??length))
     if(isFinite(race.cars[0].time) && !isFinite(previous[0].time))play('finish',.48)
-    else if(lap>Math.floor(previous[0].d/length))
+    else if(lap>Math.floor(previous[0].d/(race.trackLength??length)))
       play(lap===race.laps-1?'final_lap':'lap_complete',.48)
   }
   if(!muted && !document.hidden && race.cars.some((c,i)=>c.size<previous[i]?.size)){

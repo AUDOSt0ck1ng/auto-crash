@@ -1,0 +1,78 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {industrialA as a} from '../src/game/industrialA.ts'
+
+import {bridgeProfile,bridgeRise,rampLength,industrialLoop} from '../src/game/industrialLoop.ts'
+
+const r=a.roads
+function connects(first,second){
+  const p=first.sample(first.length),q=second.sample(0)
+  assert.deepEqual([p.x,p.z],[q.x,q.z])
+  assert.ok(Math.cos(p.yaw-q.yaw)>Math.cos(.05))
+}
+test('A branches join the same open entry and exit, including the jump',()=>{
+  for(const path of [...Object.values(a.branches).map(branch=>[branch]),a.shortcut]){
+    const chain=[r.entry,...path,r.approach]
+    for(let i=1;i<chain.length;i++)connects(chain[i-1],chain[i])
+  }
+  for(const road of [r.pit,r.main]){
+    connects(r.approach,road)
+    connects(road,r.departure)
+  }
+  assert.equal(a.exit.z,510)
+  assert.equal(a.jump.length,50)
+  assert.ok(a.shortcut.reduce((l,s)=>l+s.length,0)<r.middle.length)
+})
+test('A sample stays on the module and uses the forest lateral convention',()=>{
+  assert.deepEqual(r.entry.sample(-1,3),{x:3,z:0,yaw:0})
+  assert.deepEqual(r.departure.sample(999),a.exit)
+  for(const road of Object.values(r)){
+    for(let i=0;i<road.length;i++){
+      const p=road.sample(i),q=road.sample(i,7)
+      assert.ok(Math.abs(Math.hypot(p.x-q.x,p.z-q.z)-7)<1e-8)
+    }
+  }
+})
+
+test('A laps cross the bridge once, bypass closed links and return to the grid',()=>{
+  const {roads,closed,laps}=industrialLoop
+  for(const lap of laps){
+    assert.equal(lap.filter(s=>s===roads.bridge).length,1)
+    assert.ok(lap.every(s=>!Object.values(closed).includes(s)))
+    for(let i=0;i<lap.length;i++)connects(lap[i],lap[(i+1)%lap.length])
+    assert.equal(lap.filter(s=>s===roads.entry).length,1)
+  }
+  connects(roads.approach,closed.toB)
+  connects(closed.departureB,closed.beyondB)
+})
+
+test('bridge deck meets level banks and vehicle pitch follows the slope',()=>{
+  const {length}=industrialLoop.roads.bridge
+  for(const d of [0,length])assert.deepEqual(bridgeProfile(d),{height:0,pitch:0})
+  assert.equal(bridgeProfile(length/2).height,bridgeRise)
+  for(let d=1;d<length;d++){
+    const {height,pitch}=bridgeProfile(d)
+    const grade=(bridgeProfile(d+.01).height-bridgeProfile(d-.01).height)/.02
+    assert.ok(Math.abs(Math.tan(pitch)-grade)<.0002)
+    if(d>=rampLength&&d<=length-rampLength)assert.deepEqual({height,pitch},{height:bridgeRise,pitch:0})
+    assert.ok(Math.abs(bridgeProfile(length-d).height-height)<1e-9)
+    assert.ok(height>0&&height<=bridgeRise)
+  }
+})
+
+import {plateauHeight,plateauProfile} from '../src/rendering/industrialTerrain.ts'
+
+test('the full width of each branch and the jump are on the plateau',()=>{
+  for(const road of [...Object.values(a.branches),a.jump]){
+    for(let i=0;i<=Math.ceil(road.length);i++){
+      for(const offset of [-7.5,0,7.5]){
+        const p=road.sample(i,offset)
+        assert.ok(Math.abs(plateauHeight(p.z,p.x)-13)<.01)
+      }
+    }
+  }
+  assert.ok(plateauProfile(110,0,0).pitch>0)
+  assert.ok(plateauProfile(390,0,0).pitch<0)
+  assert.equal(plateauHeight(30,0),0)
+  assert.equal(plateauHeight(449,-112),0)
+})

@@ -31,3 +31,9 @@
 | roadCornerLarger | −2.5,2.5 | 2.5 | 5π/4 | 54.35 m |
 
 原場 132 m 直線、36 m 半徑、15 m 鋪面。按寬度放大約 21.74 倍無法同時對齊彎道。若未來使用原生 Large 模組搭建新圖，可考慮 24 倍，半徑 36 m、路寬約 16.56 m，需重新設計路緣和接縫。本圖保留程序生成道路、紅白路緣、格線、護欄與山景。維修區改用遊戲標準型車身、統一藍色的開放維修棚與工具櫃。自製品牌拱門、燈號、路牌、輪胎牆、灌木及石頭。沒有使用 Nature Kit 或 Starter Kit。
+
+## 工業區街區預覽
+
+[industrial](industrial/) 使用 Kenney City Kit Industrial 2.0 的廠房、貨櫃、水塔、煙囪與儲槽，附原包共用貼圖及 [CC0 授權](industrial/License.txt)。
+
+[roads](roads/) 使用 Kenney City Kit Roads 2.2 的直路、彎道、丁字路口、行人穿越道與道路終點，附共用貼圖及 [CC0 授權](roads/License.txt)。

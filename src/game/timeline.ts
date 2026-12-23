@@ -35,7 +35,7 @@ export function timeline(sim:Simulator,config:RaceConfig,names:string[]):Timelin
     const first=race.order[0].id
     if(first!==leader && !race.done)add(race.tick,'pass',weights.lead,`${names[first]} 搶下領先`)
     leader=first
-    const now=Math.min(race.laps-1,Math.floor(Math.max(...race.cars.map(c=>c.d))/sim.length))
+    const now=Math.min(race.laps-1,Math.floor(Math.max(...race.cars.map(c=>c.d))/(race.trackLength??sim.length)))
     if(now>lap){
       lap=now
       laps.push({lap:lap+1,t:seconds(race.tick)})

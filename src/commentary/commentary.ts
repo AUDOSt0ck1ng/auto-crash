@@ -42,7 +42,7 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
   while(!race.done){
     race.step()
     const lead=Math.max(...race.cars.map(c=>c.d))
-    const now=Math.min(race.laps,Math.floor(lead/sim.length))
+    const now=Math.min(race.laps,Math.floor(lead/(race.trackLength??sim.length)))
     if(now>lap){
       lap=now
       lapOrder.push({lap,order:race.order.map(c=>names[c.id])})
@@ -50,7 +50,7 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
   }
   events.sort((a,b)=>a.t-b.t)
   const order=race.order
-  return {laps:race.laps,trackLength:Math.round(sim.length),
+  return {laps:race.laps,trackLength:Math.round((race.trackLength??sim.length)),
     duration:round(Math.max(...order.map(c=>c.time))),
     cars:config.cars.map((car,id)=>({id,name:names[id],model:modelName(car.model),...car.skill?{skill:skillNames[car.skill]}:{}})),
     // Grid boxes 1 to 4, left to right as the start camera sees them. Older races use car order.
