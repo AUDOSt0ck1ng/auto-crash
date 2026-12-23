@@ -1,3 +1,4 @@
+import {reviewSkin} from './reviewSkin'
 import {populateRiders,readRider} from './riders'
 import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
@@ -59,6 +60,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
           <select id="lookModel"></select>
           <div class="lookHeading">
             <label for="lookChoice">造型</label>
+            <button id="inspectLook">檢查與優化</button>
             <button id="importLook">匯入造型</button>
           </div>
           <select id="lookChoice" aria-label="預覽造型"></select>
@@ -66,6 +68,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
           <select id="riderChoice"></select>
           <p></p>
           <a id="lookSource" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>
+          <input id="inspectFile" type="file" accept=".json,application/json" hidden>
           <input id="lookFile" type="file" accept=".json,application/json" hidden>
           <div class="lookMeta">
             <small></small>
@@ -232,6 +235,19 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     views[1].click()
     void cards.receive(raw)
   })
+  const inspectFile=dialog.querySelector<HTMLInputElement>('#inspectFile')!
+  el('#inspectLook').onclick=()=>inspectFile.click()
+  inspectFile.onchange=async()=>{
+    const file=inspectFile.files?.[0]
+    inspectFile.value=''
+    if(!file)return
+    message.textContent=''
+    try{
+      await reviewSkin(file,paint,()=>dialog.open&&tab===2)
+    }catch(error){
+      message.textContent=error instanceof SyntaxError?'JSON 語法錯誤，請檢查引號、括號或逗號。':String(error)
+    }
+  }
   el('#importLook').onclick=()=>lookFile.click()
   lookFile.onchange=async()=>{
     const file=lookFile.files?.[0],target=card

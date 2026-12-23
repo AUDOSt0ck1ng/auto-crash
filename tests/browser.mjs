@@ -88,6 +88,17 @@ try{
     assert.equal(await page.locator('#downloadLook').count(),0)
     const duckLook={version:1,revision:1,id:'sunny',name:'Sunny',model:'duck',body:'duck',
       paintable:['body','rim','bill'],defaults:{body:'#ffcc08',rim:'#ffffff',bill:'#ff5519'}}
+    const previousLook=await page.inputValue('#lookChoice')
+    await page.click('#inspectLook')
+    await page.setInputFiles('#inspectFile',{name:'check.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify({...duckLook,defaults:{body:'ABC'}}))})
+    await page.waitForFunction(()=>globalThis.document.querySelector('.skinReview img')?.naturalWidth>0)
+    assert.match(await page.innerText('.skinReview'),/#aabbcc/)
+    const [optimizedFile]=await Promise.all([page.waitForEvent('download'),page.click('.skinReview [type=button]')])
+    assert.equal(JSON.parse(await readFile(await optimizedFile.path(),'utf8')).defaults.body,'#aabbcc')
+    await page.click('.skinReview [autofocus]')
+    assert.equal(await page.inputValue('#lookChoice'),previousLook)
+    assert.equal(await storedSkin(page,duckLook.id),undefined)
     await page.setInputFiles('#lookFile',{name:'sunny.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(duckLook))})
     await page.locator('#lookChoice option[value=sunny]').waitFor({state:'attached'})
     assert.equal(await page.inputValue('#lookChoice'),'sunny')

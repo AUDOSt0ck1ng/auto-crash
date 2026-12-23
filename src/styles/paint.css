@@ -65,7 +65,12 @@ main:has(#paintEditor[open])>:not(#paintEditor){visibility:hidden}
 .looks small,.catalog>[role=status]{display:block;line-height:1.6}
 .looks small{color:var(--muted)}
 .lookHeading,.lookMeta{display:flex;align-items:center}
-.lookHeading #importLook{margin-left:auto;padding:4px 10px;font-size:13px}
+.lookHeading{flex-wrap:wrap;gap:6px}
+.lookHeading label{margin-right:auto}
+.skinReview img{width:100%;border-radius:var(--radius-sm);margin-top:10px}
+.skinReview ul{padding-left:20px;line-height:1.6}
+.skinReview .paintRow{margin-top:16px}
+.lookHeading button{padding:4px 10px;font-size:13px}
 .lookMeta{justify-content:space-between;gap:8px}
 .looks #removeLook{flex:none;color:var(--bad);border:0;background:none;padding:4px 0}
 .looks #removeLook:hover{text-decoration:underline}
