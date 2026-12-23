@@ -83,9 +83,20 @@ test('starter train has five rolling axles and fits its collision envelope',()=>
   const {min,max}=shell.bounds.setFromObject(shell.mesh,true)
   assert.ok(max.x-min.x>3.09 && max.x-min.x<=3.10)
   assert.ok(max.z-min.z>7.75 && max.z-min.z<=7.8)
-  shell.roll(1)
-  assert.equal(new Set(growthShell.filter(p=>p.motion).map(p=>p.at[2])).size,5)
-  assert.ok(shell.mesh.children.every(child=>child.rotation.x>0))
+  const moving=growthShell.filter(p=>p.motion)
+  const wheels=moving.filter(p=>p.motion.kind==='wheel')
+  assert.equal(new Set(wheels.map(p=>p.at[2])).size,5)
+  const rod=shell.mesh.children[moving.findIndex(p=>p.motion.kind==='couplingRod')]
+  for(const angle of [0,Math.PI/2,Math.PI,3*Math.PI/2,2*Math.PI]){
+    shell.roll(.75*angle)
+    assert.equal(rod.rotation.x,0)
+    assert.ok(Math.abs(rod.position.y-(.75-.428*Math.sin(angle)))<1e-6)
+    assert.ok(Math.abs(rod.position.z-(.06+.428*Math.cos(angle)))<1e-6)
+    for(const wheel of wheels){
+      const mesh=shell.mesh.children[moving.indexOf(wheel)]
+      assert.equal(mesh.rotation.x,.75*angle/wheel.motion.radius)
+    }
+  }
   shell.dispose()
 })
 

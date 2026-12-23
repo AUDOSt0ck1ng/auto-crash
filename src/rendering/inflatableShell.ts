@@ -7,21 +7,26 @@ import type {Paint} from '../garage/paint'
 function loft(parts:ShellPart[]){
   const vertices:number[]=[],indices:number[]=[],zones:ShellPart['rings'][number][4][]=[]
   const point=new T.Vector3()
-  for(const {at,rotate,mirror,rings,sides} of parts){
+  for(const {at,rotate,mirror,rings,sides,smoothSides,outline} of parts){
     // Duplicate polygon corners so adjacent faces have independent normals.
-    const steps=sides?sides*2:32
+    const corners=outline?.length??sides
+    const steps=corners?corners*2:smoothSides??32
     const rotation=new T.Euler(...rotate)
     for(const side of mirror?[1,-1]:[1]){
       for(const [row,[y,z,rx,rz,zone]] of rings.entries()){
         const start=vertices.length/3
         for(let i=0;i<steps;i++){
           zones.push(zone)
-          const angle=side*(sides?Math.ceil(i/2)/sides:i/steps)*2*Math.PI
-          point.set(rx*Math.cos(angle),y,z+rz*Math.sin(angle)).applyEuler(rotation)
+          const corner=Math.ceil(i/2)
+          const angle=side*(corners?corner/corners:i/steps)*2*Math.PI
+          const vertex=outline?.[(outline.length+side*corner)%outline.length]
+          point.set(rx*(vertex?.[0]??Math.cos(angle)),y,z+rz*(vertex?.[1]??Math.sin(angle))).applyEuler(rotation)
           vertices.push(side*(point.x+at[0]),point.y+at[1],point.z+at[2])
-          if(row && (!sides || i%2===0)){
+          if(row && (!corners || i%2===0)){
             const a=start+i,b=start+(i+1)%steps
-            indices.push(a-steps,a,b-steps,b-steps,a,b)
+            // At a pointed end only one triangle of the quad has area.
+            if(rings[row-1][2]||rings[row-1][3])indices.push(a-steps,a,b-steps)
+            if(rx||rz)indices.push(b-steps,a,b)
           }
         }
       }
@@ -79,6 +84,16 @@ function movingPart(part:ShellPart,motion:NonNullable<ShellPart['motion']>){
     const mesh=source.mesh
     mesh.position.set(0,y,z)
     return {...source,roll(distance:number){mesh.rotation.x=distance/motion.radius}}
+  }
+  if(motion.kind==='couplingRod'){
+    // The crank pins start along +Z and orbit the axle together.
+    const {radius,offset}=motion
+    function roll(distance:number){
+      const angle=distance/radius
+      source.mesh.position.set(0,y-offset*Math.sin(angle),z+offset*Math.cos(angle))
+    }
+    roll(0)
+    return {...source,roll}
   }
   const {count,radius,halfLength}=motion
   const mesh=new T.InstancedMesh(geometry,material,count)
