@@ -14,11 +14,10 @@ import {createVehicleChassis,createJeepSpare,createComparisonWheels,vehicleDynam
 import {hz,type Race} from '../game/race'
 import {bodyShell,growthShell,findSkin,type ShellPart,modelLooks,template,type Body} from '../garage/looks'
 import {currentTrack} from '../game/track'
-import {portSection} from '../../rulesets/v26/portCourse'
-import {bridgeProfile,industrialLoop} from '../game/industrialLoop'
-import {plateauProfile} from './industrialTerrain'
+import {forestCourse,type Course} from '../../rulesets/v26/course'
+import {portCourse} from '../../rulesets/v26/portCourse'
 import {buildMap} from './maps'
-const {straight,radius,gridPosition,sample,isBend,runway}=currentTrack
+const {straight,radius,gridPosition,isBend,runway}=currentTrack
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff']
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,antialias:true})
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(54,1,.08,600)
@@ -60,15 +59,9 @@ resize()
 window.addEventListener('resize',resize)
 
 function pose(d:number,x=0){
-  if(port){
-    const {road,distance,shift}=portSection(d,x)
-    const p=road.sample(distance,x-shift)
-    p.x+=shift
-    const {height,pitch}=road===industrialLoop.roads.bridge?bridgeProfile(distance):plateauProfile(p.z,p.x,p.yaw)
-    return {pos:new V(p.x,height+.05,p.z),yaw:p.yaw,pitch}
-  }
-  const p=sample(Math.max(0,d),x)
-  return {pos:new V(p.x,0,p.z+Math.min(0,d)),yaw:p.yaw,pitch:0}
+  const p=course.pose(d,x)
+  // The port road is drawn slightly above its ground.
+  return {pos:new V(p.x,p.height+(port?.05:0),p.z),yaw:p.yaw,pitch:p.pitch}
 }
 const forestScene=new T.Scene()
 const forestGate=await buildMap(forestScene,currentTrack)
@@ -76,7 +69,7 @@ const portScene=new T.Scene()
 portScene.background=new T.Color(0x9dd8ef)
 portScene.fog=new T.Fog(0xaed9ea,250,580)
 scene.add(forestScene,portScene)
-let port=false,loading:Promise<void>|undefined
+let port=false,course:Course=forestCourse,loading:Promise<void>|undefined
 export function loadPort(){
   return loading??=import('./industrialA').then(async({buildIndustrialA})=>{
     await buildIndustrialA(portScene,'race')
@@ -425,7 +418,9 @@ export function lookThumbnail(paint:Paint,restore:Paint){
 let smokeRace:Race|undefined
 let angle=0
 export function render(race:Race,mode:number,id:number,zoom:number,dt:number,snap:boolean,orbit:{yaw:number,pitch:number},countdown=0,showBoxes=false,previewPort=false){
-  port=previewPort||!!race.port
+  // Rulesets before 26 have no course. They all ran on the forest oval.
+  course=previewPort?portCourse:race.course??forestCourse
+  port=course.id===portCourse.id
   portScene.visible=port
   forestScene.visible=!port
   const environment=port?portScene:forestScene

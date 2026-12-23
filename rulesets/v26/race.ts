@@ -1,14 +1,16 @@
-import {portLength,portProfile,splitAt} from './portCourse.ts'
+import {courseOf,type TrackId} from './courses.ts'
+import type {Course} from './course.ts'
+import {gravity} from './gravity.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
-import {radius,half,length,forest,lanes,gap,runway,isBend,progressScale} from './track.ts'
+import {radius,half,length,forest,lanes,gap,runway,isBend} from './track.ts'
 export {straight,radius,half,length} from './track.ts'
 export const hz = 120, laps = forest.defaultLaps, maxLaps = 30
 const wake={range:32, width:2.8, speed:.10, acceleration:.20, hold:1.4, fade:1}
 export const ruleset=26
-export type RaceConfig = {track?:'industrial-a',version:13|14|15|16|17|18|19|20|21|22|23|24|25|typeof ruleset, grid?:number[], laps:number, seed:number, cars:CarConfig[]}
+export type RaceConfig = {track?:TrackId,version:13|14|15|16|17|18|19|20|21|22|23|24|25|typeof ruleset, grid?:number[], laps:number, seed:number, cars:CarConfig[]}
 export function random(seed:number){
   return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
@@ -74,7 +76,7 @@ function vehicle(config:CarConfig,id:number,slot:number){
     size:1,misses:0,missTick:-hz,leakTick:-hz,kick:0,gust:0,
     dash:config.skill==='dash',duckDash,dashRegen:duckDash?duckDashRegen:dashRules.regen,energy:0,dashLeft:0,dashCount:0,dashTicks:0,hitCooldown:0,
     warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
-    branch:0,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
+    branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
 type Car=ReturnType<typeof vehicle>
 export function duckPowerPct(c:Car,race:Race){
@@ -126,8 +128,8 @@ function jump(c:Car,race:Race,tick:number){
       if(Math.abs(x)>c.edge)continue
       const d=target-back-(12-Math.sqrt(144-dx*dx))
       if(d<=c.d)continue
-      const branch=race.port&&splitAt(d)?Math.sign(x):0
-      if(race.port&&splitAt(d)&&Math.abs(x)<c.box.width/2)continue
+      const branch=race.course.split(d)?Math.sign(x):0
+      if(race.course.split(d)&&Math.abs(x)<c.box.width/2)continue
       if(field.some(o=>o!==c && Math.abs(race.gap(o.d-d))<6 && Math.abs(o.x-x)<Math.max(3,separation(c,o))))continue
       c.entryD=c.d
       c.entryX=c.x
@@ -188,8 +190,7 @@ function resetSlide(c:Car){
 }
 function updateGrip(c:Car,race:Race,grip:number,braking:boolean,lateral:number){
   c.capacity=gripCapacity(c,grip)
-  const profile=race.port?portProfile(c.d,c.x):undefined
-  const turnRadius=profile?Math.max(6,1/Math.abs(profile.curvature||.001)-Math.sign(profile.curvature)*(c.x-profile.shift)):radius+c.x
+  const turnRadius=race.course.turnRadius(c.d,c.x),outward=race.course.outward(c.d,c.x)
   const corner=c.curve?c.v**2/turnRadius:0
   const steering=Math.abs(c.vx)/lateral
   c.demand=corner*(c.drifting?1.12:1)+(braking?4:0)+steering*Math.min(6,c.v*.16)
@@ -225,13 +226,13 @@ function updateGrip(c:Car,race:Race,grip:number,braking:boolean,lateral:number){
   if(c.skidding){
     c.slipTicks++
     c.target=c.spin?0:Math.min(c.target,Math.sqrt(c.capacity*turnRadius)*.6)
-    const direction=c.curve?(profile?-Math.sign(profile.curvature):1):Math.sign(c.sideSpeed || c.vx || 1)
+    const direction=c.curve?outward:Math.sign(c.sideSpeed || c.vx || 1)
     if(!c.spin)c.sideSpeed+=direction*22*c.slip/hz
   }
   if(c.spin){
     // In track coordinates an unsteered car slides outward as the road curves.
     if(c.curve){
-      const angle=c.v/turnRadius/hz*(profile?-Math.sign(profile.curvature):1)
+      const angle=c.v/turnRadius/hz*outward
       const v=c.v*Math.cos(angle)-c.sideSpeed*Math.sin(angle)
       c.sideSpeed=c.v*Math.sin(angle)+c.sideSpeed*Math.cos(angle)
       c.v=Math.max(0,v)
@@ -281,7 +282,7 @@ function steer(c:Car,field:Car[],race:Race){
   let best=Infinity
   const inside=race.runway(c)<58
   for(const lane of lanes){
-    if(race.port&&splitAt(c.d)&&lane*c.x<0)continue
+    if(race.course.split(c.d)&&lane*c.x<0)continue
     const move=Math.abs(lane-c.x)
     if(move>3.6)continue
     let cost=move*.32+(inside?lane:Math.abs(lane)*.45)
@@ -458,17 +459,16 @@ export class Race {
   cars: Car[]
   readonly laps:number
   readonly version:RaceConfig["version"]
-  readonly port:boolean
+  readonly course:Course
   readonly trackLength:number
-  gap(d:number){return this.port?d-Math.round(d/portLength)*portLength:gap(d)}
-  runway(c:Car){return this.port?portProfile(c.d,c.x).runway:runway(c.d)}
+  gap(d:number){return this.course.gap(d)}
+  runway(c:Car){return this.course.runway(c.d,c.x)}
   separated(a:Car,b:Car){
-    return this.port&&splitAt(a.d)&&splitAt(b.d)&&a.x*b.x<0
+    return a.x*b.x<0&&this.course.split(a.d)&&this.course.split(b.d)
   }
   constructor(config:RaceConfig){
-    this.port=config.track==='industrial-a'
-    if(config.track!==undefined&&!this.port)throw new RangeError('Invalid circuit')
-    this.trackLength=this.port?portLength:length
+    this.course=courseOf(config.track)
+    this.trackLength=this.course.length
     this.version=config.version
     if(config.version!==ruleset)throw new RangeError('Incompatible race config')
     if(!Number.isInteger(config.laps)||config.laps<1||config.laps>maxLaps)throw new RangeError('Invalid lap count')
@@ -486,7 +486,7 @@ export class Race {
   }
   get done(){return this.cars.every(c=>isFinite(c.time))}
   step(){
-    const laps=this.laps,length=this.trackLength
+    const {laps,course,trackLength:length}=this
     if(!this.tick)this.events.emit('OnRaceStart',0,{seed:this.seed})
     const field=this.cars.filter(c=>!isFinite(c.time) && this.tick>=c.startTick)
     for(const c of field){
@@ -507,7 +507,7 @@ export class Race {
     for(const c of field){
       const bend=this.runway(c)<=0
       if(!bend || c.impact)c.drifting=false
-      else if(!this.port && !c.curve && chooseDrift(c,field,this)){
+      else if(course.drift && !c.curve && chooseDrift(c,field,this)){
         c.drifting=true
         c.drifts++
         c.slideStart=c.x
@@ -520,7 +520,7 @@ export class Race {
       for(const c of field)steer(c,traffic,this)
     }
     for(const c of field){
-      if(this.port&&splitAt(c.d)&&c.x*c.aim<=0)c.aim=Math.sign(c.x)*1.6
+      if(course.split(c.d)&&c.x*c.aim<=0)c.aim=Math.sign(c.x)*1.6
       c.oldD=c.d
       c.oldV=c.v
       if(c.impact)c.impact--
@@ -537,11 +537,15 @@ export class Race {
       c.curve=this.runway(c)<=0
       // Recompute stopping distance every tick, including during a dash.
       const brake=base.brake*tire.brake
+      const weight=gravity.g*gravity.strength
+      // Along the direction of travel: positive downhill, where it also works against the brakes.
+      const pull=-weight*Math.sin(course.pitch(c.d,c.x)),stopping=brake-pull
       let approach=Infinity
       if(!c.curve){
-        const limit=Math.sqrt(gripCapacity(c,tire.grip)*(radius+c.x))
+        const limit=Math.sqrt(gripCapacity(c,tire.grip)*course.entryRadius(c.d,c.x))
         const entry=limit*(.88+.36*risk(c,this))
-        approach=Math.sqrt(entry**2+2*brake*Math.max(0,this.runway(c)-c.v/hz))
+        // The height lost on the way there turns into speed the brakes must also remove.
+        approach=Math.sqrt(Math.max(0,entry**2+2*brake*Math.max(0,this.runway(c)-c.v/hz)-2*weight*course.drop(c.d,c.x)))
       }
       if(c.dash)updateDash(c,this.dashDuration,this,approach)
       if(base.boost>1){
@@ -554,27 +558,28 @@ export class Race {
       const drive=c.dashLeft?1:1-base.lanePenalty*Math.abs(c.vx)/lateral
       // Deflation limits sustainable speed independently of collision penalties.
       const control=controlFactor(c.size,this.leakStep)
-      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top)*control*(c.boost?turboTop:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)*(c.charge?1-warpRules.slow:1)
       if(c.model==='duck')c.gust=gust(this.seed,c.id,this.tick,c.size)
       const acceleration=(base.power*(1+duckPowerPct(c,this)/100)/mass(c,this)*(1-c.gust))*turboPower*tire.grip*drive*(1+wake.acceleration*c.draft)*(c.dashLeft?dashRules.accel:1)
+      // Drag grows with speed squared, so a slope moves the balance point by the square root of the
+      // change in net push. Cars with little power for their weight feel it most. Bends are limited by grip instead.
+      const climb=Math.sqrt(Math.max(.25,1+pull/acceleration)),step=gravity.settle/hz
+      c.climb+=Math.max(-step,Math.min(step,climb-c.climb))
+      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top*c.climb)*control*(c.boost?turboTop:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)*(c.charge?1-warpRules.slow:1)
       c.earlyBrake=!c.dashLeft && c.v>approach
       if(!c.dashLeft)c.target=Math.min(c.target,approach)
-      updateGrip(c,this,tire.grip,c.v-c.target>=brake/hz,lateral)
-      const hardBrake=!c.spin && c.v-c.target>=brake/hz
+      updateGrip(c,this,tire.grip,c.v-c.target>=stopping/hz,lateral)
+      const hardBrake=!c.spin && c.v-c.target>=stopping/hz
       c.braking=hardBrake
       const traction=1-c.recovery/hz
-      if(!c.spin)c.v+=Math.max(-brake/hz,Math.min(c.target-c.v,acceleration*traction/hz))
+      const change=c.spin?pull/hz:Math.max(-stopping/hz,Math.min(c.target-c.v,(acceleration*traction+pull)/hz))
+      c.v=Math.max(0,c.v+change)
       // Charge only actual lateral travel, not the number of AI steering decisions.
       c.temperature+=heatRate(c.v,c.temperature,c.curve,!!c.dashLeft,hardBrake,c.skidding)/hz
       const rate=(c.curve?wear.curve*(c.drifting?2:1):wear.straight)+(hardBrake?wear.braking:0)
         +(c.dashLeft && !c.duckDash?wear.dash:0)+wear.lane*Math.abs(c.vx)/(lanes[1]-lanes[0])
       c.tire=Math.max(0,c.tire-rate*base.equipment.wearRate/hz)
       // Convert actual travel into centerline progress on concentric arcs.
-      if(this.port){
-        const p=portProfile(c.d,c.x)
-        const arc=Math.max(.55,1-p.curvature*(c.x-p.shift))
-        c.d+=c.v/hz*p.scale/arc
-      }else c.d+=c.v/hz*(c.curve?progressScale(c.x):1)
+      c.d+=c.v/hz*course.progress(c.d,c.x)
     }
     // Separating one pair may push a car against its other neighbour.
     for(let pass=0;pass<16;pass++){
@@ -587,11 +592,11 @@ export class Race {
       if(!adjusted)break
     }
     for(const c of field){
-      if(this.port&&splitAt(c.d)){
+      if(course.split(c.d)){
         const side=c.branch||Math.sign(c.x)||1
         c.branch=side
         c.x=side*Math.max(c.box.width/2,side*c.x)
-      }else if(this.port)c.branch=0
+      }else c.branch=0
       if(!c.tire && !c.emptyLap)c.emptyLap=Math.min(laps,1+Math.floor(c.oldD/length))
       c.acceleration=(c.v-c.oldV)*hz
       if(c.dashLeft && --c.dashLeft===0)

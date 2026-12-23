@@ -15,6 +15,12 @@
 
 只有 `index.ts` 的 `development` 指定的最新版可以暫不建立 golden 與凍結清單。仍需通過重播一致性、功能與平衡測試。正式發布前執行 `npm run golden -- 26` 和 `npm run freeze -- 26`，把 `development` 設為 `undefined`，再跑 `npm test`。已凍結的版本即使仍標示為開發版，也會檢查雜湊與標準重播。
 
+## 賽道與坡度
+
+v26 起，`race.ts` 只透過 `course.ts` 的 `Course` 介面讀取賽道，不判斷是哪一張地圖。新增賽道時實作 `Course`，再登記到 `courses.ts`，坡度就會自動影響車速。平地的 `pitch` 和 `drop` 回傳 0。
+
+重力強度由 `gravity.ts` 控制，所有賽道共用。上坡減速、下坡加速，極速和 AI 煞車距離也隨坡度改變。
+
 ## 改規則的流程
 
 若最新版已凍結，改物理、數值、賽道、AI 或隨機數前先開新開發版。

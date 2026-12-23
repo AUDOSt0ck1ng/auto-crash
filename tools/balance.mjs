@@ -3,19 +3,21 @@ import {writeFileSync} from 'node:fs'
 import {randomBytes,createHash} from 'node:crypto'
 import {Race,solo,draw,parts,hz,dashRules,laps,maxLaps,defaultLeakStep} from '../src/game/race.ts'
 import {models} from '../src/game/vehicles.ts'
+import {courseOf,trackIds} from '../rulesets/v26/courses.ts'
 import {modelIds as ids} from '../src/game/modelIds.ts'
 
 export function options(args){
   const string={type:'string'}
   const {values:v}=parseArgs({args,options:{
     rotate:{type:'boolean'},warp:{type:'boolean'},'dash-speed':string,'dash-seconds':string,'duck-match':{type:'boolean'},
-    'duck-field':string,'leak-step':string,mode:string,model:string,laps:string,seed:string,runs:string,prefer:string,refresh:string,out:string,delay:string,lead:string,help:{type:'boolean'}
+    'duck-field':string,'leak-step':string,mode:string,model:string,track:string,laps:string,seed:string,runs:string,prefer:string,refresh:string,out:string,delay:string,lead:string,help:{type:'boolean'}
   }})
   if(v.help)return v
   const mode=v.mode??'solo'
   if(v.rotate && mode!=='solo')throw Error('--rotate 僅適用 solo')
   if(v.model!==undefined && (mode==='duel'||!ids.includes(v.model)))throw Error('--model 僅限 solo / grid，車款須為 '+ids.join(', '))
-  const selection=v.model===undefined?{}:{model:v.model}
+  if(v.track!==undefined && !trackIds.includes(v.track))throw Error('--track 須為 '+trackIds.join(', ')+'，省略則為森林賽道')
+  const selection={...v.model===undefined?{}:{model:v.model},...v.track===undefined?{}:{track:v.track}}
   if(v['duck-match'] && mode!=='duel')throw Error('--duck-match 僅適用 duel')
   if(!['solo','grid','duel'].includes(mode))throw Error('模式須為 solo、grid 或 duel')
   if(mode==='duel' && ['prefer','refresh','warp'].some(k=>k in v))throw Error('duel 自動輪換技能與隨機零件')
@@ -53,9 +55,10 @@ export function options(args){
 
 // Separate draws for each event so refreshing never changes the opponent roll.
 export function* scenarios(o){
+  const track=o.track?{track:o.track}:{}
   if(o.mode==='grid'){
     for(let n=0;n<parts.length**3;n++)for(let part=0;part<parts.length;part++){
-      const cfg=solo(n,part,4,o.laps)
+      const cfg={...solo(n,part,4,o.laps),...track}
       for(let i=1;i<=3;i++)cfg.cars[i].part=Math.floor(n/parts.length**(i-1))%parts.length
       for(let slot=0;slot<4;slot++)yield {cfg,slot}
     }
@@ -67,7 +70,7 @@ export function* scenarios(o){
     const desired=o.prefer-1
     for(let j=1;j<=o.refresh && !hand.includes(desired);j++)hand=draw(roll(j))
     const part=hand.includes(desired)?desired:hand[Math.floor(roll('pick')/2**32*hand.length)]
-    const cfg=solo(roll('race'),part,o.duckField??4,o.laps)
+    const cfg={...solo(roll('race'),part,o.duckField??4,o.laps),...track}
     for(let slot=0;slot<(o.rotate?cfg.cars.length:1);slot++)yield {cfg,slot}
   }
 }
@@ -83,6 +86,8 @@ function gripReport(t){
   return {drifts:t.drifts/t.n,slips:t.slips/t.n,slipSeconds:t.slipTicks/hz/t.n,
     spins:t.spins/t.n,walls:t.walls/t.n,emptyPct:100*t.empty/t.n,emptyLap:t.empty?t.emptyLap/t.empty:null}
 }
+// Ticks. The forest allows 60 seconds per lap, longer circuits proportionally more.
+function timeLimit(race){return 60*hz*race.laps*race.trackLength/courseOf().length}
 function run(cfg,slot,model,o){
   const cars=cfg.cars.slice()
   const player={...cars.shift(),model}
@@ -98,7 +103,7 @@ function run(cfg,slot,model,o){
   // Ignore initial ties. Count each change from trailing to leading a rival.
   const ahead=race.cars.map(other=>car.d>=other.d)
   while(!race.done){
-    if(race.tick>=60*race.laps*hz)throw Error('模擬超時 '+JSON.stringify({...cfg,cars}))
+    if(race.tick>=timeLimit(race))throw Error('模擬超時 '+JSON.stringify({...cfg,cars}))
     race.step()
     if(car.jumpCount>rolls.length)rolls.push(car.jumpSeconds)
     if(isFinite(car.time))continue
@@ -176,7 +181,7 @@ function duel(o){
         race.dashDuration=o.dashDuration
         const observers=race.cars.filter(c=>slot===null||c.id===slot).map(c=>tireObserver(c,tireStats))
         while(!race.done){
-          if(race.tick>=60*race.laps*hz)throw Error('對抗超時 '+cfg.seed)
+          if(race.tick>=timeLimit(race))throw Error('對抗超時 '+cfg.seed)
           race.step()
           for(const observe of observers)observe()
         }
@@ -261,6 +266,7 @@ if(import.meta.main){
     const o=options(process.argv.slice(2))
     if(o.help){
       console.log(`npm run balance -- [--mode solo] [--laps 3] [--runs 1000] [--seed 42] [--prefer 1 --refresh 2] [--out report.json]
+所有模式可加 --track industrial-a 改跑工業港，預設森林賽道。
 solo 可加 --rotate 讓每次抽選輪換四個起跑格。
 solo / grid 可加 --model growth 只統計指定車款。每款車同一批抽選，固定第一格。預設任選一件、不刷新。可指定偏好與最多刷新次數。
 --mode duel --duck-match 可加 --duck-field 2 至 4（全員無技能，對手標準型）及 --leak-step 0 至 5（每階減速百分點）。

@@ -1,4 +1,6 @@
-import {industrialLoop as map} from './industrialLoop.ts'
+import {industrialLoop as map,bridgeProfile} from './industrialLoop.ts'
+import {plateauProfile} from './industrialTerrain.ts'
+import type {Course} from './course.ts'
 
 const r=map.roads
 const grid=30
@@ -30,6 +32,13 @@ export function portSection(d:number,x:number){
   }
   return {road:r.entry,distance:0,scale:1,shift:0}
 }
+function pose(d:number,x:number){
+  const {road,distance,shift}=portSection(d,x)
+  const p=road.sample(distance,x-shift)
+  p.x+=shift
+  return {...p,...road===r.bridge?bridgeProfile(distance):plateauProfile(p.z,p.x,p.yaw)}
+}
+const curveLimit=.006
 function makeProfile(side:number){
   const n=Math.ceil(portLength)
   const heading=(d:number)=>{
@@ -40,17 +49,43 @@ function makeProfile(side:number){
     const {scale,shift}=portSection(i,side)
     const delta=heading(i+3)-heading(i-3)
     const curvature=Math.atan2(Math.sin(delta),Math.cos(delta))*scale/6
-    return {curvature,scale,shift,runway:0}
+    const {height,pitch}=pose(i,side*pairOffset)
+    return {curvature,scale,shift,height,pitch,runway:0,bend:curvature,bendHeight:height}
   })
-  let distance=Infinity
+  // Walk back from each bend: distance to it, its tightest curvature and the height of its entry.
+  let distance=Infinity,bend=0,bendHeight=0
   for(let i=2*n-1;i>=0;i--){
     const p=table[i%n]
-    distance=Math.abs(p.curvature)>.006?0:distance+1/p.scale
+    if(Math.abs(p.curvature)>curveLimit){
+      if(distance>0||Math.abs(p.curvature)>Math.abs(bend))bend=p.curvature
+      distance=0
+      bendHeight=p.height
+    }else distance+=1/p.scale
     p.runway=distance
+    p.bend=bend
+    p.bendHeight=bendHeight
   }
   return table
 }
 const upper=makeProfile(1),middle=makeProfile(-1)
 export function portProfile(d:number,x:number){
   return (x<0?middle:upper)[Math.floor(lapDistance(d))]
+}
+function radiusAt(curvature:number,offset:number){
+  return Math.max(6,1/Math.abs(curvature||.001)-Math.sign(curvature)*offset)
+}
+export const portCourse:Course={
+  id:'industrial-a',length:portLength,drift:false,pose,
+  gap:d=>d-Math.round(d/portLength)*portLength,
+  split:splitAt,
+  runway:(d,x)=>portProfile(d,x).runway,
+  turnRadius(d,x){const p=portProfile(d,x);return radiusAt(p.curvature,x-p.shift)},
+  entryRadius(d,x){const p=portProfile(d,x);return radiusAt(p.bend,x-p.shift)},
+  outward:(d,x)=>-Math.sign(portProfile(d,x).curvature),
+  progress(d,x){
+    const p=portProfile(d,x)
+    return p.scale/Math.max(.55,1-p.curvature*(x-p.shift))
+  },
+  pitch:(d,x)=>portProfile(d,x).pitch,
+  drop(d,x){const p=portProfile(d,x);return p.height-p.bendHeight}
 }
