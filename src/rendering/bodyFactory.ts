@@ -5,15 +5,26 @@ import {jeepBody} from './jeep'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import duckUrl from '../../assets/art/duck.glb?url'
 import * as T from 'three'
-import {paintedBody,sharedAsset,type BodyFactories,type VehicleVisual} from './vehicleVisual'
+import {paintedBody,sharedAsset,type BodySource,type VehicleVisual} from './vehicleVisual'
 import {box,dark,type Color} from './primitives'
 import {carShell} from './carShell'
-import {growthShell,type Body,type ShellPart} from '../garage/looks'
+import {bodyShell,growthShell,type Body,type ShellPart} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 import {hz,type Race} from '../game/race'
 
+import sport from './bodies/agile.json' with {type:'json'}
+
+export const stockBodies={
+  standard:{renderer:'road',source:'standard'},
+  agile:{renderer:'road',source:'agile',spoiler:sport},
+  jeep:{renderer:'assembly',source:jeepBody},
+  duck:{renderer:'inflatable',source:duckUrl},
+  growth:{renderer:'shell',source:growthShell},
+  motorcycle:{renderer:'shell',source:bodyShell.motorcycle!}
+} satisfies Record<Body,BodySource>
+
 export const duckAsset=sharedAsset(async()=>{
-  const {scene}=await new GLTFLoader().loadAsync(duckUrl)
+  const {scene}=await new GLTFLoader().loadAsync(stockBodies.duck.source)
   scene.traverse(node=>{
     if(node instanceof T.Mesh)node.material=new T.MeshLambertMaterial({name:node.material.name,color:node.material.color})
   })
@@ -108,19 +119,15 @@ function duckBody(accent:Color,height:number):VehicleVisual{
   }
 }
 
-function agileCar(color:string){
-  const shell=carShell(color,'agile')
-  for(const s of [-1,1]){
-    box(shell,dark,s*.67,1.58,-1.55,.085,.86,.16,.035).rotation.x=-.23
-    const plate=box(shell,color,s*1.17,1.98,-1.63,.09,.32,.59,.04)
-    plate.rotation.x=.12
-    plate.name='body'
+function addSpoiler(shell:T.Mesh,color:string,definition:typeof sport){
+  function attach(part:typeof sport.supports[number]|typeof sport.wing[number],side:number){
+    const [x,y,z]=part.at,[w,h,d,r]=part.size
+    const mesh=box(shell,part.color??color,side*x,y,z,w,h,d,r)
+    mesh.rotation.x=part.tilt
+    mesh.name=part.slot??''
   }
-  const wing=box(shell,dark,0,1.98,-1.63,2.34,.115,.48,.05)
-  wing.rotation.x=.12
-  wing.name='wing'
-  box(shell,0xd5ff46,0,2.01,-1.86,2.26,.06,.06,.025).name='wingLight'
-  return shell
+  for(const side of [-1,1])for(const part of definition.supports)attach(part,side)
+  for(const part of definition.wing)attach(part,1)
 }
 
 function releaseMeshes(root:T.Object3D,sharedGeometry=false){
@@ -148,38 +155,40 @@ export function bodyFactory(color:string,id:number,duckHeight:number,makeSpare:(
         shellVisual.undress()
         if(parts){
           custom=buildShell(parts)
-          if(parts===growthShell)custom.bounds.setFromObject(custom.mesh,true)
+          if(parts===stockBodies.growth.source)custom.bounds.setFromObject(custom.mesh,true)
         }
       }
       custom?.repaint(palette)
       return custom?.bounds
     }
   }
-  const stock:BodyFactories={
-    standard:()=>roadCar(carShell(color,'standard'),'standard'),
-    agile:()=>roadCar(agileCar(color),'agile'),
-    jeep:()=>{
-      const root=jeepBody(color)
-      const spare=makeSpare(root)
-      return {...paintedBody(root),dispose(){
-        spare.dispose()
-        releaseMeshes(root,true)
-      }}
-    },
-    duck:()=>duckBody(id===2?0xef273d:color,duckHeight),
-    growth:()=>shellVisual,
-    motorcycle:()=>shellVisual
-  }
-  function roadCar(root:ReturnType<typeof carShell>,model:Body){
-    root.position.y=vehicleDynamics[model].bodyOffset
-    return {...paintedBody(root),dispose:()=>releaseMeshes(root)}
+  function build(model:Body):VehicleVisual{
+    const entry=stockBodies[model]
+    switch(entry.renderer){
+      case 'road':{
+        const root=carShell(color,entry.source)
+        if('spoiler' in entry)addSpoiler(root,color,entry.spoiler)
+        root.position.y=vehicleDynamics[model].bodyOffset
+        return {...paintedBody(root),dispose:()=>releaseMeshes(root)}
+      }
+      case 'assembly':{
+        const root=entry.source(color)
+        const spare=makeSpare(root)
+        return {...paintedBody(root),dispose(){
+          spare.dispose()
+          releaseMeshes(root,true)
+        }}
+      }
+      case 'inflatable':return duckBody(id===2?0xef273d:color,duckHeight)
+      case 'shell':return shellVisual
+    }
   }
   // At most one stock instance per model per car. Arbitrary skins never enter the cache.
-  const cache:Partial<Record<keyof BodyFactories,VehicleVisual>>={}
+  const cache:Partial<Record<Body,VehicleVisual>>={}
   return {
-    select(model:keyof BodyFactories,parts?:ShellPart[]){
-      if(parts&&model!=='duck')return shellVisual
-      return cache[model]??=stock[model]()
+    select(model:Body,parts?:ShellPart[]){
+      if(parts&&stockBodies[model].renderer!=='inflatable')return shellVisual
+      return cache[model]??=build(model)
     },
     dispose(){
       for(const visual of new Set([shellVisual,...Object.values(cache)])){
@@ -187,7 +196,7 @@ export function bodyFactory(color:string,id:number,duckHeight:number,makeSpare:(
         visual.undress()
         visual.dispose?.()
       }
-      for(const model of Object.keys(cache) as (keyof BodyFactories)[])delete cache[model]
+      for(const model of Object.keys(cache) as (Body)[])delete cache[model]
     }
   }
 }
