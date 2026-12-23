@@ -90,3 +90,31 @@ test('the full width of each branch and the jump are on the plateau',()=>{
   assert.equal(plateauHeight(30,0),0)
   assert.equal(plateauHeight(449,-112),0)
 })
+
+import {roadLamps} from '../src/rendering/industrialLights.ts'
+import {portCourse} from '../rulesets/v26/portCourse.ts'
+
+test('street lamps line the whole circuit and reach over the road',()=>{
+  const lamps=roadLamps([],()=>false)
+  const lit=[]
+  for(let d=0;d<portCourse.length;d+=2)for(const x of [3.2,-3.2]){
+    const p=portCourse.pose(d,x)
+    lit.push(Math.min(...lamps.map(l=>Math.hypot(l.x-p.x,l.z-p.z))))
+  }
+  assert.ok(Math.max(...lit)<42,String(Math.max(...lit)))
+  for(const {x,z,yaw} of lamps){
+    // The arm extends along the model's forward axis. Its tip must be nearer to the road than its post.
+    const near=(px,pz)=>{
+      let best=Infinity
+      for(let d=0;d<portCourse.length;d+=1)for(const side of [3.2,-3.2]){
+        const p=portCourse.pose(d,side)
+        best=Math.min(best,Math.hypot(p.x-px,p.z-pz))
+      }
+      return best
+    }
+    assert.ok(near(x+3*Math.sin(yaw),z+3*Math.cos(yaw))<near(x,z)-1.5,`lamp at ${x}, ${z}`)
+  }
+})
+test('a blocked spot gets no lamp',()=>{
+  assert.ok(roadLamps([],(x,z)=>x>0&&z<150).every(l=>l.height!==undefined||l.x<=0||l.z>=150))
+})

@@ -2,13 +2,14 @@ import {buildRaceSurface,previewPoint} from './industrialSurface'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
-import {bridgeProfile,rampLength,industrialLoop as map} from '../game/industrialLoop'
+import {bridgeProfile,bridgeRise,rampLength,industrialLoop as map} from '../game/industrialLoop'
 import {section} from '../game/cityRoad'
 import type {Road} from './road'
 import {shapeGround,plateauHeight} from './industrialTerrain'
 import {buildHarbor,paintHarbor,dockAccess,loadingLanes,quayRoad,parkingEntry} from './harbor'
 import {addYards,paintYards,yardLevel,freightY} from './industrialYards'
 import {box} from './primitives'
+import {roadLamps} from './industrialLights'
 
 const assets=import.meta.glob<string>('../../assets/art/{industrial/*.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
@@ -136,7 +137,6 @@ export async function buildIndustrialA(scene:T.Scene,mode: 'tour'|'race'='tour')
     }
     for(let i=0;i<8;i++){
       if(side>0)place('shipping-container-'+['a','b','c'][i%3],202+i*16,side*146,13,Math.PI/2)
-      place('lightPostModern',18+i*18,side*12,2.8,side*Math.PI/2)
     }
   }
   for(const z of [36])for(let i=0;i<4;i++)
@@ -156,13 +156,13 @@ export async function buildIndustrialA(scene:T.Scene,mode: 'tour'|'race'='tour')
   factories.forEach(([z,y,size],i)=>{
     place('building-'+types[(i*3)%7],z,-y,size,y>350?-Math.PI/2:Math.PI/2)
   })
-  for(const z of [-42,-14,14,42])place('lightPostModern',z,-349,2.5)
+  for(const z of [-42,-14,14,42])place('lightPostModern',z,-349,2.5,Math.PI/2)
   for(let i=-2;i<=2;i++)place('construction-cone',65+i*2,-282,1.6)
   for(const [z,x,size] of [[423,-300,5],[429,-306,6],[434,-297,4],[444,-305,7],[449,-309,5],[455,-300,4]]){
     place('treeLarge',z,x,size)
   }
   for(let i=-2;i<=2;i++)place('construction-cone',-32,-freightY+i*2,1.6)
-  const {vessel,cargo}=buildHarbor(world,place)
+  const {vessel,cargo,structures}=buildHarbor(world,place)
   const moving=new Set(cargo)
   instanceFixtures(vessel,cargo)
   for(const [z,y,color] of [[62.5,93.5,'White'],[72.5,93.5,'Red'],[97.5,93.5,'Green'],
@@ -177,6 +177,22 @@ export async function buildIndustrialA(scene:T.Scene,mode: 'tour'|'race'='tour')
   if(mode==='race'){
     animateBridge(0)
     batchClosedBridge(bridgeGroup)
+  }
+  // Keep lamps out of buildings, trees and stacked cargo.
+  world.updateMatrixWorld(true)
+  const solids=fixtures.map(group=>new T.Box3().setFromObject(group).expandByScalar(.8))
+  const down=new T.Raycaster()
+  const lamps=roadLamps([...Object.values(map.closed),...freightRoads,factoryStreet,parkingEntry,dockAccess,quayRoad],(x,z)=>{
+    if(solids.some(b=>x>b.min.x&&x<b.max.x&&z>b.min.z&&z<b.max.z))return true
+    down.set(new T.Vector3(x,60,z),new T.Vector3(0,-1,0))
+    const hit=down.intersectObject(structures)[0]
+    return !!hit&&hit.point.y>yardLevel(z,x)+.3
+  })
+  for(const lamp of lamps){
+    // The preview lifts the level deck, which would leave its lamps in mid-air.
+    if(mode==='tour'&&lamp.height===bridgeRise+1)continue
+    const post=place('lightPostModern',lamp.z,lamp.x,2.8,lamp.yaw)
+    if(lamp.height!==undefined)post.position.y=lamp.height
   }
   // The red-marked links are removed. Cones only guide traffic at the open ends.
   for(const [x,z] of [[0,475],[-336,493]]){

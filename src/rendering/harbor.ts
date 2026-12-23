@@ -272,7 +272,7 @@ export function buildHarbor(world:T.Group,place:Place){
   for(let i=0;i<4;i++)stack(476+i*8,-106,1+i%2,0,7)
   for(const z of [470,490,535,555]){
     block(navy,z,1,-139,16,2,1.5)
-    place('lightPostModern',z,-134,3)
+    place('lightPostModern',z,-134,3,Math.PI/2)
   }
   for(const [z,x,h] of [[385,-56,4],[396,-54,5],[411,-56,4],[421,-52,5],[440,-55,4],[448,-62,6],[451,-52,4]]){
     place('treeLarge',z,x,h)
@@ -286,5 +286,5 @@ export function buildHarbor(world:T.Group,place:Place){
   const mesh=new T.Mesh(mergeGeometries(parts),new T.MeshLambertMaterial({vertexColors:true}))
   mesh.castShadow=mesh.receiveShadow=true
   world.add(mesh)
-  return {vessel,cargo}
+  return {vessel,cargo,structures:mesh}
 }
