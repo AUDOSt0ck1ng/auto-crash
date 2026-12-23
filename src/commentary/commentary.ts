@@ -53,7 +53,7 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
   return {laps:race.laps,trackLength:Math.round(sim.length),
     duration:round(Math.max(...order.map(c=>c.time))),
     cars:config.cars.map((car,id)=>({id,name:names[id],model:modelName(car.model),...car.skill?{skill:skillNames[car.skill]}:{}})),
-    // Grid boxes 1 to 4, left to right as the start camera sees them: car id 0 is in box 1.
+    // Grid boxes 1 to 4, left to right as the start camera sees them. Older races use car order.
     grid:config.cars.map((_,id)=>id).sort((a,b)=>(config.grid?.[a]??a)-(config.grid?.[b]??b)).map(id=>names[id]),
     events,lapOrder,
     results:order.map(c=>({name:names[c.id],time:round(c.time),hits:c.hits}))}
