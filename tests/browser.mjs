@@ -4,6 +4,20 @@ import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import {modelLooks,modelCatalog} from '../src/garage/looks.ts'
 
+function storedSkin(page,id){
+  return page.evaluate(id=>new Promise((resolve,reject)=>{
+    const open=globalThis.indexedDB.open('auto-crash-skins')
+    open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const db=open.result
+      const request=db.transaction('cards').objectStore('cards').get(id)
+      request.onsuccess=()=>resolve(request.result)
+      request.onerror=()=>reject(request.error)
+      db.close()
+    }
+  }),id)
+}
+
 // Exercise dist without the local plugins, user data or external commentary services.
 const server=await preview({configFile:false,preview:{host:'127.0.0.1',port:0}})
 try{
@@ -256,7 +270,7 @@ try{
     })
     await receiver.click('#storeCar')
     await receiver.waitForSelector('.carShelf button')
-    assert.deepEqual(await receiver.evaluate(()=>JSON.parse(localStorage.getItem('auto-crash.skinCards'))[0].shell),publicSkin.shell)
+    assert.deepEqual((await storedSkin(receiver,publicSkin.id)).shell,publicSkin.shell)
     await receiver.close()
     const work={number:51,title:'Cloud',author:{login:'tester'},body:'```json\n'+JSON.stringify(publicCar)+'\n```'}
     await page.route('https://api.github.com/graphql',route=>{
@@ -351,7 +365,7 @@ try{
       await page.setInputFiles('.collection input[type=file]',{name:'car.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(shared))})
       await page.waitForSelector('#storeCar')
     }
-    const countSkin=id=>page.evaluate(id=>JSON.parse(localStorage.getItem('auto-crash.skinCards')??'[]').filter(s=>s.id===id).length,id)
+    const countSkin=async id=>Number(!!await storedSkin(page,id))
     await importShared()
     assert.match(await page.textContent('.bayLabel small'),/星塵/)
     await page.click('#cancelCar')
@@ -364,11 +378,10 @@ try{
     assert.deepEqual(await exportCard(),shared)
     await page.click('.views button:last-child')
     await page.selectOption('#lookChoice',skinCard.id)
-    const selectedSkin=()=>page.locator('#lookChoice').evaluate(select=>
-      JSON.parse(localStorage.getItem('auto-crash.skinCards')).find(s=>s.id===select.value))
     await page.click('#editPaint')
     await page.click('#savePaint')
-    const copy=await selectedSkin()
+    await page.waitForSelector('#savePaint',{state:'hidden'})
+    const copy=await storedSkin(page,await page.inputValue('#lookChoice'))
     assert.notEqual(copy.id,skinCard.id)
     assert.equal(copy.downloadUrl,undefined)
     await page.setInputFiles('#lookFile',{name:'look.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skinCard))})
@@ -417,7 +430,8 @@ try{
     await page.selectOption('#lookChoice','shared-bird')
     await page.click('#editPaint')
     await page.click('#savePaint')
-    const modelCopy=await selectedSkin()
+    await page.waitForSelector('#savePaint',{state:'hidden'})
+    const modelCopy=await storedSkin(page,await page.inputValue('#lookChoice'))
     assert.deepEqual(modelCopy.shell,publicSkin.shell)
     await page.selectOption('#lookChoice','sunny')
     await saveLook('Sunny 卡')

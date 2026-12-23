@@ -1,3 +1,5 @@
+import {vehicleShadow} from './vehicleShadow'
+import {paintedBody,visualSlot,type BodyVisuals,type VehicleVisual} from './vehicleVisual'
 import {paintBird} from './bird'
 import {dashTrail,speedLines} from './dash'
 import {buildShell} from './inflatableShell'
@@ -75,12 +77,16 @@ function duckBody(base:T.Group,accent:Color){
   base.add(pivot)
   pivot.add(body)
   let shell:ReturnType<typeof buildShell>|undefined
+  function undress(){
+    if(!shell)return
+    pivot.remove(shell.mesh)
+    shell.dispose()
+    shell=undefined
+    body.visible=true
+  }
   function dress(parts:ShellPart[]|undefined,palette:Paint['colors']){
     if(shell?.parts!==parts){
-      if(shell){
-        pivot.remove(shell.mesh)
-        shell.dispose()
-      }
+      undress()
       shell=parts?buildShell(parts):undefined
       if(shell)pivot.add(shell.mesh)
     }
@@ -100,7 +106,15 @@ function duckBody(base:T.Group,accent:Color){
     if(node instanceof T.Mesh && node.morphTargetInfluences)shapes.push(node)
   })
   let fold=0,lean=0
-  return {dress,animate}
+  return {dress,undress,update}
+  function update(c:Race['cars'][number],tick:number,time:number,dt:number,i:number){
+    const q=Math.max(0,1-(tick-c.leakTick)/(.42*hz))
+    const loss=Math.max(0,(1-c.size-.15*q*q)/.6)
+    // Gusts shake the deflated body in step with the acceleration they take away.
+    const wobble=.09*q*Math.sin(q*18)+.05*c.gust*Math.sin(time*31+i)
+    animate(loss,c.v,c.dashLeft>0,time,dt,wobble,T.MathUtils.clamp(-c.acceleration/25,0,1),c.curve?1:c.vx/6)
+  }
+
   function animate(loss:number,speed:number,dash:boolean,time:number,dt:number,wobble:number,brake:number,turn:number){
     const flutter=loss*Math.min(1,speed/35)
     fold=loss===0?0:T.MathUtils.lerp(fold,loss*(dash?1:-brake*.28),1-Math.exp(-12*dt))
@@ -299,9 +313,7 @@ const cars=colors.map((color,id)=>{
   const chassis=new T.Group()
   root.add(chassis)
   chassis.add(body)
-  const shadow=mesh(root,new T.CircleGeometry(1,24),0x30354c,0,.093,0)
-  shadow.rotation.x=-Math.PI/2
-  shadow.scale.set(1.43,2,1)
+  const shadow=vehicleShadow(chassis)
   const agile=agileCar(color),duck=new T.Group()
   const standard=carShell(color,'standard')
   // Leave clearance above the fixed wheels when the sprung body rolls.
@@ -367,21 +379,46 @@ const cars=colors.map((color,id)=>{
   const rider=driver(body)
   const dash=dashTrail(chassis)
   let customBody:Body|undefined
-  function dressBody(model:Body,parts:ShellPart[]|undefined,palette:Paint['colors']){
-    customBody=parts?model:undefined
-    if(custom?.parts!==parts){
-      if(custom){
-        body.remove(custom.mesh)
-        custom.dispose()
+  const shellVisual:VehicleVisual={
+    undress(){
+      if(!custom)return
+      body.remove(custom.mesh)
+      custom.dispose()
+      custom=undefined
+      customBody=undefined
+    },
+    dress(parts,palette){
+      if(custom?.parts!==parts){
+        shellVisual.undress()
+        if(parts){
+          custom=buildShell(parts)
+          if(parts===growthShell)custom.bounds.setFromObject(custom.mesh,true)
+          body.add(custom.mesh)
+        }
       }
-      custom=parts?buildShell(parts):undefined
-      if(custom){
-        if(parts===growthShell)custom.bounds.setFromObject(custom.mesh,true)
-        body.add(custom.mesh)
-      }
+      custom?.repaint(palette)
+      return custom?.bounds
     }
-    if(custom)custom.repaint(palette)
-    return custom?.bounds
+  }
+  const inflatableVisual={root:duck,...inflatable}
+  const visuals:BodyVisuals={
+    standard:{stock:paintedBody(standard),replacement:shellVisual},
+    agile:{stock:paintedBody(agile),replacement:shellVisual},
+    jeep:{stock:paintedBody(jeep),replacement:shellVisual},
+    duck:{stock:inflatableVisual,replacement:inflatableVisual},
+    growth:{stock:shellVisual,replacement:shellVisual},
+    motorcycle:{stock:shellVisual,replacement:shellVisual}
+  }
+  const roots=new Set(Object.values(visuals).map(v=>v.stock.root))
+  const mount=visualSlot()
+  let dressed:Body|undefined,shadowParts:ShellPart[]|undefined
+  function dressBody(model:Body,parts:ShellPart[]|undefined,palette:Paint['colors']){
+    const visual=parts?visuals[model].replacement:visuals[model].stock
+    const bounds=mount(visual,parts,palette)
+    dressed=model
+    shadowParts=parts
+    customBody=visual===shellVisual?model:undefined
+    return bounds
   }
   function showModel(model:Body,distance=0,dt=0,reset=false){
     const stock=bodyShell[model]
@@ -389,7 +426,6 @@ const cars=colors.map((color,id)=>{
       const bounds=dressBody(model,stock,{...modelLooks[model].defaults,body:color,rim:modelLooks[model].defaults.rim!})
       dash.fit(bounds)
     }
-    shadow.scale.set(model==='growth'?1.72:1.43,model==='growth'?3.9:2,1)
     const replaced=model===customBody
     if(custom){
       custom.mesh.visible=replaced
@@ -402,10 +438,8 @@ const cars=colors.map((color,id)=>{
         custom.roll(beltDistance)
       }
     }
-    standard.visible=model==='standard' && !replaced
-    agile.visible=model==='agile' && !replaced
-    duck.visible=model==='duck'
-    jeep.visible=model==='jeep' && !replaced
+    const visible=replaced?visuals[model].replacement.root:visuals[model].stock.root
+    for(const root of roots)if(root)root.visible=root===visible
     axles.visible=jeep.visible
     const scale=jeep.visible?jeepWheelScale:duck.visible?duckWheelScale:1
     const radius=wheelRadius+(jeep.visible?jeepDepth:roadDepth)/2
@@ -427,8 +461,10 @@ const cars=colors.map((color,id)=>{
       wheel.position.z=Math.sign(wheel.position.z)*(jeep.visible?1.17:1.03)
       wheel.position.y=.1
     }
+    const shape=dressed===model?shadowParts:stock
+    shadow.fit(shape??model,replaced?custom?.mesh:visible,wheels)
   }
-  return {rider,steam,outline:collisionOutline(),showModel,dressBody,jeep,trail:driftTrail(root,wheels),dash,chassis,root,body,agile,standard,duck,inflatable,miss,wheels,entry,exit}
+  return {shadow,rider,steam,outline:collisionOutline(),showModel,dressBody,jeep,trail:driftTrail(root,wheels),dash,chassis,root,body,agile,standard,duck,visuals,miss,wheels,entry,exit}
 })
 // The body each painted car wears, so a skin with a body of its own is drawn in the race.
 const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
@@ -439,15 +475,7 @@ export function applyPaint(id:number,{model:kind,skin,rider,colors:palette}:Pain
   const look=skin?findSkin(skin):undefined
   car.rider.set(seat===undefined?(look?.model===kind?look.rider:undefined):seat??undefined,rider)
   const shell=(look?.model===kind?look.shell:undefined)??bodyShell[model]
-  const bounds=car.dressBody(model,model==='duck'?undefined:shell,palette)
-  car.dash.fit(model==='duck'?car.inflatable.dress(shell,palette):bounds)
-  if(model==='duck'||model==='growth'||model==='motorcycle'||shell)return
-  car[model].repaint(palette)
-  car.root.traverse(node=>{
-    if(!(node instanceof T.Mesh))return
-    if(node.name==='rim')node.material.color.set(palette.rim)
-    if(model==='agile' && (node.name==='wing'||node.name==='wingLight'||node.name==='body'))node.material.color.set(palette[node.name])
-  })
+  car.dash.fit(car.dressBody(model,shell,palette))
 }
 const studio=new T.Scene()
 const studioLines=speedLines(studio)
@@ -484,9 +512,8 @@ for(const side of [-1,1])for(const z of [-1.03,1.03]){
   rotor.position.set(side,.1+wheelRadius+roadDepth/2,z)
   reference.add(rotor)
 }
-const stockShadow=mesh(reference,new T.CircleGeometry(1,24),0x30354c,0,.093,0)
-stockShadow.rotation.x=-Math.PI/2
-stockShadow.scale.set(1.43,2,1)
+const referenceWheels=reference.children.slice(1)
+const stockShadow=vehicleShadow(reference)
 studio.add(reference,referenceDeck)
 // Modular rear wall, recessed shutters and light strips behind the turntable.
 const panels:T.BufferGeometry[]=[]
@@ -534,6 +561,8 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   cars[0].rider.move(distance,body.rotation.z,dash*.085)
   const comparing=referenceYaw!==undefined,long=model==='growth'
   const offset=comparing?(long?3.65:2.95):0
+  cars[0].shadow.lift(body.position.y)
+  if(comparing)stockShadow.fit('standard',stockCar,referenceWheels)
   reference.visible=referenceDeck.visible=comparing
   reference.position.x=referenceDeck.position.x=-offset
   reference.rotation.y=referenceYaw??0
@@ -617,17 +646,11 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     }
     if(showBoxes && race.tick>=c.startTick && !isFinite(c.time))drawOutline(cars[i].outline,c)
     const look=worn[i]?.model===c.model?worn[i]!.body:modelLooks[c.model].body
-    const {miss,inflatable}=cars[i]
+    const {miss}=cars[i]
     const age=(race.tick-c.missTick)/hz
     miss.visible=age>=0 && age<.7
     miss.position.y=3.4+age*2
-    if(c.model==='duck'){
-      const q=Math.max(0,1-(race.tick-c.leakTick)/(.42*hz))
-      const loss=Math.max(0,(1-c.size-.15*q*q)/.6)
-      // Gusts shake the deflated body in step with the acceleration they take away.
-      const wobble=.09*q*Math.sin(q*18)+.05*c.gust*Math.sin(time*31+i)
-      inflatable.animate(loss,c.v,c.dashLeft>0,time,dt,wobble,T.MathUtils.clamp(-c.acceleration/25,0,1),c.curve?1:c.vx/6)
-    }
+    cars[i].visuals[look].stock.update?.(c,race.tick,time,dt,i)
     const coast=Math.min(1,Math.max(0,race.tick/hz-c.time)/1.5)
     const distance=gridPosition(c.d)+18*coast*(2-coast)
     cars[i].showModel(look,distance,dt,newRace)
@@ -641,6 +664,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     chassis.rotation.y=c.spin ? Math.PI*2*c.spin/hz : T.MathUtils.damp(chassis.rotation.y,yawOffset,12,dt)
     cars[i].trail(c,race.tick)
     body.position.y=.047*Math.sin(c.d*1.4+i)+.22*Math.max(0,1-(race.tick-c.wallTick)/24)+(c.model==='duck' ? .72 : .24)*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
+    cars[i].shadow.lift(body.position.y)
     const roll=c.model==='duck'?-.11:-.075
     body.rotation.z=T.MathUtils.damp(body.rotation.z,isBend(c.d)?roll:0,7,dt)
     const dash=c.dashLeft && !race.done && !Number.isFinite(c.time)

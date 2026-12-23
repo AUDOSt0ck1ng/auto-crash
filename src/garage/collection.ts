@@ -160,7 +160,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     return parseCarCard({...Object.fromEntries(new FormData(form)),version:2,...readRider(rider.value||undefined),model,skin:carSkin(model,skin!)})
   }
   async function save(id:string,card=draft()){
-    savePreview()
+    await savePreview()
     const next:Entry=local?{id:id||crypto.randomUUID(),card}:await request(id?'/'+id:'',id?'PUT':'POST',card)
     const list=[next,...entries.filter(item=>item.id!==id)]
     if(local)localStorage.setItem(key,JSON.stringify(list))

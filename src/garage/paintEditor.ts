@@ -15,20 +15,24 @@ const presets=[
 ]
 const skinKey=(model:Model)=>'auto-crash.skin.'+model
 export function playerSkin(model:Model){
-  let id:string|null=null
   try{
-    id=localStorage.getItem(skinKey(model))
+    const id=localStorage.getItem(skinKey(model))
+    if(id&&fits(id,model))return id
+  }catch{ /* No saved preference. */ }
+  return starterId(model)
+}
+export async function migratePaint(model:Model){
+  try{
+    const id=localStorage.getItem(skinKey(model))
     const skin=id&&fits(id,model)?id:undefined
     const legacy='auto-crash.paint.'+model+(skin?'.'+skin:'')
     const raw=localStorage.getItem(legacy)
     if(raw){
-      const look=asLook(parsePaint(JSON.parse(raw),model,skin),models[model].name+' · 舊配色')
+      const look=await asLook(parsePaint(JSON.parse(raw),model,skin),models[model].name+' · 舊配色')
       localStorage.setItem(skinKey(model),look.skin)
       localStorage.removeItem(legacy)
-      return look.skin
     }
-    return skin??starterId(model)
-  }catch{return id&&fits(id,model)?id:starterId(model)}
+  }catch{ /* Keep the legacy paint for a later retry. */ }
 }
 export function setPlayerSkin(model:Model,skin:string,rider?:Rider|null){
   if(!fits(skin,model))throw new RangeError('造型不屬於這個車款')
@@ -131,12 +135,14 @@ export function editPaint(panel:HTMLElement,initial:Paint,back:(paint?:Paint)=>v
     draft.colors=defaultPaint(model,skin).colors
     update()
   }
-  button('savePaint').onclick=()=>{
+  button('savePaint').onclick=async()=>{
     if(!name.value.trim()){status.textContent='請輸入造型名稱';name.focus();return}
     try{
-      const saved=saveVariant(draft,name.value,undefined,pose.value?seat:null)
+      panel.inert=true
+      const saved=await saveVariant(draft,name.value,undefined,pose.value?seat:null)
       back({...defaultPaint(model,saved.id),...readRider(saved.rider?initial.rider:undefined)})
     }catch(error){status.textContent='無法儲存造型。'+String(error)}
+    finally{panel.inert=false}
   }
   button('cancelPaint').onclick=()=>back()
   update()

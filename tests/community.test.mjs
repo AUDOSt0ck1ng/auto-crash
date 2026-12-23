@@ -50,23 +50,25 @@ test('standalone shell geometry survives a round trip and rejects malformed sect
 })
 
 test('all models have selectable starter skins and legacy colours become reusable skins',async t=>{
-  const {asLook,installed,uninstallSkin}=await import('../src/garage/skinCard.ts')
+  await import('fake-indexeddb/auto')
+  const {asLook,installed,uninstallSkin,restoreSkins}=await import('../src/garage/skinCard.ts')
   const {modelLooks,starterId}=await import('../src/garage/looks.ts')
   const storage=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
-  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{setItem(){}}})
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem(){return null}}})
+  await restoreSkins()
   t.after(()=>{
     if(storage)Object.defineProperty(globalThis,'localStorage',storage)
     else delete globalThis.localStorage
   })
   for(const model of Object.keys(modelLooks)){
     const old=defaultPaint(model)
-    assert.equal(asLook(old,'test').skin,starterId(model))
+    assert.equal((await asLook(old,'test')).skin,starterId(model))
     old.colors.body='#123456'
-    const variant=asLook(old,'test')
-    assert.equal(asLook(old,'another card').skin,variant.skin)
+    const variant=await asLook(old,'test')
+    assert.equal((await asLook(old,'another card')).skin,variant.skin)
     assert.equal(installed(variant.skin).body,model)
     assert.deepEqual(defaultPaint(model,variant.skin).colors,old.colors)
     assert.notEqual(defaultPaint(model,starterId(model)).colors.body,'#123456')
-    uninstallSkin(variant.skin)
+    await uninstallSkin(variant.skin)
   }
 })
