@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {options,simulate,scenarios} from '../tools/balance.mjs'
+import {options,simulate,scenarios,tireObserver} from '../tools/balance.mjs'
 import {solo,parts} from '../src/game/race.ts'
 import {models} from '../src/game/vehicles.ts'
 
@@ -118,4 +118,21 @@ test('rotating solo pairs all four grid slots with identical draws',()=>{
   assert.equal(report.races,12)
   assert.deepEqual(report.rows.filter(r=>r.group==='起跑位').map(r=>r.n),[3,3,3,3])
   for(const mode of ['grid','duel'])assert.throws(()=>options(['--mode',mode,'--rotate']),/rotate/)
+})
+
+test('tire observer separates contact, segment boundaries and the 180 tick cutoff',()=>{
+  const c={dashCount:1,dashLeft:0,time:Infinity,hits:0,walls:0,slips:0,v:30,tire:0}
+  const stats={},step=tireObserver(c,stats)
+  for(let i=0;i<180;i++)step()
+  c.slips++
+  step()
+  assert.equal(stats.empty.skids,0)
+  assert.equal(stats.straight.n,1)
+  assert.equal(stats.straight.skids,0)
+  c.curve=true
+  c.hits++
+  step()
+  c.slips++
+  step()
+  assert.deepEqual(stats.bend,{n:1,skids:1,contact:1,contactSkids:1,short:0})
 })

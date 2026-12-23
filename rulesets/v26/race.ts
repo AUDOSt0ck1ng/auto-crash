@@ -1,6 +1,6 @@
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
-import {wear,tireFactors} from './tires.ts'
+import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
 import {radius,half,length,forest,lanes,gap,runway,isBend,progressScale} from './track.ts'
 export {straight,radius,half,length} from './track.ts'
@@ -63,13 +63,13 @@ function vehicle(config:CarConfig,id:number,slot:number){
   const box=boxes[config.model]
   const shrinking=config.model==='duck'
   return {
-    get box(){return shrinking?duckBoxes.get(this.size)!:box},
-    get edge(){return forest.edge-(this.box.width-standardBox.width)/2},
+    get box():typeof box{return shrinking?duckBoxes.get(this.size)!:box},
+    get edge():number{return forest.edge-(this.box.width-standardBox.width)/2},
     growth:stages?.[0].growth??0,spec:stages?.[0].spec??base,stages,
     model:config.model,part:config.part,id,d:0,v:0,time:Infinity,boost:false,boostLeft:0,target:0,acceleration:0,curve:false,drifting:false,drifts:0,slideStart:0,
     skidding:false,slip:0,sideSpeed:0,spin:0,recovery:0,wallTick:-hz,slips:0,slipTicks:0,spins:0,walls:0,emptyLap:0,
     demand:0,capacity:0,braking:false,earlyBrake:false,
-    startTick:startTicks[slot],rearImpact:false,tire:100,
+    startTick:startTicks[slot],rearImpact:false,...freshTires(),
     size:1,misses:0,missTick:-hz,leakTick:-hz,kick:0,gust:0,
     dash:config.skill==='dash',duckDash,dashRegen:duckDash?duckDashRegen:dashRules.regen,energy:0,dashLeft:0,dashCount:0,dashTicks:0,hitCooldown:0,
     warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
@@ -83,16 +83,17 @@ export function duckPowerPct(c:Car,race:Race){
 export function skillLocked(c:Car,race:Race){
   return c.spin>0 || (c.model==='duck' && c.size<=.55)
 }
-function updateDash(c:Car,duration:number,race:Race){
+function updateDash(c:Car,duration:number,race:Race,approach:number){
   if(c.hitCooldown)c.hitCooldown--
-  if(c.curve && c.dashLeft){
+  if(c.dashLeft && (c.curve || c.v>=approach || c.skidding)){
     c.dashLeft=0
-    race.events.emit('OnSkillEnd',race.tick,{carId:c.id,skill:'dash',reason:'curve'})
+    race.events.emit('OnSkillEnd',race.tick,{carId:c.id,skill:'dash',reason:c.skidding?'interrupted':'curve'})
   }
   if(!c.dashLeft && !skillLocked(c,race)){
     if(!c.energy)race.events.emit('OnSkillCharge',race.tick,{carId:c.id,skill:'dash'})
     c.energy=Math.min(dashRules.cap,c.energy+c.dashRegen/hz)
-    if(c.energy>=dashRules.cap-1e-8 && runway(c.d)>=dashRules.runway){
+    if(c.energy>=dashRules.cap-1e-8 && runway(c.d)>=dashRules.runway && !c.skidding && !c.recovery &&
+      c.v+c.spec.power/mass(c,race)*dashRules.accel*tireFactors(c.tire,c.temperature).grip*.28<approach){
       c.energy=0
       c.dashLeft=duration
       c.dashCount++
@@ -254,9 +255,9 @@ function chooseDrift(c:Car,field:Car[],race:Race){
   const finalBend=isFinalBend(c.d,race.laps)
   if(c.impact || (!finalBend && c.tire<35) || c.x+slide>c.edge || Math.abs(c.aim-c.x)>.35)return false
   if(c.skidding || c.recovery)return false
-  const load=c.v**2/(radius+c.x)/gripCapacity(c,tireFactors(c.tire).grip)
+  const load=c.v**2/(radius+c.x)/gripCapacity(c,tireFactors(c.tire,c.temperature).grip)
   if(load>1.12+risk(c,race)*.55)return false
-  const turn=finalBend?tireFactors(c.tire).turn:1
+  const turn=finalBend?tireFactors(c.tire,c.temperature).turn:1
   const grip=c.spec.turn*turn, speed=Math.min(c.v,slideSpeed(c)*turn)
   if(speed<=grip)return false
   const saved=Math.PI*((radius+c.x)/grip-(radius+c.x+slide/2)/speed)
@@ -502,7 +503,7 @@ export class Race {
       c.oldV=c.v
       if(c.impact)c.impact--
       const base=c.spec
-      const tire=tireFactors(c.tire)
+      const tire=tireFactors(c.tire,c.temperature)
       const lateral=base.lateralSpeed*tire.grip*(c.spin ? .05 : c.skidding ? .35-.2*c.slip : c.drifting ? .4 : 1)
       c.vx=c.spin?0:Math.max(-lateral,Math.min(lateral,(c.aim-c.x)*7))
       if(!c.spin && c.kick && c.impact>hz/4){
@@ -512,7 +513,15 @@ export class Race {
       c.x+=c.vx/hz
       const wasCurve=c.curve
       c.curve=isBend(c.d)
-      if(c.dash)updateDash(c,this.dashDuration,this)
+      // Recompute stopping distance every tick, including during a dash.
+      const brake=base.brake*tire.brake
+      let approach=Infinity
+      if(!c.curve){
+        const limit=Math.sqrt(gripCapacity(c,tire.grip)*(radius+c.x))
+        const entry=limit*(.88+.36*risk(c,this))
+        approach=Math.sqrt(entry**2+2*brake*Math.max(0,runway(c.d)-c.v/hz))
+      }
+      if(c.dash)updateDash(c,this.dashDuration,this,approach)
       if(base.boost>1){
         if(wasCurve && !c.curve)c.boostLeft=turbo.seconds*hz
         c.boost=c.boostLeft>0
@@ -526,21 +535,15 @@ export class Race {
       c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top)*control*(c.boost?turboTop:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)*(c.charge?1-warpRules.slow:1)
       if(c.model==='duck')c.gust=gust(this.seed,c.id,this.tick,c.size)
       const acceleration=(base.power*(1+duckPowerPct(c,this)/100)/mass(c,this)*(1-c.gust))*turboPower*tire.grip*drive*(1+wake.acceleration*c.draft)*(c.dashLeft?dashRules.accel:1)
-      const brake=base.brake*tire.brake
-      c.earlyBrake=false
-      if(!c.curve && !c.dashLeft && c.tire<55 && runway(c.d)<75){
-        const limit=Math.sqrt(gripCapacity(c,tire.grip)*(radius+c.x))
-        const entry=limit*(.76+.46*risk(c,this))
-        const approach=Math.sqrt(entry**2+2*brake*runway(c.d))
-        c.earlyBrake=c.v>approach
-        c.target=Math.min(c.target,approach)
-      }
+      c.earlyBrake=!c.dashLeft && c.v>approach
+      if(!c.dashLeft)c.target=Math.min(c.target,approach)
       updateGrip(c,this,tire.grip,c.v-c.target>=brake/hz,lateral)
       const hardBrake=!c.spin && c.v-c.target>=brake/hz
       c.braking=hardBrake
       const traction=1-c.recovery/hz
       if(!c.spin)c.v+=Math.max(-brake/hz,Math.min(c.target-c.v,acceleration*traction/hz))
       // Charge only actual lateral travel, not the number of AI steering decisions.
+      c.temperature+=heatRate(c.v,c.temperature,c.curve,!!c.dashLeft,hardBrake,c.skidding)/hz
       const rate=(c.curve?wear.curve*(c.drifting?2:1):wear.straight)+(hardBrake?wear.braking:0)
         +(c.dashLeft && !c.duckDash?wear.dash:0)+wear.lane*Math.abs(c.vx)/(lanes[1]-lanes[0])
       c.tire=Math.max(0,c.tire-rate*base.equipment.wearRate/hz)

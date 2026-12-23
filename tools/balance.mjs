@@ -111,7 +111,51 @@ function run(cfg,slot,model,o){
   return {rank:race.order.indexOf(car)+1,time:car.time,hits:car.hits,tire:car.tire,passes,car,rolls,warpUses:car.warpUses}
 }
 
+// One complete observation per dash end or contiguous fast, empty-tire segment.
+// Count the first new skid only. Keep short finish windows separate.
+export function tireObserver(c,stats){
+  let ended=0,segment='',pending,fast
+  let slips=c.slips,hits=c.hits+c.walls
+  function start(key){
+    const row=stats[key]??={n:0,skids:0,contact:0,contactSkids:0,short:0}
+    return {row,contact:!!c.impact,age:0}
+  }
+  function observe(w,end){
+    if(!w)return
+    w.contact ||= hits!==c.hits+c.walls
+    const skid=c.slips>slips
+    w.age++
+    if(!skid && w.age<1.5*hz && !end)return w
+    const r=w.row
+    if(end && w.age<1.5*hz){r.short++;return}
+    r.n++
+    r.skids+=Number(skid)
+    r.contact+=Number(w.contact)
+    r.contactSkids+=Number(skid && w.contact)
+  }
+  return ()=>{
+    if(c.dashCount>ended && (!c.dashLeft || isFinite(c.time))){
+      ended=c.dashCount
+      pending=start(c.tire===0?'empty':c.tire<35?'low':c.tire<70?'mid':'high')
+    }
+    pending=observe(pending,isFinite(c.time))
+    const next=!c.tire && c.v>=30?(c.curve?'bend':'straight'):''
+    if(segment!==next){
+      // Close the preceding segment before counting this tick.
+      if(fast){
+        fast.row.n++
+        fast.row.contact+=Number(fast.contact)
+      }
+      segment=next
+      fast=next?start(next):undefined
+    }
+    fast=observe(fast,false)
+    slips=c.slips
+    hits=c.hits+c.walls
+  }
+}
 function duel(o){
+  const tireStats={}
   const totals=new Map()
   let races=0
   for(const {cfg} of scenarios(o)){
@@ -130,9 +174,11 @@ function duel(o){
         race.leakStep=o.leakStep
         race.dashSpeed=o.dashSpeed
         race.dashDuration=o.dashDuration
+        const observers=race.cars.filter(c=>slot===null||c.id===slot).map(c=>tireObserver(c,tireStats))
         while(!race.done){
           if(race.tick>=60*race.laps*hz)throw Error('對抗超時 '+cfg.seed)
           race.step()
+          for(const observe of observers)observe()
         }
         races++
         race.order.forEach((c,i)=>{
@@ -169,7 +215,7 @@ function duel(o){
     hits:t.hits/t.n,misses:t.misses/t.n,leakPct:100*t.leaks/t.n
   }))
   const {out,...settings}=o
-  return {settings,rules:solo(0,0).version,models,parts,dashRules:{...dashRules,speed:o.dashSpeed,duration:o.dashDuration},hz,races,rows}
+  return {settings,rules:solo(0,0).version,models,parts,dashRules:{...dashRules,speed:o.dashSpeed,duration:o.dashDuration},hz,races,rows,tireStats}
 }
 export function simulate(o){
   if(o.mode==='duel')return duel(o)
@@ -220,6 +266,7 @@ solo / grid 可加 --model growth 只統計指定車款。每款車同一批抽�
 --mode duel --duck-match 可加 --duck-field 2 至 4（全員無技能，對手標準型）及 --leak-step 0 至 5（每階減速百分點）。
 加 --warp 啟用玩家亞空間跳躍（僅 solo），預設無技能。
 npm run balance -- --mode duel --runs 500 --seed 42 [--dash-speed 1.65] [--dash-seconds 2]
+duel 的 --out 包含 tireStats，統計暴衝結束與零胎量高速路段起算 1.5 秒內的新打滑。
 同車款 2 台衝鋒對 2 台跳躍，每組抽選輪換六種技能排列，每款車各跑一輪。
 加 --duck-match 輪換單台受測車為標準型或橡皮鴨，對手兩標準一靈活，僅統計受測車。
 ${parts.map((p,i)=>(i+1)+' '+p.name).join('  ')}

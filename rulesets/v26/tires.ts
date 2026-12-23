@@ -9,6 +9,19 @@ function interpolate(values:number[],remaining:number){
   const i=Math.min(4,Math.floor(x))
   return values[i]+(values[i+1]-values[i])*(x-i)
 }
-export function tireFactors(remaining:number){
-  return {grip:interpolate(grip,remaining),turn:interpolate(corner,remaining),brake:interpolate(brake,remaining)}
+export function freshTires(){
+  return {tire:100,temperature:25}
+}
+export function temperatureState(t:number){
+  return t<65?'冷胎':t>95?'過熱':'適溫'
+}
+// Celsius. Rolling heats cold rubber, airflow cools it toward cruising equilibrium.
+export function heatRate(speed:number,t:number,curve:boolean,dash:boolean,braking:boolean,skidding:boolean){
+  const rolling=Math.min(1,speed/20)
+  return (25-t)*.18+rolling*(7.6+(curve?4:0)+(dash?15:0)+(braking?6:0)+(skidding?12:0))
+}
+export function tireFactors(remaining:number,t=80){
+  const penalty=Math.min(.18,Math.max(0,(65-t)*.0025,(t-95)*.005))
+  return {grip:interpolate(grip,remaining)*(1-penalty),
+    turn:interpolate(corner,remaining)*(1-penalty*.5),brake:interpolate(brake,remaining)*(1-penalty)}
 }
