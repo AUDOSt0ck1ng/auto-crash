@@ -44,7 +44,7 @@ export function warpLimit(laps:number){return Math.round(laps/warpInterval)}
 // Inner lanes cover less ground in the bends, so each lane inward waits a little longer.
 const startTicks=[0,14,29,39] as const
 export const dashRules={cap:100,regen:6,light:10,heavy:20,cooldown:hz,duration:2.5*hz,
-  runway:80,speed:2,accel:5,loss:.2}
+  runway:80,speed:2,accel:5,loss:.2,interruptPower:2}
 export const duckDashRegen=9
 const boxes:Record<CarConfig['model'],Readonly<{width:number,length:number}>>={
   standard:standardBox,duck:standardBox,agile:agileBox,jeep:jeepBox,growth:growthRules.box,motorcycle:Object.freeze({width:1.2,length:3.1})
@@ -365,8 +365,8 @@ function contact(a:Car,b:Car,race:Race){
   }
   if(fresh && (a.charge || b.charge)){
     race.contacts[pair]=1
-    if(a.charge)a.warpHits++
-    if(b.charge)b.warpHits++
+    if(a.charge)a.warpHits+=b.dashLeft?dashRules.interruptPower:1
+    if(b.charge)b.warpHits+=a.dashLeft?dashRules.interruptPower:1
   }
   // Only closing speed above 5 m/s adds damage, capped at twice the base loss.
   const closing=Math.max(0,Math.sign(distance)*(a.v-b.v))

@@ -579,6 +579,28 @@ test('two separate rams interrupt the wormhole and consume the lap 2 charge',()=
   assert.equal(a.jumpCount,1)
   assert.equal(log.at(-1).reason,'completed')
 })
+test('a single active dash interrupts a charging portal from behind or alongside',()=>{
+  for(const side of [false,true]){
+    const cfg=solo(42,1,3,6)
+    const warp=side?2:0,dash=side?0:2
+    cfg.cars[warp].skill='warp'
+    cfg.cars[dash].skill='dash'
+    const r=staged(cfg),a=r.cars[warp],ram=r.cars[dash]
+    const log=listen(r,'OnSkillEnd')
+    r.tick=1
+    Object.assign(a,{d:length+10,v:20,x:0,aim:0})
+    r.cars[1].d=a.d+200
+    const x=side?(a.box.width+ram.box.width)/2-.1:0
+    Object.assign(ram,{d:a.d-(side?0:4.11),v:32,x,aim:x,dashLeft:hz})
+    r.step()
+    assert.ok(ram.dashLeft>0)
+    assert.equal(a.charge,0)
+    assert.equal(a.warpUses,1)
+    assert.equal(a.nextWarpLap,5)
+    assert.equal(a.jumpCount,0)
+    assert.equal(log.at(-1).reason,'interrupted')
+  }
+})
 test('a duck MISS does not interrupt a charging portal',()=>{
   const cfg=solo(3,1,2)
   Object.assign(cfg.cars[0],{model:'duck',skill:'warp'})
