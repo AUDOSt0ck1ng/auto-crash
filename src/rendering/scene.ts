@@ -75,12 +75,16 @@ function duckBody(base:T.Group,accent:Color){
   base.add(pivot)
   pivot.add(body)
   let shell:ReturnType<typeof buildShell>|undefined
+  function undress(){
+    if(!shell)return
+    pivot.remove(shell.mesh)
+    shell.dispose()
+    shell=undefined
+    body.visible=true
+  }
   function dress(parts:ShellPart[]|undefined,palette:Paint['colors']){
     if(shell?.parts!==parts){
-      if(shell){
-        pivot.remove(shell.mesh)
-        shell.dispose()
-      }
+      undress()
       shell=parts?buildShell(parts):undefined
       if(shell)pivot.add(shell.mesh)
     }
@@ -100,7 +104,7 @@ function duckBody(base:T.Group,accent:Color){
     if(node instanceof T.Mesh && node.morphTargetInfluences)shapes.push(node)
   })
   let fold=0,lean=0
-  return {dress,animate}
+  return {dress,animate,undress}
   function animate(loss:number,speed:number,dash:boolean,time:number,dt:number,wobble:number,brake:number,turn:number){
     const flutter=loss*Math.min(1,speed/35)
     fold=loss===0?0:T.MathUtils.lerp(fold,loss*(dash?1:-brake*.28),1-Math.exp(-12*dt))
@@ -440,6 +444,7 @@ export function applyPaint(id:number,{model:kind,skin,rider,colors:palette}:Pain
   car.rider.set(seat===undefined?(look?.model===kind?look.rider:undefined):seat??undefined,rider)
   const shell=(look?.model===kind?look.shell:undefined)??bodyShell[model]
   const bounds=car.dressBody(model,model==='duck'?undefined:shell,palette)
+  if(model!=='duck')car.inflatable.undress()
   car.dash.fit(model==='duck'?car.inflatable.dress(shell,palette):bounds)
   if(model==='duck'||model==='growth'||model==='motorcycle'||shell)return
   car[model].repaint(palette)

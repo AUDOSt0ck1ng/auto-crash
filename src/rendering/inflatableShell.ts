@@ -4,7 +4,7 @@ import type {Paint} from '../garage/paint'
 
 // Loft each part through its rings. All pieces share one mesh and deformation
 // field so details stay attached as the inflatable shell loses pressure.
-function loft(parts:ShellPart[]){
+function loft(parts:ShellPart[],fixed:boolean){
   const vertices:number[]=[],indices:number[]=[],zones:ShellPart['rings'][number][4][]=[]
   const point=new T.Vector3()
   for(const {at,rotate,mirror,rings,sides,smoothSides,outline} of parts){
@@ -35,31 +35,87 @@ function loft(parts:ShellPart[]){
   const geometry=new T.BufferGeometry()
   geometry.setIndex(indices)
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
-  const colors=new T.Float32BufferAttribute(new Float32Array(vertices.length),3)
-  geometry.setAttribute('color',colors)
   geometry.computeVertexNormals()
-  const flat:number[]=[],wind:number[]=[]
-  for(let i=0;i<vertices.length;i+=3){
-    const [x,y,z]=vertices.slice(i,i+3),h=Math.max(0,y-.65)
-    const ripple=.04*Math.sin(12*y+3*z)
-    flat.push(x*(.85+ripple),.65+h*.33+ripple,z*.86-.15*h)
-    wind.push(x,y,-.32*h+z)
+  if(fixed){
+    const flat:number[]=[],wind:number[]=[]
+    for(let i=0;i<vertices.length;i+=3){
+      const [x,y,z]=vertices.slice(i,i+3),h=Math.max(0,y-.65)
+      const ripple=.04*Math.sin(12*y+3*z)
+      flat.push(x*(.85+ripple),.65+h*.33+ripple,z*.86-.15*h)
+      wind.push(x,y,-.32*h+z)
+    }
+    geometry.morphAttributes.position=[flat,wind].map(v=>new T.Float32BufferAttribute(v,3))
   }
-  geometry.morphAttributes.position=[flat,wind].map(v=>new T.Float32BufferAttribute(v,3))
-  const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:.46}))
+  const used=[...new Set(zones)]
+  const variants=new Map<string,{geometry:T.BufferGeometry,users:number}>()
+  function acquire(palette?:Paint['colors']){
+    const key=palette?JSON.stringify(used.map(zone=>zone==='black'||zone==='white'?zone:palette[zone])):''
+    let variant=variants.get(key)
+    if(!variant){
+      // Three releases attribute buffers on geometry disposal. Each variant
+      // owns its wrappers but shares the immutable loft arrays.
+      const painted=new T.BufferGeometry()
+      painted.setIndex(new T.BufferAttribute(geometry.index!.array,1))
+      for(const name of ['position','normal']){
+        painted.setAttribute(name,new T.BufferAttribute(geometry.getAttribute(name).array,3))
+      }
+      if(fixed)painted.morphAttributes.position=geometry.morphAttributes.position
+      const colors=new T.BufferAttribute(new Float32Array(zones.length*3),3)
+      if(palette){
+        const tint=new T.Color()
+        zones.forEach((zone,row)=>{
+          tint.set(zone==='black'?0x171421:zone==='white'?0xfffafa:palette[zone]!)
+          colors.setXYZ(row,tint.r,tint.g,tint.b)
+        })
+      }
+      painted.setAttribute('color',colors)
+      variant={geometry:painted,users:0}
+      variants.set(key,variant)
+    }
+    variant.users++
+    return {geometry:variant.geometry,release(){
+      if(--variant.users===0){
+        variants.delete(key)
+        variant.geometry.dispose()
+      }
+    }}
+  }
+  return {acquire,users:0}
+}
+
+// Definitions are reused by identity until the last shell is undressed.
+const cache=new WeakMap<ShellPart[]|ShellPart,ReturnType<typeof loft>>()
+function retain(key:ShellPart[]|ShellPart){
+  let shared=cache.get(key)
+  if(!shared){
+    shared=Array.isArray(key)?loft(key.filter(p=>!p.motion),true):loft([{...key,at:[key.at[0],0,0]}],false)
+    cache.set(key,shared)
+  }
+  shared.users++
+  return shared
+}
+
+function piece(key:ShellPart[]|ShellPart){
+  const shared=retain(key)
+  let current=shared.acquire()
+  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.46})
+  const motion=Array.isArray(key)?undefined:key.motion
+  const mesh=motion?.kind==='track'?new T.InstancedMesh(current.geometry,material,motion.count):new T.Mesh(current.geometry,material)
   function repaint(palette:Paint['colors']){
-    const tint=new T.Color()
-    zones.forEach((zone,row)=>{
-      tint.set(zone==='black'?0x171421:zone==='white'?0xfffafa:palette[zone]!)
-      colors.setXYZ(row,tint.r,tint.g,tint.b)
-    })
-    colors.needsUpdate=true
+    const next=shared.acquire(palette)
+    mesh.geometry=next.geometry
+    current.release()
+    current=next
   }
   function deform(loss:number,fold:number){
     mesh.morphTargetInfluences![0]=loss
     mesh.morphTargetInfluences![1]=fold
   }
-  return {mesh,repaint,deform,dispose(){geometry.dispose();mesh.material.dispose()}}
+  return {mesh,repaint,deform,dispose(){
+    current.release()
+    if(--shared.users===0)cache.delete(key)
+    material.dispose()
+  }}
 }
 
 // Start at the rear of the upper run. Positive travel sends the bottom run backwards.
@@ -75,11 +131,8 @@ function trackPoint(matrix:T.Matrix4,distance:number,r:number,h:number){
 }
 
 function movingPart(part:ShellPart,motion:NonNullable<ShellPart['motion']>){
-  const [x,y,z]=part.at
-  // Bake the mirrored pair into one local mesh, with the axle along X.
-  const source=loft([{...part,at:[x,0,0]}])
-  const {geometry,material}=source.mesh
-  geometry.morphAttributes={}
+  const [,y,z]=part.at
+  const source=piece(part)
   if(motion.kind==='wheel'){
     const mesh=source.mesh
     mesh.position.set(0,y,z)
@@ -96,7 +149,7 @@ function movingPart(part:ShellPart,motion:NonNullable<ShellPart['motion']>){
     return {...source,roll}
   }
   const {count,radius,halfLength}=motion
-  const mesh=new T.InstancedMesh(geometry,material,count)
+  const mesh=source.mesh as T.InstancedMesh
   mesh.position.set(0,y,z)
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const matrix=new T.Matrix4()
@@ -113,7 +166,8 @@ function movingPart(part:ShellPart,motion:NonNullable<ShellPart['motion']>){
 }
 
 export function buildShell(parts:ShellPart[]){
-  const fixed=loft(parts.filter(p=>!p.motion))
+  let disposed=false
+  const fixed=piece(parts)
   let pitch=Infinity
   for(const {motion} of parts){
     if(motion?.kind==='track')pitch=Math.min(pitch,(4*motion.halfLength+2*Math.PI*motion.radius)/motion.count)
@@ -123,6 +177,7 @@ export function buildShell(parts:ShellPart[]){
   let previous=0
   return {parts,pitch,bounds:new T.Box3().setFromObject(fixed.mesh),mesh:fixed.mesh,deform:fixed.deform,
     repaint(colors:Paint['colors']){
+      if(disposed)return
       fixed.repaint(colors)
       for(const part of moving)part.repaint(colors)
     },
@@ -132,6 +187,8 @@ export function buildShell(parts:ShellPart[]){
       for(const part of moving)part.roll(distance)
     },
     dispose(){
+      if(disposed)return
+      disposed=true
       fixed.dispose()
       for(const part of moving)part.dispose()
     }}
