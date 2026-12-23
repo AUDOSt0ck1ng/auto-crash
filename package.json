@@ -15,7 +15,8 @@
     "lint": "eslint . --max-warnings=0",
     "lint:py": "uvx ruff@0.17.8 check tools",
     "typecheck": "tsc --noEmit",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "bench:vehicles": "node tools/bench-vehicles.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",
