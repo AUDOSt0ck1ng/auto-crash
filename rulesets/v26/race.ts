@@ -344,6 +344,22 @@ function sideImpulse(c:Car,delta:number){
   if(c.spin || c.recovery)return
   c.slip=Math.min(1,c.slip+Math.abs(delta)*.085*(c.spec.awd ? .6 : 1))
 }
+// A dashing car knocks the one ahead aside and squeezes past. Shares scale each car's own rearLoss.
+const ramRules={rearLoss:.5,frontLoss:.75,push:4,recoil:.3}
+function ram(rear:Car,front:Car,severity:number,race:Race){
+  const mr=mass(rear,race),mf=mass(front,race)
+  const shareR=2*mf/(mr+mf),shareF=2*mr/(mr+mf)
+  rear.v*=1-(1+severity)*rear.spec.rearLoss*shareR*ramRules.rearLoss
+  front.v*=1-(1+severity)*front.spec.rearLoss*shareF*ramRules.frontLoss
+  let side=Math.sign(front.x-rear.x)||(front.x>0?-1:1)
+  // Too close to the edge to give way: throw it across the other side.
+  if(front.x*side>front.edge-1.5)side=-side
+  sideImpulse(front,side*ramRules.push*shareF)
+  sideImpulse(rear,-side*ramRules.push*ramRules.recoil*shareR)
+  front.drifting=false
+  const free=lanes.filter(x=>side*(x-front.x)>1)
+  if(free.length)front.aim=side>0?free[0]:free[free.length-1]
+}
 function contact(a:Car,b:Car,race:Race){
   if(race.separated(a,b))return false
   const distance=race.gap(b.d-a.d)
@@ -383,8 +399,13 @@ function contact(a:Car,b:Car,race:Race){
   // Only closing speed above 5 m/s adds damage, capped at twice the base loss.
   const closing=Math.max(0,Math.sign(distance)*(a.v-b.v))
   const severity=Math.min(1,Math.max(0,closing-5)/20)
-  // A ram through a charging car is one contact, even if the windup ends mid-pass.
+  const ramming=rearImpact && !passThrough && (distance>0?a:b).dashLeft>0
+  // A ram is one contact until the cars separate, even if the windup or dash ends mid-pass.
   if(passThrough){
+    race.contacts[pair]=2
+  }else if(ramming){
+    if(distance>0)ram(a,b,severity,race)
+    else ram(b,a,severity,race)
     race.contacts[pair]=2
   }else if(rearImpact){
     const [rear,front]=distance>0?[a,b]:[b,a]
@@ -416,7 +437,7 @@ function contact(a:Car,b:Car,race:Race){
       outer.aim=lanes.find(x=>x>=outer.x-.1)??lanes[3]
     }
   }
-  if(fresh){
+  if(fresh || ramming){
     if(rearImpact){
       a.tire=Math.max(0,a.tire-wear.impact*(1+severity))
       b.tire=Math.max(0,b.tire-wear.impact*(1+severity))
@@ -430,7 +451,7 @@ function contact(a:Car,b:Car,race:Race){
     a.impact=b.impact=hz/2
     race.events.emit('OnCollision',race.tick,{carId:a.id,otherId:b.id,kind:rearImpact?'rear':'side'})
   }
-  return !passThrough
+  return race.contacts[pair]!==2
 }
 export class Race {
   // Per pair: 0 separated, 1 solid contact, 2 passing through.
