@@ -19,7 +19,10 @@ export type Template={readonly body:Body,readonly paintable:readonly Zone[],read
 // Each ring gives height, centre Z, X/Z radii and the colour at that section.
 export type ShellPart={
   sides?:number
+  smoothSides?:number
+  outline?:[number,number][]
   motion?:{kind:'wheel',radius:number}|{kind:'track',radius:number,halfLength:number,count:number}
+    |{kind:'couplingRod',radius:number,offset:number}
   at:[number,number,number],rotate:[number,number,number],mirror:boolean,
   rings:[number,number,number,number,Zone|'black'|'white'][]
 }
@@ -39,7 +42,7 @@ const descriptions:Record<Model,{starter:string,note:string,template:Omit<Templa
     defaults:{'body': '#008e96', 'rim': '#ff6025', 'roof': '#142131', 'frame': '#b3c4ce', 'stripe': '#f3b442', 'wing': '#35495b', 'glass': '#143d56', 'wingLight': '#ff183c'} }},
   growth:{starter:'暮嶺號',note:`長車身，隨賽程進度提升極速、動力和抗撞能力。跑完總距離的 ${growthRules.fullAt*100}% 時滿級，被撞後退不降級。`,
     template:{paintable:['body','rim','roof','stripe','glass','frame'],
-    defaults:{body:'#24272c',rim:'#85878a',roof:'#10141a',stripe:'#f4ad50',glass:'#805537',frame:'#515864'}}},
+    defaults:{body:'#24272c',rim:'#85878a',roof:'#10141a',stripe:'#f4ad50',glass:'#354f62',frame:'#515864'}}},
   standard:{starter:'烈焰紅',note:'直線極速高，變道表現居中。適合當作比較其他車款的基準。',
     template:{paintable:['body','rim','roof','stripe','glass','frame'],
     defaults:{body:red,rim:cream,roof:red,stripe:'#fffaf0',glass,frame}}},
