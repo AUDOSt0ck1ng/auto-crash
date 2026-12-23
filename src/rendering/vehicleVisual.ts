@@ -1,6 +1,6 @@
 import type {Race} from '../game/race'
 import type {Box3,Object3D} from 'three'
-import type {Body,ShellPart} from '../garage/looks'
+import type {ShellPart} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 
 type Palette=Paint['colors']
@@ -32,7 +32,11 @@ export function visualSlot(){
   }
 }
 
-export type BodyFactories=Record<Body,()=>VehicleVisual>
+export type BodySource=
+  | {renderer:'road',source:'standard'|'agile',spoiler?:typeof import('./bodies/agile.json')}
+  | {renderer:'assembly',source:typeof import('./jeep').jeepBody}
+  | {renderer:'inflatable',source:string}
+  | {renderer:'shell',source:ShellPart[]}
 
 export function lazy<T>(create:()=>T){
   let value:T|undefined

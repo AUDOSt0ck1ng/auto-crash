@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict'
 import {benchmark} from '../tools/bench-vehicles.mjs'
 
-const {rows,cycles,requests,earlyGlb,startup}=await benchmark(5)
+const {rows,cycles,requests,earlyGlb,startup,draws}=await benchmark(5)
+const drawBaseline={
+  standard:[14,56],duck:[27,108],agile:[20,80],
+  jeep:[27,108],growth:[33,132],motorcycle:[12,48]
+}
+assert.equal(draws.length,Object.keys(drawBaseline).length*2)
+for(const [model,calls] of Object.entries(drawBaseline)){
+  const samples=draws.filter(row=>row.model===model)
+  assert.deepEqual(samples.map(row=>row.count),[1,4],model+' missing draw samples')
+  assert.deepEqual(samples.map(row=>row.calls),calls,model+' WebGL calls changed')
+  assert.ok(samples[0].triangles>0&&samples[1].triangles===samples[0].triangles*4,model+' incomplete rendering')
+}
 const baseline={
-  standard:[47,9010],duck:[60,19362],agile:[53,10810],
-  jeep:[64,11690],growth:[34,17954],motorcycle:[33,14018]
+  standard:[35,9010],duck:[48,19362],agile:[41,10810],
+  jeep:[48,11690],growth:[34,17954],motorcycle:[33,14018]
 }
 assert.deepEqual(Object.fromEntries(rows.map(r=>[r.model,[r.meshes,r.triangles]])),baseline)
 for(const row of rows){

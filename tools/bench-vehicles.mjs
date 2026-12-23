@@ -1,9 +1,71 @@
-import {existsSync} from 'node:fs'
+import {existsSync,mkdirSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
 import {cpus} from 'node:os'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
 
-export async function benchmark(rounds=25){
+async function measureDraws(capture){
+  const {T,renderer,cars,applyPaint,prepareThumbnail}=await import('/src/rendering/scene.ts')
+  const {defaultPaint}=await import('/src/garage/paint.ts')
+  const {modelIds}=await import('/src/game/modelIds.ts')
+  const stage=new T.Scene()
+  stage.background=new T.Color(0xb9c5d6)
+  const light=new T.DirectionalLight(0xffffff,2)
+  light.position.set(4,8,5)
+  stage.add(light,new T.HemisphereLight(0xffffff,0x888899,1.8))
+  const camera=new T.OrthographicCamera(-4,4,4,-4,.1,100)
+  camera.position.set(8,10,12)
+  camera.lookAt(0,.7,0)
+  renderer.setPixelRatio(1)
+  renderer.setSize(640,640)
+  const draws=[]
+  for(const model of modelIds){
+    const paint=defaultPaint(model)
+    await prepareThumbnail(paint)
+    for(const count of [1,4]){
+      camera.zoom=count===1?.8:.38
+      camera.updateProjectionMatrix()
+      const shadows=[]
+      for(const [id,car] of cars.entries()){
+        if(id>=count)continue
+        applyPaint(id,paint)
+        car.showModel(model,0,0,true)
+        if(car.visual.pending)throw Error(model+' pending')
+        car.steam(0,.05)
+        car.dash.draw(0,0)
+        car.trail(null,0)
+        car.miss.visible=false
+        car.root.position.set(count===1?0:id%2?3:-3,0,count===1?0:id<2?-4:4)
+        stage.add(car.root)
+        const shadow=car.chassis.children.find(node=>node.isMesh&&node.material.transparent&&node.material.map)
+        if(!shadow?.visible||!shadow.material.opacity)throw Error(model+' missing shadow mask')
+        shadows.push(shadow)
+      }
+      function frame(){
+        renderer.info.reset()
+        renderer.render(stage,camera)
+        const {calls,triangles}=renderer.info.render
+        return {calls,triangles}
+      }
+      frame()
+      frame()
+      const stats=frame()
+      for(let i=0;i<3;i++){
+        const next=frame()
+        if(next.calls!==stats.calls||next.triangles!==stats.triangles)throw Error(model+' unstable render')
+      }
+      const png=capture?renderer.domElement.toDataURL():undefined
+      for(const shadow of shadows)shadow.visible=false
+      if(stats.calls-frame().calls!==count)throw Error(model+' shadow draw mismatch')
+      for(const shadow of shadows)shadow.visible=true
+      draws.push({model,count,...stats,png})
+      for(const car of cars)stage.remove(car.root)
+    }
+  }
+  return draws
+}
+
+export async function benchmark(rounds=25,screenshots){
   // Capture the actual map callback in memory, keeping scene initialization intact.
   const server=await createServer({
     configFile:false,appType:'custom',server:{host:'127.0.0.1',port:0},
@@ -19,7 +81,7 @@ export async function benchmark(rounds=25){
         if(!id.endsWith('/src/rendering/scene.ts'))return code
         const start='const cars=colors.map('
         if(!code.includes(start))throw Error('Vehicle factory changed. Review benchmark instrumentation.')
-        return code.replace(start,'export let createCar; export const cars=colors.map(createCar=')+'\nexport {scene}'
+        return code.replace(start,'export let createCar; export const cars=colors.map(createCar=')+'\nexport {scene,T,renderer}'
       }
     }]
   })
@@ -145,14 +207,23 @@ export async function benchmark(rounds=25){
           return {model,meshes,triangles,builders,unused,medianMs,p95Ms,switchMs,switchP95,paintMs,paintP95}
         })}
       },rounds)
-      return {...results,requests,environment:[process.version,browser.version(),cpus()[0].model]}
+      const draws=await page.evaluate(measureDraws,Boolean(screenshots))
+      if(screenshots){
+        mkdirSync(screenshots,{recursive:true})
+        for(const row of draws){
+          writeFileSync(join(screenshots,row.model+'-'+row.count+'.png'),Buffer.from(row.png.split(',')[1],'base64'))
+          delete row.png
+        }
+      }
+      return {...results,draws,requests,environment:[process.version,browser.version(),cpus()[0].model]}
     }finally{await browser.close()}
   }finally{await server.close()}
 }
 if(import.meta.main){
-  const {environment,rows,startup,earlyGlb,requests,cycles}=await benchmark()
+  const {environment,rows,startup,earlyGlb,requests,cycles,draws}=await benchmark(25,process.env.VEHICLE_SCREENSHOTS)
   console.log(...environment)
   console.table(rows)
+  console.table(draws)
   console.log({startup,earlyGlb,requests})
   console.table([cycles[0],cycles.at(-1)])
 }

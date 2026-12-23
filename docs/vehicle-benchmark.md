@@ -42,3 +42,48 @@ Windows，Node v24.22.1，無頭 Edge 159.0.4402.78，AMD Ryzen 7 5700X3D。時�
 - 新車位依 modelIds 輪換起始車款，從建立第 0 車位、applyPaint 套用 defaultPaint 到 showModel 靜止狀態計時。每次移除新增場景物件並釋放陰影。另以原車位按固定順序循環六車，每次先換車再將車身改成 #123456。各暖身 5 輪、採樣 20 輪，排序後取第 10、11 筆平均與第 19 筆。
 - 每次換色後遍歷原車位 root（含隱藏節點），按物件身分累計 geometry 和 material 並監聽 dispose。舊版第一輪至第 25 輪累計看過 154 → 754，收到釋放事件的物件 13 → 613，差額維持 141，輪末掛載 134。差額包含共用資源，未追蹤貼圖、兩次取樣間短暫物件或 GPU 記憶體，不能據此排除所有洩漏。
 - traverseVisible 計入陰影，排除隱藏分支、線條、精靈和外掛特效。三角形取 drawRange 內索引或頂點數除以三取整，再乘實例數。未執行繪製或比賽，無法推算 draw calls 或 FPS。同步耗時排除場景冷啟動、網路及首次 GPU 上傳。
+
+## 車輛 WebGL 基準
+
+在 d936130 加上本次測量工具後，使用 Windows、Node v24.22.1、無頭 Edge 159.0.4402.78、Ryzen 7 5700X3D 實測。Playwright 啟用 --enable-unsafe-swiftshader 允許軟體備援，沒有強制指定 GPU。可用 CHROMIUM_PATH 指定 Chromium 執行檔。
+
+| 車款 | 單車 calls | 同款四車 calls | 單車提交三角形 | 四車提交三角形 |
+|---|---:|---:|---:|---:|
+| standard | 26 | 104 | 8386 | 33544 |
+| duck | 39 | 156 | 18738 | 74952 |
+| agile | 32 | 128 | 10186 | 40744 |
+| jeep | 43 | 172 | 11066 | 44264 |
+| growth | 33 | 132 | 17370 | 69480 |
+| motorcycle | 12 | 48 | 13394 | 53576 |
+
+### 第三波整合後
+
+以相同 Edge 環境量測，六款車各拍單車與四車，12 張固定角度 PNG 解碼後逐像素比對 RGBA，差異均為 0。各車三角形數維持不變。成長型與機車使用自訂車殼的輪組，未使用本次合批的底盤零件。
+
+| 車款 | 單車 calls | 四車 calls | 降幅 |
+| --- | ---: | ---: | ---: |
+| standard | 14 | 56 | 46.2% |
+| duck | 27 | 108 | 30.8% |
+| agile | 20 | 80 | 37.5% |
+| jeep | 27 | 108 | 37.2% |
+| growth | 33 | 132 | 0% |
+| motorcycle | 12 | 48 | 0% |
+
+### 重現與比較
+
+在套用測量工具的基準版與整合後的工作樹各跑一次下列 PowerShell 命令。第二次把 before 改成 after。省略環境變數即可跳過截圖。
+
+~~~powershell
+npm ci
+$env:VEHICLE_SCREENSHOTS = "$env:TEMP/vehicle-before"
+npm run bench:vehicles
+npm run test:vehicles -- --lazy
+~~~
+
+比較第二張表中相同 model、count 的 calls，降幅為 (舊值 − 新值) / 舊值。並排檢查兩個目錄中同名 PNG 的輪胎、車身、配色及接地陰影。每次會覆寫該目錄的 12 張圖。跨瀏覽器或 GPU 的反鋸齒可能有差異。測試嚴格比對 drawBaseline，即使降低也會報錯。整合者確認外觀與實測後再更新 tests/vehicle-rendering.mjs 的 drawBaseline 與受影響的幾何 baseline，保留建模、按需載入與資源檢查。
+
+### 測量範圍
+
+原有建模與資源測試完成後，等待 prepareThumbnail 載入預設造型，拒絕 pending 模型。只將車輛根節點放進有固定光源的獨立場景。地圖資源可能在初始化時下載，場景沒有地圖、車庫、介面或地板。關閉失誤提示、煙霧與軌跡，保留貼圖陰影。固定正交相機從 (8,10,12) 看向 (0,0.7,0)，640 × 640、DPR 1，單車倍率 0.8、四車 0.38。
+
+每組預熱兩幀，每幀重設 renderer.info，直接讀取一次 render 後的 renderer.info.render.calls 和 triangles，要求連續四幀一致。額外隱藏陰影重畫，確認每車少一次呼叫。第一張表統計節點幾何，包含部分特效，與實際提交量口徑不同。這裡只涵蓋靜止預設車款，無法推算比賽幀率、GPU 時間或動態特效成本。若車輛工廠或陰影階層改動，需同步檢查 Vite 插樁與陰影辨識。
