@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Group} from 'three'
+import {Color,Group} from 'three'
 import {createVehicleChassis,createComparisonWheels,createJeepSpare,vehicleDynamics,treadStep} from '../src/rendering/vehicleChassis.ts'
 
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-10,`${actual} != ${expected}`)
@@ -87,4 +87,47 @@ test('optional wheel mounts release only private resources once',()=>{
   assert.equal(privateCount,6)
   assert.deepEqual(parent.children,[body])
   assert.equal(body.children.length,0)
+})
+
+test('batched wheels preserve triangle budgets, shared details and independent paint',()=>{
+  const parent=new Group()
+  const chassis=createVehicleChassis(parent)
+  function check(calls,triangles){
+    let meshes=0,faces=0
+    parent.traverseVisible(node=>{
+      if(!node.isMesh)return
+      assert.ok(!Array.isArray(node.material))
+      meshes++
+      faces+=node.geometry.index.count/3
+    })
+    assert.deepEqual([meshes,faces],[calls,triangles])
+  }
+  const [a,b,c]=chassis.wheels.map(w=>w.children[0])
+  const details=rotor=>rotor.children[1]
+  assert.equal(details(a).geometry,details(b).geometry)
+  assert.notEqual(details(a).geometry,details(c).geometry)
+  assert.notEqual(a.getObjectByName('rim').material,b.getObjectByName('rim').material)
+  for(const model of ['standard','agile','duck','jeep']){
+    chassis.update(model,false,0,0,true)
+    if(model==='jeep')check(13,3344)
+    else check(12,3632)
+    const {geometry,material}=details(a)
+    assert.ok(material.vertexColors)
+    const {color,position,normal}=geometry.attributes
+    assert.equal(color.count,position.count)
+    assert.equal(normal.count,position.count)
+    const palette=new Set()
+    for(let i=0;i<color.count;i++)palette.add(new Color().fromBufferAttribute(color,i).getHex())
+    assert.deepEqual(palette,new Set([0x303848,0x182035,0xffb342,0x42495c]))
+  }
+  chassis.update('jeep',true,0,0,true)
+  check(0,0)
+  const spare=createJeepSpare(parent)
+  check(3,812)
+  assert.notEqual(details(spare.spare).geometry,details(c).geometry)
+  spare.dispose()
+  const comparison=createComparisonWheels(parent)
+  check(12,3632)
+  comparison.dispose()
+  chassis.dispose()
 })
