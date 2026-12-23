@@ -16,6 +16,8 @@ function fromConfig(config){
 test('preview matches mounted parts for players and opponents',()=>{
   for(let seed=0;seed<100;seed++){
     const cfg=solo(seed,seed%parts.length)
+    // Cars without a skill get a bonus of their own.
+    for(const car of cfg.cars)car.skill='dash'
     const race=new Race(JSON.parse(JSON.stringify(cfg)))
     for(const c of race.cars){
       const p=rollPart(c.part,equipmentSeed(seed,c.id))
@@ -92,6 +94,8 @@ function staged(config){
 function pair(part=0){
   const config=solo(1,part)
   config.cars[1].part=part
+  // Plain stats: a skilled car has no bonus, and these tests end before a jump is due.
+  for(const car of config.cars)car.skill='warp'
   const r=staged(config)
   r.cars.length=2
   return r

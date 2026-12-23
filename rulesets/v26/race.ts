@@ -1,6 +1,7 @@
 import {courseOf,type TrackId} from './courses.ts'
 import type {Course} from './course.ts'
 import {gravity} from './gravity.ts'
+import {plainSpec} from './skillBalance.ts'
 import {pitRules,pitLine,shouldPit,stopSeconds} from './pit.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
@@ -53,8 +54,8 @@ export const duckDashRegen=9
 const boxes:Record<CarConfig['model'],Readonly<{width:number,length:number}>>={
   standard:standardBox,duck:standardBox,agile:agileBox,jeep:jeepBox,growth:growthRules.box,motorcycle:Object.freeze({width:1.2,length:3.1})
 }
-function vehicle(config:CarConfig,id:number,slot:number){
-  const base=resolveCar(config)
+function vehicle(config:CarConfig,id:number,slot:number,distance:number){
+  const base=plainSpec(resolveCar(config),config,distance)
   const stages=config.model==='growth'?Array.from({length:101},(_,percent)=>{
     const growth=percent/100
     const loss=1-growthRules.lossReduction*growth
@@ -591,7 +592,7 @@ export class Race {
     const {grid}=config
     if(!Array.isArray(grid) || grid.length!==config.cars.length || new Set(grid).size!==grid.length ||
       [...grid].some(slot=>!Number.isInteger(slot) || slot<0 || slot>=grid.length))throw new RangeError('Invalid starting grid')
-    this.cars=config.cars.map((car,id)=>vehicle(car,id,grid[id]))
+    this.cars=config.cars.map((car,id)=>vehicle(car,id,grid[id],this.trackLength*config.laps))
     for(const c of this.cars)c.pitNext=this.course.pit?.entry??Infinity
   }
   get order(){
