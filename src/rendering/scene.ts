@@ -1,3 +1,4 @@
+import {vehicleShadow} from './vehicleShadow'
 import {paintedBody,visualSlot,type BodyVisuals,type VehicleVisual} from './vehicleVisual'
 import {paintBird} from './bird'
 import {dashTrail,speedLines} from './dash'
@@ -312,9 +313,7 @@ const cars=colors.map((color,id)=>{
   const chassis=new T.Group()
   root.add(chassis)
   chassis.add(body)
-  const shadow=mesh(root,new T.CircleGeometry(1,24),0x30354c,0,.093,0)
-  shadow.rotation.x=-Math.PI/2
-  shadow.scale.set(1.43,2,1)
+  const shadow=vehicleShadow(chassis)
   const agile=agileCar(color),duck=new T.Group()
   const standard=carShell(color,'standard')
   // Leave clearance above the fixed wheels when the sprung body rolls.
@@ -412,9 +411,12 @@ const cars=colors.map((color,id)=>{
   }
   const roots=new Set(Object.values(visuals).map(v=>v.stock.root))
   const mount=visualSlot()
+  let dressed:Body|undefined,shadowParts:ShellPart[]|undefined
   function dressBody(model:Body,parts:ShellPart[]|undefined,palette:Paint['colors']){
     const visual=parts?visuals[model].replacement:visuals[model].stock
     const bounds=mount(visual,parts,palette)
+    dressed=model
+    shadowParts=parts
     customBody=visual===shellVisual?model:undefined
     return bounds
   }
@@ -424,7 +426,6 @@ const cars=colors.map((color,id)=>{
       const bounds=dressBody(model,stock,{...modelLooks[model].defaults,body:color,rim:modelLooks[model].defaults.rim!})
       dash.fit(bounds)
     }
-    shadow.scale.set(model==='growth'?1.72:1.43,model==='growth'?3.9:2,1)
     const replaced=model===customBody
     if(custom){
       custom.mesh.visible=replaced
@@ -460,8 +461,10 @@ const cars=colors.map((color,id)=>{
       wheel.position.z=Math.sign(wheel.position.z)*(jeep.visible?1.17:1.03)
       wheel.position.y=.1
     }
+    const shape=dressed===model?shadowParts:stock
+    shadow.fit(shape??model,replaced?custom?.mesh:visible,wheels)
   }
-  return {rider,steam,outline:collisionOutline(),showModel,dressBody,jeep,trail:driftTrail(root,wheels),dash,chassis,root,body,agile,standard,duck,visuals,miss,wheels,entry,exit}
+  return {shadow,rider,steam,outline:collisionOutline(),showModel,dressBody,jeep,trail:driftTrail(root,wheels),dash,chassis,root,body,agile,standard,duck,visuals,miss,wheels,entry,exit}
 })
 // The body each painted car wears, so a skin with a body of its own is drawn in the race.
 const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
@@ -509,9 +512,8 @@ for(const side of [-1,1])for(const z of [-1.03,1.03]){
   rotor.position.set(side,.1+wheelRadius+roadDepth/2,z)
   reference.add(rotor)
 }
-const stockShadow=mesh(reference,new T.CircleGeometry(1,24),0x30354c,0,.093,0)
-stockShadow.rotation.x=-Math.PI/2
-stockShadow.scale.set(1.43,2,1)
+const referenceWheels=reference.children.slice(1)
+const stockShadow=vehicleShadow(reference)
 studio.add(reference,referenceDeck)
 // Modular rear wall, recessed shutters and light strips behind the turntable.
 const panels:T.BufferGeometry[]=[]
@@ -559,6 +561,8 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   cars[0].rider.move(distance,body.rotation.z,dash*.085)
   const comparing=referenceYaw!==undefined,long=model==='growth'
   const offset=comparing?(long?3.65:2.95):0
+  cars[0].shadow.lift(body.position.y)
+  if(comparing)stockShadow.fit('standard',stockCar,referenceWheels)
   reference.visible=referenceDeck.visible=comparing
   reference.position.x=referenceDeck.position.x=-offset
   reference.rotation.y=referenceYaw??0
@@ -660,6 +664,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     chassis.rotation.y=c.spin ? Math.PI*2*c.spin/hz : T.MathUtils.damp(chassis.rotation.y,yawOffset,12,dt)
     cars[i].trail(c,race.tick)
     body.position.y=.047*Math.sin(c.d*1.4+i)+.22*Math.max(0,1-(race.tick-c.wallTick)/24)+(c.model==='duck' ? .72 : .24)*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
+    cars[i].shadow.lift(body.position.y)
     const roll=c.model==='duck'?-.11:-.075
     body.rotation.z=T.MathUtils.damp(body.rotation.z,isBend(c.d)?roll:0,7,dt)
     const dash=c.dashLeft && !race.done && !Number.isFinite(c.time)

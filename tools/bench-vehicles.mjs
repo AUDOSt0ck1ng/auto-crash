@@ -53,6 +53,7 @@ try{
           })
           if(!triangles||round&&(row.meshes!==meshes||row.triangles!==triangles))throw Error(row.model+' invalid geometry counts')
           Object.assign(row,{meshes,triangles})
+          car.shadow.dispose()
           scene.remove(...scene.children.slice(base))
         }
       }
