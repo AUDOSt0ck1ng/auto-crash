@@ -10,7 +10,7 @@ import type {Paint} from '../garage/paint'
 import {portal} from './portal'
 import {active as rules} from '../../rulesets/index.ts'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {mesh,box,white,dark} from './primitives.ts'
+import {createVehicleChassis,createJeepSpare,createComparisonWheels,vehicleDynamics,treadStep} from './vehicleChassis'
 import {hz,type Race} from '../game/race'
 import {bodyShell,growthShell,findSkin,type ShellPart,modelLooks,template,type Body} from '../garage/looks'
 import {currentTrack} from '../game/track'
@@ -59,40 +59,6 @@ function pose(d:number,x=0){
 }
 const updateGate=await buildMap(scene,currentTrack)
 
-// Each horizontal section specifies height, half-width, front and back.
-const duckWheelScale=.76
-const jeepWheelScale=1.25,jeepWidthScale=1.2
-const tireWidth=.46
-// Keep the outer sidewalls and the inner face of the spare at their mounting positions.
-const jeepHalfTire=tireWidth*jeepWheelScale*jeepWidthScale/2
-const jeepHalfTrack=1.48625-jeepHalfTire
-const jeepAxle=new T.CylinderGeometry(.09,.09,2*jeepHalfTrack,12).rotateZ(Math.PI/2)
-const wheelRadius=.55
-const roadDepth=.022,jeepDepth=.065
-function treadGeometry(count:number,depth:number,width:number){
-  return mergeGeometries(Array.from({length:count},(_,i)=>
-    new T.BoxGeometry(tireWidth,depth,width).rotateY(i%2?.18:-.18)
-      .translate(0,wheelRadius,0).rotateX(i*2*Math.PI/count)))
-}
-const roadBlocks=24,jeepBlocks=16,ventCount=5
-const roadTread=treadGeometry(roadBlocks,roadDepth,.067)
-const jeepTread=treadGeometry(jeepBlocks,jeepDepth,.105)
-const rubber=new T.MeshLambertMaterial({color:dark})
-const treadMaterial=new T.MeshLambertMaterial({color:0x303848})
-
-// Keep each frame below half a tread pitch, even when a frame is dropped.
-// Match the rolling distance at low speed, then ease into the visual limit.
-function treadStep(travel:number,pitch:number,dt:number){
-  const limit=pitch*.44*Math.min(1,60*dt)
-  if(limit<=0 || travel<=0)return 0
-  const knee=limit*.45
-  if(travel<=knee)return travel
-  return knee+(limit-knee)*(travel-knee)/(travel+limit-2*knee)
-}
-const vents=mergeGeometries(Array.from({length:ventCount},(_,i)=>
-  new T.CylinderGeometry(.052,.052,.018,8).rotateZ(Math.PI/2)
-    .translate(0,.235,0).rotateX(i*2*Math.PI/ventCount)))
-const tireGeometry=new T.CylinderGeometry(wheelRadius,wheelRadius,tireWidth,48).rotateZ(Math.PI/2)
 const label=document.createElement('canvas')
 label.width=256
 label.height=88
@@ -175,23 +141,6 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
     marks.instanceMatrix.needsUpdate=true
   }
 }
-function makeWheel(s:number,pattern:T.BufferGeometry){
-  const rotor=new T.Group()
-  const tire=new T.Mesh(tireGeometry,rubber)
-  const tread=new T.Mesh(pattern,treadMaterial)
-  const holes=new T.Mesh(vents,rubber)
-  holes.position.x=s*.263
-  const hub=new T.Group()
-  hub.add(holes)
-  rotor.add(tire,tread,hub)
-  box(rotor,0xffb342,s*.231,.403,0,.015,.105,.048)
-  for(const [x,r,c] of [[.235,.32,white],[.26,.17,0x42495c]]){
-    const disc=mesh(hub,new T.CylinderGeometry(r,r,.055,32),c,s*x,0,0)
-    disc.rotation.z=Math.PI/2
-    if(c===white)disc.name='rim'
-  }
-  return {rotor,tread,hub}
-}
 
 // Sample both sides in race coordinates so the outline follows bends,
 // independently of chassis yaw, suspension and portal scaling.
@@ -227,43 +176,14 @@ const cars=colors.map((color,id)=>{
   root.add(chassis)
   chassis.add(body)
   const shadow=vehicleShadow(chassis)
-  const factory=bodyFactory(color,id,wheelRadius*(duckWheelScale-1),jeep=>{
-    const spare=makeWheel(1,jeepTread).rotor
-    spare.rotation.y=Math.PI/2
-    spare.scale.set(jeepWheelScale*jeepWidthScale,jeepWheelScale,jeepWheelScale)
-    spare.position.set(0,1.72,-1.84875-jeepHalfTire)
-    jeep.add(spare)
-    return {dispose(){
-      spare.removeFromParent()
-      spare.traverse(node=>{
-        if(node instanceof T.Mesh&&node.material!==rubber&&node.material!==treadMaterial){
-          node.geometry.dispose()
-          node.material.dispose()
-        }
-      })
-    }}
-  })
-  const axles=new T.Group()
-  for(const z of [-1.17,1.17])mesh(axles,jeepAxle,dark,0,.1+(wheelRadius+jeepDepth/2)*jeepWheelScale,z)
-  chassis.add(axles)
+  const factory=bodyFactory(color,id,vehicleDynamics.duck.bodyOffset,createJeepSpare)
+  const gear=createVehicleChassis(chassis)
+  const {wheels}=gear
   const miss=new T.Sprite(missMaterial)
   miss.scale.set(3,1,1)
   miss.renderOrder=100
   root.add(miss)
-  const wheels:T.Group[]=[],rolling:ReturnType<typeof makeWheel>[]=[]
-  let wheelAngle=0,lastDistance=0,beltDistance=0
-  for(const s of [-1,1]){
-    for(const z of [-1.03,1.03]){
-      const wheel=new T.Group()
-      wheel.position.set(s,.1,z)
-      chassis.add(wheel)
-      wheels.push(wheel)
-      // Keep the smoke emitter at ground level and spin around the axle.
-      const parts=makeWheel(s,roadTread)
-      wheel.add(parts.rotor)
-      rolling.push(parts)
-    }
-  }
+  let lastDistance=0,beltDistance=0
   const entry=portal(),exit=portal()
   scene.add(entry.disc,exit.disc)
   // The clock is race time so a paused or rewound replay reproduces the plume.
@@ -320,31 +240,11 @@ const cars=colors.map((color,id)=>{
       else beltDistance+=Math.sign(travel)*treadStep(Math.abs(travel),pitch,dt)
       custom.roll(beltDistance)
     }
-    const jeep=model==='jeep'&&!replaced,duck=model==='duck'
-    axles.visible=jeep
-    const scale=jeep?jeepWheelScale:duck?duckWheelScale:1
-    const radius=wheelRadius+(jeep?jeepDepth:roadDepth)/2
-    const travel=distance-lastDistance
     lastDistance=distance
-    if(reset || !dt)wheelAngle=0
-    else wheelAngle+=treadStep(travel/(radius*scale),2*Math.PI/(jeep?jeepBlocks:roadBlocks),dt)
-    for(const {rotor,tread,hub} of rolling){
-      // Recess the hubs so the wider stance stays inside the 3.10 collision width.
-      hub.scale.x=jeep?.91:1
-      tread.geometry=jeep?jeepTread:roadTread
-      rotor.position.y=radius
-      rotor.rotation.x=wheelAngle
-    }
-    for(const wheel of wheels){
-      wheel.visible=!replaced
-      wheel.scale.set(jeep?scale*jeepWidthScale:scale,scale,scale)
-      wheel.position.x=Math.sign(wheel.position.x)*(jeep?jeepHalfTrack:1)
-      wheel.position.z=Math.sign(wheel.position.z)*(jeep?1.17:1.03)
-      wheel.position.y=.1
-    }
+    gear.update(model,replaced,distance,dt,reset)
     shadow.fit(visual.pending?'duck-loading':shadowParts??model,visual.root,wheels)
   }
-  return {shadow,disposeBodies:factory.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,get visual(){return visual},trail:driftTrail(root,wheels),dash,chassis,root,body,miss,wheels,entry,exit}
+  return {shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,get visual(){return visual},trail:driftTrail(root,wheels),dash,chassis,root,body,miss,wheels,entry,exit}
 })
 // The body each painted car wears, so a skin with a body of its own is drawn in the race.
 const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
@@ -386,14 +286,9 @@ const referenceDeck=turntable.clone()
 referenceDeck.scale.set(.83,1,.83)
 const prepareReference=lazy(()=>{
   const stockCar=carShell(modelLooks.standard.defaults.body!,'standard')
-  stockCar.position.y=.11
+  stockCar.position.y=vehicleDynamics.standard.bodyOffset
   reference.add(stockCar)
-  for(const side of [-1,1])for(const z of [-1.03,1.03]){
-    const {rotor}=makeWheel(side,roadTread)
-    rotor.position.set(side,.1+wheelRadius+roadDepth/2,z)
-    reference.add(rotor)
-  }
-  const referenceWheels=reference.children.slice(1)
+  const {wheels:referenceWheels}=createComparisonWheels(reference)
   const stockShadow=vehicleShadow(reference)
   stockShadow.fit('standard',stockCar,referenceWheels)
   return reference
@@ -440,9 +335,10 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   studioLines(dash,time)
   for(const car of cars)car.trail(null,0)
   cars[0].chassis.rotation.y=.36*turn
-  body.position.y=.047*Math.sin(distance*1.4)
-  body.rotation.set(-.085*dash,0,(model==='duck'?-.11:-.075)*turn)
-  cars[0].rider.move(distance,body.rotation.z,dash*.085)
+  const motion=vehicleDynamics[model]
+  body.position.y=motion.bounce*Math.sin(distance*motion.frequency)
+  body.rotation.set(-motion.dashPitch*dash,0,motion.roll*turn)
+  cars[0].rider.move(distance,body.rotation.z,-body.rotation.x)
   const comparing=referenceYaw!==undefined,long=model==='growth'
   const offset=comparing?(long?3.65:2.95):0
   cars[0].shadow.lift(body.position.y)
@@ -552,15 +448,17 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
       : c.drifting ? -.38 : Math.atan2(c.vx,Math.max(20,c.v))
     chassis.rotation.y=c.spin ? Math.PI*2*c.spin/hz : T.MathUtils.damp(chassis.rotation.y,yawOffset,12,dt)
     cars[i].trail(c,race.tick)
-    body.position.y=.047*Math.sin(c.d*1.4+i)+.22*Math.max(0,1-(race.tick-c.wallTick)/24)+(c.model==='duck' ? .72 : .24)*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
+    const motion=vehicleDynamics[modelLooks[c.model].body]
+    body.position.y=motion.bounce*Math.sin(c.d*motion.frequency+i)
+      +motion.wallLift*Math.max(0,1-(race.tick-c.wallTick)/motion.wallTicks)
+      +motion.impactLift*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
     cars[i].shadow.lift(body.position.y)
-    const roll=c.model==='duck'?-.11:-.075
-    body.rotation.z=T.MathUtils.damp(body.rotation.z,isBend(c.d)?roll:0,7,dt)
+    body.rotation.z=T.MathUtils.damp(body.rotation.z,isBend(c.d)?motion.roll:0,motion.rollDamping,dt)
     const dash=c.dashLeft && !race.done && !Number.isFinite(c.time)
       ? T.MathUtils.smoothstep(Math.min(race.dashDuration-c.dashLeft,c.dashLeft)/hz,0,.18):0
     cars[i].dash.draw(dash,time)
     if(mode===1 && i===id)chaseDash=dash
-    body.rotation.x=-Math.max(c.boost?.06:0,.085*dash)
+    body.rotation.x=-Math.max(c.boost?motion.boostPitch:0,motion.dashPitch*dash)
     cars[i].rider.move(distance,body.rotation.z,-body.rotation.x,worn[i]?.model===c.model)
   })
   drawSpeedLines(chaseDash,race.tick/hz)

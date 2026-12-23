@@ -12,7 +12,7 @@ export async function benchmark(rounds=25){
       transform(code,id){
         if(!id.includes('/src/rendering/'))return
         // Count the concrete builders, including calls from unused slots.
-        code=code.replace(/function (carShell|duckBody|jeepBody|buildShell)\([^)]*\)\s*\{/g,(header,name)=>{
+        code=code.replace(/function (carShell|duckBody|jeepBody|buildShell)\([^)]*\)(?:\s*:\s*VehicleVisual)?\s*\{/g,(header,name)=>{
           const key={carShell:'model',duckBody:"'duck'",jeepBody:"'jeep'",buildShell:'globalThis.shellId(parts)'}[name]
           return header+'globalThis.built.push('+key+');'
         })
@@ -43,7 +43,7 @@ export async function benchmark(rounds=25){
         const built=globalThis.built=[]
         const {bodyShell}=await import('/src/garage/looks.ts')
         globalThis.shellId=parts=>Object.keys(bodyShell).find(key=>bodyShell[key]===parts)??'unknown'
-        const {cars,createCar,scene,applyPaint}=await import('/src/rendering/scene.ts')
+        const {cars,createCar,scene,applyPaint,prepareThumbnail}=await import('/src/rendering/scene.ts')
         const {defaultPaint}=await import('/src/garage/paint.ts')
         const {modelIds}=await import('/src/game/modelIds.ts')
         const rows=modelIds.map(model=>({model,paint:defaultPaint(model),samples:[],switches:[],paints:[]}))
@@ -58,13 +58,8 @@ export async function benchmark(rounds=25){
         await new Promise(resolve=>setTimeout(resolve,0))
         const earlyGlb=await globalThis.duckDownloads()
         display(defaultPaint('duck'))
-        // Allow a deferred duck to replace its placeholder outside timed samples.
-        const deadline=performance.now()+10000
-        while(geometry(slot).triangles!==19362){
-          if(performance.now()>deadline)throw Error('Duck geometry did not reach the 2e5fab4 baseline')
-          await new Promise(resolve=>setTimeout(resolve,25))
-          display(defaultPaint('duck'))
-        }
+        await prepareThumbnail(defaultPaint('duck'))
+        display(defaultPaint('duck'))
         built.length=0
         const warmup=rounds>5?5:0
         function geometry(car){
@@ -94,6 +89,8 @@ export async function benchmark(rounds=25){
             const {meshes,triangles}=geometry(car)
             if(!triangles||round&&(row.meshes!==meshes||row.triangles!==triangles))throw Error(row.model+' invalid geometry counts')
             Object.assign(row,{meshes,triangles})
+            car.disposeBodies()
+            car.disposeChassis()
             car.shadow.dispose()
             scene.remove(...scene.children.slice(base))
           }

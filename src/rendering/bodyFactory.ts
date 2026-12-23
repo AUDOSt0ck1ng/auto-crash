@@ -1,3 +1,4 @@
+import {vehicleDynamics} from './vehicleChassis.ts'
 import {paintBird,releaseBird} from './bird'
 import {buildShell} from './inflatableShell'
 import {jeepBody} from './jeep'
@@ -7,7 +8,7 @@ import * as T from 'three'
 import {paintedBody,sharedAsset,type BodyFactories,type VehicleVisual} from './vehicleVisual'
 import {box,dark,type Color} from './primitives'
 import {carShell} from './carShell'
-import {growthShell,type ShellPart} from '../garage/looks'
+import {growthShell,type Body,type ShellPart} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 import {hz,type Race} from '../game/race'
 
@@ -155,8 +156,8 @@ export function bodyFactory(color:string,id:number,duckHeight:number,makeSpare:(
     }
   }
   const stock:BodyFactories={
-    standard:()=>roadCar(carShell(color,'standard')),
-    agile:()=>roadCar(agileCar(color)),
+    standard:()=>roadCar(carShell(color,'standard'),'standard'),
+    agile:()=>roadCar(agileCar(color),'agile'),
     jeep:()=>{
       const root=jeepBody(color)
       const spare=makeSpare(root)
@@ -169,8 +170,8 @@ export function bodyFactory(color:string,id:number,duckHeight:number,makeSpare:(
     growth:()=>shellVisual,
     motorcycle:()=>shellVisual
   }
-  function roadCar(root:ReturnType<typeof carShell>){
-    root.position.y=.11
+  function roadCar(root:ReturnType<typeof carShell>,model:Body){
+    root.position.y=vehicleDynamics[model].bodyOffset
     return {...paintedBody(root),dispose:()=>releaseMeshes(root)}
   }
   // At most one stock instance per model per car. Arbitrary skins never enter the cache.
