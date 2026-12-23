@@ -121,3 +121,11 @@
 .casterWait .reason{width:28px;height:28px;margin:0;font-size:16px}
 .casterWait .reason::after{white-space:normal;width:min(420px,80vw);bottom:auto;top:calc(100% + 8px);text-align:left;line-height:1.5}
 @media(prefers-reduced-motion:reduce){.casterWait .marquee span{animation:none;padding-left:0;display:block;text-align:center}}
+.casterSharing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.casterSharing button,.casterSheet button{font-size:14px;padding:8px 10px;box-shadow:none}
+.casterSharing small{grid-column:1/-1;overflow-wrap:anywhere}
+.casterSharing small:empty{display:none}
+.casterSheet .profile,.casterSheet li{white-space:pre-wrap}
+.casterSheet .paintRow,.casterSheet .shareTools{margin-top:14px}
+.casterSheet textarea{margin-bottom:10px}
+.gallery form.casterSearch{grid-template-columns:1fr}

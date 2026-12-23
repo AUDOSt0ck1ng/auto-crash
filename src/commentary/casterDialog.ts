@@ -1,3 +1,4 @@
+import {casterSharing} from './casterSharing'
 import {helpHint} from '../ui/helpHint'
 import {type RaceConfig} from '../game/race'
 import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,saveCard,pickedCard,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
@@ -96,6 +97,7 @@ export function casterDialog(){
         <small>講稿規則（所有主播共用）</small><p class="file prompt"></p>
       </div>
     </article>
+    <div class="casterSharing"></div>
     <small class="cardNote">已經有實況的比賽，重播時一律是當初報的主播；換主播只影響新比賽和「重做實況」。</small>
     <button id="closeCaster" class="go">關閉</button>`
   const pick=dialog.querySelector<HTMLSelectElement>('#casterAgent')!
@@ -124,7 +126,15 @@ export function casterDialog(){
     showCasterToggle()
     if(failed)notice.textContent=failed.message
   }
+  const refreshSharing=casterSharing(dialog,()=>casterStatus,card,(made,previous)=>{
+    casterStatus?.cards.push(made)
+    // Pin the current selection even if the new folder sorts before it on reload.
+    saveCaster(previous?{...casterSettings(),caster:previous.id}:{on:false,caster:null})
+    show()
+    showCasterToggle()
+  })
   const show=()=>{
+    refreshSharing()
     const value=casterSettings(),status=casterStatus,current=card()
     const cards=status?.cards??[]
     picker.hidden=!status
@@ -158,6 +168,7 @@ export function casterDialog(){
       if(casterStatus)casterStatus.cards=casterStatus.cards.map(c=>c.id===saved.id?saved:c)
       show()
     },gone=>{
+      try{localStorage.removeItem('auto-crash.publication.caster:'+gone)}catch{ /* Local storage unavailable. */ }
       if(casterStatus)casterStatus.cards=casterStatus.cards.filter(c=>c.id!==gone)
       saveCaster({...casterSettings(),caster:casterStatus?.cards[0]?.id??null})
       show()
