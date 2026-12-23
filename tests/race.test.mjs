@@ -1,3 +1,4 @@
+import {freshTires,tireFactors,temperatureState,heatRate} from '../src/game/tires.ts'
 import test from 'node:test'
 import {rollPart} from '../src/game/vehicles.ts'
 import {equipmentSeed} from '../src/game/race.ts'
@@ -136,8 +137,8 @@ test('clear inside lane gives more corner progress at equal speed',()=>{
 })
 test('faster car moves around a slower leader',()=>{
   const r=pair(),[rear,front]=r.cars
-  Object.assign(rear,{x:1.6,aim:1.6,v:38})
-  Object.assign(front,{d:10,v:26})
+  Object.assign(rear,{x:1.6,aim:1.6,v:38,temperature:80})
+  Object.assign(front,{d:10,v:26,temperature:80})
   for(let i=0;i<hz*2;i++)r.step()
   assert.ok(rear.d>front.d)
   assert.equal(rear.hits,0)
@@ -281,7 +282,7 @@ test('dash banks energy in bends, launches on straight and stops at next turn',(
   config.cars[0].skill='dash'
   const r=new Race(config),c=r.cars[0]
   r.cars.length=1
-  Object.assign(c,{energy:100,d:165,v:25})
+  Object.assign(c,{energy:100,d:165,v:25,temperature:80})
   r.step()
   assert.equal(c.dashCount,0)
   c.d=length/2+52
@@ -348,8 +349,8 @@ test('warp activation and cancellation have distinct lifecycles',()=>{
 test('draft entry and overtake fire once per transition',()=>{
   const r=pair()
   const [rear,front]=r.cars
-  Object.assign(rear,{x:1.6,aim:1.6,v:38})
-  Object.assign(front,{d:10,v:26})
+  Object.assign(rear,{x:1.6,aim:1.6,v:38,temperature:80})
+  Object.assign(front,{d:10,v:26,temperature:80})
   const log=listen(r,'OnEnterSlipstream','OnOvertake')
   for(let i=0;i<2*hz;i++)r.step()
   assert.equal(log.filter(e=>e.type==='OnEnterSlipstream'&&e.carId===0).length,1)
@@ -578,6 +579,28 @@ test('two separate rams interrupt the wormhole and consume the lap 2 charge',()=
   assert.equal(a.jumpCount,1)
   assert.equal(log.at(-1).reason,'completed')
 })
+test('a single active dash interrupts a charging portal from behind or alongside',()=>{
+  for(const side of [false,true]){
+    const cfg=solo(42,1,3,6)
+    const warp=side?2:0,dash=side?0:2
+    cfg.cars[warp].skill='warp'
+    cfg.cars[dash].skill='dash'
+    const r=staged(cfg),a=r.cars[warp],ram=r.cars[dash]
+    const log=listen(r,'OnSkillEnd')
+    r.tick=1
+    Object.assign(a,{d:length+10,v:20,x:0,aim:0})
+    r.cars[1].d=a.d+200
+    const x=side?(a.box.width+ram.box.width)/2-.1:0
+    Object.assign(ram,{d:a.d-(side?0:4.11),v:32,x,aim:x,dashLeft:hz})
+    r.step()
+    assert.ok(ram.dashLeft>0)
+    assert.equal(a.charge,0)
+    assert.equal(a.warpUses,1)
+    assert.equal(a.nextWarpLap,5)
+    assert.equal(a.jumpCount,0)
+    assert.equal(log.at(-1).reason,'interrupted')
+  }
+})
 test('a duck MISS does not interrupt a charging portal',()=>{
   const cfg=solo(3,1,2)
   Object.assign(cfg.cars[0],{model:'duck',skill:'warp'})
@@ -598,7 +621,7 @@ test('drift choice respects actual corner speed, tire reserve, traffic and repla
     Object.assign(config.cars[0],{model,tuning})
     const race=fromConfig(config)
     const [car,other]=race.cars
-    Object.assign(car,{d,x:-4.8,aim:-4.8,tire,v})
+    Object.assign(car,{d,x:-4.8,aim:-4.8,tire,v,temperature:80})
     if(blocked)Object.assign(other,{startTick:0,d:d+1,x:-1.6,aim:-1.6,v})
     race.step()
     return {race,car}
@@ -995,4 +1018,37 @@ test('v26 rear collision penalty scales with closing speed and is capped',()=>{
   const soft=impact(23),hard=impact(40),max=impact(60)
   assert.ok(soft.v>hard.v && hard.v>max.v)
   assert.ok(soft.tire>hard.tire && hard.tire>max.tire && max.tire>97.98)
+})
+
+test('fresh rubber warms independently of wear and replacing hot tires resets both',()=>{
+  const race=new Race(solo(42,1,1)),c=race.cars[0]
+  assert.equal(temperatureState(c.temperature),'冷胎')
+  for(let i=0;i<12*hz;i++)race.step()
+  assert.equal(temperatureState(c.temperature),'適溫')
+  assert.ok(c.tire<100)
+  c.temperature=120
+  for(const factor of ['grip','brake','turn']){
+    assert.ok(tireFactors(60,25)[factor]<tireFactors(60,80)[factor])
+    assert.ok(tireFactors(60,120)[factor]<tireFactors(60,80)[factor])
+  }
+  Object.assign(c,freshTires())
+  assert.equal(c.temperature,25)
+  assert.equal(c.tire,100)
+  const cruise=heatRate(30,80,false,false,false,false)
+  assert.ok(cruise<0)
+  for(let i=0;i<4;i++)assert.ok(heatRate(30,80,...[0,1,2,3].map(j=>j===i))>0)
+})
+
+test('healthy tires brake before the bend and a hot car waits for a safer dash',()=>{
+  function approach(v,d,temperature){
+    const cfg=solo(42,1,1)
+    cfg.cars[0].skill='dash'
+    const r=new Race(cfg),c=r.cars[0]
+    Object.assign(c,{v,d,temperature,energy:100,x:0,aim:0})
+    r.step()
+    return c
+  }
+  assert.ok(approach(65,straight-10,80).earlyBrake)
+  assert.equal(approach(55,straight-81,80).dashCount,1)
+  assert.equal(approach(55,straight-81,135).dashCount,0)
 })
