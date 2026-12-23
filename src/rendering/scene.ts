@@ -1,20 +1,16 @@
+import {bodyFactory,duckAsset} from './bodyFactory'
+import {lazy,visualSlot,type VehicleVisual} from './vehicleVisual'
 import {vehicleShadow} from './vehicleShadow'
-import {paintedBody,visualSlot,type BodyVisuals,type VehicleVisual} from './vehicleVisual'
-import {paintBird} from './bird'
 import {dashTrail,speedLines} from './dash'
-import {buildShell} from './inflatableShell'
-import {jeepBody} from './jeep'
 import * as T from 'three'
 import {carShell} from './carShell'
 import type {Seat} from '../garage/riders'
 import {driver} from './rider'
 import type {Paint} from '../garage/paint'
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
-import duckUrl from '../../assets/art/duck.glb?url'
 import {portal} from './portal'
 import {active as rules} from '../../rulesets/index.ts'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {mesh,box,white,dark,type Color} from './primitives.ts'
+import {mesh,box,white,dark} from './primitives.ts'
 import {hz,type Race} from '../game/race'
 import {bodyShell,growthShell,findSkin,type ShellPart,modelLooks,template,type Body} from '../garage/looks'
 import {currentTrack} from '../game/track'
@@ -64,89 +60,6 @@ function pose(d:number,x=0){
 const updateGate=await buildMap(scene,currentTrack)
 
 // Each horizontal section specifies height, half-width, front and back.
-const duckTemplate=(await new GLTFLoader().loadAsync(duckUrl)).scene
-duckTemplate.traverse(node=>{
-  if(node instanceof T.Mesh)node.material=new T.MeshLambertMaterial({name:node.material.name,color:node.material.color})
-})
-function duckBody(base:T.Group,accent:Color){
-  const body=duckTemplate.clone()
-  body.traverse(node=>{
-    if(node instanceof T.Mesh)node.material=node.material.clone()
-  })
-  const pivot=new T.Group()
-  base.add(pivot)
-  pivot.add(body)
-  let shell:ReturnType<typeof buildShell>|undefined
-  function undress(){
-    if(!shell)return
-    pivot.remove(shell.mesh)
-    shell.dispose()
-    shell=undefined
-    body.visible=true
-  }
-  function dress(parts:ShellPart[]|undefined,palette:Paint['colors']){
-    if(shell?.parts!==parts){
-      undress()
-      shell=parts?buildShell(parts):undefined
-      if(shell)pivot.add(shell.mesh)
-    }
-    body.visible=!shell
-    if(shell)shell.repaint(palette)
-    else body.traverse(node=>{if(node instanceof T.Mesh)paintBird(node,palette)})
-    pivot.rotation.z=pivot.position.x=0
-    fold=lean=0
-    animate(0,0,false,0,0,0,0,0)
-    return shell?.bounds
-  }
-  box(base,dark,0,.62,0,1.72,.24,2.56,.11)
-  for(const s of [-1,1])box(base,0xff3349,s*.59,.63,-1.29,.36,.15,.1,.04)
-  box(base,accent,0,.6,-1.31,.58,.1,.07,.03)
-  const shapes:T.Mesh[]=[]
-  body.traverse(node=>{
-    if(node instanceof T.Mesh && node.morphTargetInfluences)shapes.push(node)
-  })
-  let fold=0,lean=0
-  return {dress,undress,update}
-  function update(c:Race['cars'][number],tick:number,time:number,dt:number,i:number){
-    const q=Math.max(0,1-(tick-c.leakTick)/(.42*hz))
-    const loss=Math.max(0,(1-c.size-.15*q*q)/.6)
-    // Gusts shake the deflated body in step with the acceleration they take away.
-    const wobble=.09*q*Math.sin(q*18)+.05*c.gust*Math.sin(time*31+i)
-    animate(loss,c.v,c.dashLeft>0,time,dt,wobble,T.MathUtils.clamp(-c.acceleration/25,0,1),c.curve?1:c.vx/6)
-  }
-
-  function animate(loss:number,speed:number,dash:boolean,time:number,dt:number,wobble:number,brake:number,turn:number){
-    const flutter=loss*Math.min(1,speed/35)
-    fold=loss===0?0:T.MathUtils.lerp(fold,loss*(dash?1:-brake*.28),1-Math.exp(-12*dt))
-    lean=loss===0?0:T.MathUtils.damp(lean,turn*flutter,8,dt)
-    pivot.rotation.z=wobble+.045*flutter*Math.sin(14*time)+lean*.10
-    pivot.position.x=.72*Math.sin(pivot.rotation.z)
-    if(shell)return shell.deform(loss,fold+.08*flutter*Math.sin(19*time))
-    const stage=loss*4
-    for(const mesh of shapes){
-      const weights=mesh.morphTargetInfluences!,keys=mesh.morphTargetDictionary!
-      for(let i=1;i<=4;i++){
-        weights[keys['Leak'+(100-i*15)]]=Math.max(0,1-Math.abs(stage-i))
-      }
-      weights[keys.Wind]=fold+.08*flutter*Math.sin(19*time)
-    }
-  }
-}
-
-function agileCar(color:string){
-  const shell=carShell(color,'agile')
-  for(const s of [-1,1]){
-    box(shell,dark,s*.67,1.58,-1.55,.085,.86,.16,.035).rotation.x=-.23
-    const plate=box(shell,color,s*1.17,1.98,-1.63,.09,.32,.59,.04)
-    plate.rotation.x=.12
-    plate.name='body'
-  }
-  const wing=box(shell,dark,0,1.98,-1.63,2.34,.115,.48,.05)
-  wing.rotation.x=.12
-  wing.name='wing'
-  box(shell,0xd5ff46,0,2.01,-1.86,2.26,.06,.06,.025).name='wingLight'
-  return shell
-}
 const duckWheelScale=.76
 const jeepWheelScale=1.25,jeepWidthScale=1.2
 const tireWidth=.46
@@ -314,26 +227,29 @@ const cars=colors.map((color,id)=>{
   root.add(chassis)
   chassis.add(body)
   const shadow=vehicleShadow(chassis)
-  const agile=agileCar(color),duck=new T.Group()
-  const standard=carShell(color,'standard')
-  // Leave clearance above the fixed wheels when the sprung body rolls.
-  standard.position.y=agile.position.y=.11
-  const jeep=jeepBody(color)
-  const spare=makeWheel(1,jeepTread).rotor
-  spare.rotation.y=Math.PI/2
-  spare.scale.set(jeepWheelScale*jeepWidthScale,jeepWheelScale,jeepWheelScale)
-  spare.position.set(0,1.72,-1.84875-jeepHalfTire)
-  jeep.add(spare)
+  const factory=bodyFactory(color,id,wheelRadius*(duckWheelScale-1),jeep=>{
+    const spare=makeWheel(1,jeepTread).rotor
+    spare.rotation.y=Math.PI/2
+    spare.scale.set(jeepWheelScale*jeepWidthScale,jeepWheelScale,jeepWheelScale)
+    spare.position.set(0,1.72,-1.84875-jeepHalfTire)
+    jeep.add(spare)
+    return {dispose(){
+      spare.removeFromParent()
+      spare.traverse(node=>{
+        if(node instanceof T.Mesh&&node.material!==rubber&&node.material!==treadMaterial){
+          node.geometry.dispose()
+          node.material.dispose()
+        }
+      })
+    }}
+  })
   const axles=new T.Group()
   for(const z of [-1.17,1.17])mesh(axles,jeepAxle,dark,0,.1+(wheelRadius+jeepDepth/2)*jeepWheelScale,z)
   chassis.add(axles)
-  body.add(agile,duck,standard,jeep)
   const miss=new T.Sprite(missMaterial)
   miss.scale.set(3,1,1)
   miss.renderOrder=100
   root.add(miss)
-  const inflatable=duckBody(duck,id===2?0xef273d:color)
-  duck.position.y=wheelRadius*(duckWheelScale-1)
   const wheels:T.Group[]=[],rolling:ReturnType<typeof makeWheel>[]=[]
   let wheelAngle=0,lastDistance=0,beltDistance=0
   for(const s of [-1,1]){
@@ -354,7 +270,7 @@ const cars=colors.map((color,id)=>{
   const exhaust=new T.Group()
   body.add(exhaust)
   function steam(time:number,speed:number,pressure:number){
-    exhaust.visible=custom?.parts===growthShell && custom.mesh.visible
+    exhaust.visible=visual.rollingShell?.parts===growthShell
     if(!exhaust.visible)return
     const count=20
     if(!exhaust.children.length){
@@ -375,96 +291,60 @@ const cars=colors.map((color,id)=>{
       puff.material.opacity=(.18+.52*pressure)*(1-age)**1.5
     })
   }
-  let custom:ReturnType<typeof buildShell>|undefined
   const rider=driver(body)
   const dash=dashTrail(chassis)
-  let customBody:Body|undefined
-  const shellVisual:VehicleVisual={
-    undress(){
-      if(!custom)return
-      body.remove(custom.mesh)
-      custom.dispose()
-      custom=undefined
-      customBody=undefined
-    },
-    dress(parts,palette){
-      if(custom?.parts!==parts){
-        shellVisual.undress()
-        if(parts){
-          custom=buildShell(parts)
-          if(parts===growthShell)custom.bounds.setFromObject(custom.mesh,true)
-          body.add(custom.mesh)
-        }
-      }
-      custom?.repaint(palette)
-      return custom?.bounds
-    }
-  }
-  const inflatableVisual={root:duck,...inflatable}
-  const visuals:BodyVisuals={
-    standard:{stock:paintedBody(standard),replacement:shellVisual},
-    agile:{stock:paintedBody(agile),replacement:shellVisual},
-    jeep:{stock:paintedBody(jeep),replacement:shellVisual},
-    duck:{stock:inflatableVisual,replacement:inflatableVisual},
-    growth:{stock:shellVisual,replacement:shellVisual},
-    motorcycle:{stock:shellVisual,replacement:shellVisual}
-  }
-  const roots=new Set(Object.values(visuals).map(v=>v.stock.root))
+  let visual:VehicleVisual
   const mount=visualSlot()
   let dressed:Body|undefined,shadowParts:ShellPart[]|undefined
   function dressBody(model:Body,parts:ShellPart[]|undefined,palette:Paint['colors']){
-    const visual=parts?visuals[model].replacement:visuals[model].stock
+    visual=factory.select(model,parts)
     const bounds=mount(visual,parts,palette)
     dressed=model
     shadowParts=parts
-    customBody=visual===shellVisual?model:undefined
+    if(visual.root&&visual.root.parent!==body)body.add(visual.root)
     return bounds
   }
   function showModel(model:Body,distance=0,dt=0,reset=false){
     const stock=bodyShell[model]
-    if(stock && customBody!==model){
+    if(dressed!==model){
       const bounds=dressBody(model,stock,{...modelLooks[model].defaults,body:color,rim:modelLooks[model].defaults.rim!})
       dash.fit(bounds)
     }
-    const replaced=model===customBody
+    const custom=visual.rollingShell
+    const replaced=!!custom
     if(custom){
-      custom.mesh.visible=replaced
-      if(replaced){
-        const travel=distance-lastDistance
-        // Eight spokes per wheel. Keep the smallest wheels from appearing to reverse.
-        const pitch=custom.parts===growthShell?2*Math.PI*.49/8:custom.pitch
-        if(reset||(!dt&&travel!==0)||!Number.isFinite(pitch)||(custom.parts===growthShell && Math.abs(travel)>5))beltDistance=distance
-        else beltDistance+=Math.sign(travel)*treadStep(Math.abs(travel),pitch,dt)
-        custom.roll(beltDistance)
-      }
+      const travel=distance-lastDistance
+      // Eight spokes per wheel. Keep the smallest wheels from appearing to reverse.
+      const pitch=custom.parts===growthShell?2*Math.PI*.49/8:custom.pitch
+      if(reset||(!dt&&travel!==0)||!Number.isFinite(pitch)||(custom.parts===growthShell && Math.abs(travel)>5))beltDistance=distance
+      else beltDistance+=Math.sign(travel)*treadStep(Math.abs(travel),pitch,dt)
+      custom.roll(beltDistance)
     }
-    const visible=replaced?visuals[model].replacement.root:visuals[model].stock.root
-    for(const root of roots)if(root)root.visible=root===visible
-    axles.visible=jeep.visible
-    const scale=jeep.visible?jeepWheelScale:duck.visible?duckWheelScale:1
-    const radius=wheelRadius+(jeep.visible?jeepDepth:roadDepth)/2
+    const jeep=model==='jeep'&&!replaced,duck=model==='duck'
+    axles.visible=jeep
+    const scale=jeep?jeepWheelScale:duck?duckWheelScale:1
+    const radius=wheelRadius+(jeep?jeepDepth:roadDepth)/2
     const travel=distance-lastDistance
     lastDistance=distance
     if(reset || !dt)wheelAngle=0
-    else wheelAngle+=treadStep(travel/(radius*scale),2*Math.PI/(jeep.visible?jeepBlocks:roadBlocks),dt)
+    else wheelAngle+=treadStep(travel/(radius*scale),2*Math.PI/(jeep?jeepBlocks:roadBlocks),dt)
     for(const {rotor,tread,hub} of rolling){
       // Recess the hubs so the wider stance stays inside the 3.10 collision width.
-      hub.scale.x=jeep.visible?.91:1
-      tread.geometry=jeep.visible?jeepTread:roadTread
+      hub.scale.x=jeep?.91:1
+      tread.geometry=jeep?jeepTread:roadTread
       rotor.position.y=radius
       rotor.rotation.x=wheelAngle
     }
     for(const wheel of wheels){
       wheel.visible=!replaced
-      wheel.scale.set(jeep.visible?scale*jeepWidthScale:scale,scale,scale)
-      wheel.position.x=Math.sign(wheel.position.x)*(jeep.visible?jeepHalfTrack:1)
-      wheel.position.z=Math.sign(wheel.position.z)*(jeep.visible?1.17:1.03)
+      wheel.scale.set(jeep?scale*jeepWidthScale:scale,scale,scale)
+      wheel.position.x=Math.sign(wheel.position.x)*(jeep?jeepHalfTrack:1)
+      wheel.position.z=Math.sign(wheel.position.z)*(jeep?1.17:1.03)
       wheel.position.y=.1
     }
-    const shape=dressed===model?shadowParts:stock
-    shadow.fit(shape??model,replaced?custom?.mesh:visible,wheels)
+    shadow.fit(visual.pending?'duck-loading':shadowParts??model,visual.root,wheels)
   }
-  return {shadow,rider,steam,outline:collisionOutline(),showModel,dressBody,jeep,trail:driftTrail(root,wheels),dash,chassis,root,body,agile,standard,duck,visuals,miss,wheels,entry,exit}
+  return {shadow,disposeBodies:factory.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,get visual(){return visual},trail:driftTrail(root,wheels),dash,chassis,root,body,miss,wheels,entry,exit}
 })
 // The body each painted car wears, so a skin with a body of its own is drawn in the race.
 const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
@@ -504,16 +384,20 @@ for(let i=0;i<4;i++)platform(3.23,3.35,.08,0xff5839,i*Math.PI/2+.22,.46)
 const reference=new T.Group()
 const referenceDeck=turntable.clone()
 referenceDeck.scale.set(.83,1,.83)
-const stockCar=carShell(modelLooks.standard.defaults.body!,'standard')
-stockCar.position.y=.11
-reference.add(stockCar)
-for(const side of [-1,1])for(const z of [-1.03,1.03]){
-  const {rotor}=makeWheel(side,roadTread)
-  rotor.position.set(side,.1+wheelRadius+roadDepth/2,z)
-  reference.add(rotor)
-}
-const referenceWheels=reference.children.slice(1)
-const stockShadow=vehicleShadow(reference)
+const prepareReference=lazy(()=>{
+  const stockCar=carShell(modelLooks.standard.defaults.body!,'standard')
+  stockCar.position.y=.11
+  reference.add(stockCar)
+  for(const side of [-1,1])for(const z of [-1.03,1.03]){
+    const {rotor}=makeWheel(side,roadTread)
+    rotor.position.set(side,.1+wheelRadius+roadDepth/2,z)
+    reference.add(rotor)
+  }
+  const referenceWheels=reference.children.slice(1)
+  const stockShadow=vehicleShadow(reference)
+  stockShadow.fit('standard',stockCar,referenceWheels)
+  return reference
+})
 studio.add(reference,referenceDeck)
 // Modular rear wall, recessed shutters and light strips behind the turntable.
 const panels:T.BufferGeometry[]=[]
@@ -562,7 +446,7 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   const comparing=referenceYaw!==undefined,long=model==='growth'
   const offset=comparing?(long?3.65:2.95):0
   cars[0].shadow.lift(body.position.y)
-  if(comparing)stockShadow.fit('standard',stockCar,referenceWheels)
+  if(comparing)prepareReference()
   reference.visible=referenceDeck.visible=comparing
   reference.position.x=referenceDeck.position.x=-offset
   reference.rotation.y=referenceYaw??0
@@ -594,6 +478,11 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   renderer.setViewport(0,0,innerWidth,innerHeight)
 }
 // Capture just the WebGL turntable, without the player's UI or desktop.
+export async function prepareThumbnail(paint:Paint){
+  const model=template(paint.model,paint.skin).body
+  const skin=paint.skin?findSkin(paint.skin):undefined
+  if(model==='duck'&&!(skin?.model===paint.model&&skin.shell))await duckAsset.load()
+}
 export function lookThumbnail(paint:Paint,restore:Paint){
   // Use a dedicated landscape viewport even when the hangar is tall and narrow.
   const model=template(paint.model,paint.skin).body
@@ -650,10 +539,10 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const age=(race.tick-c.missTick)/hz
     miss.visible=age>=0 && age<.7
     miss.position.y=3.4+age*2
-    cars[i].visuals[look].stock.update?.(c,race.tick,time,dt,i)
     const coast=Math.min(1,Math.max(0,race.tick/hz-c.time)/1.5)
     const distance=gridPosition(c.d)+18*coast*(2-coast)
     cars[i].showModel(look,distance,dt,newRace)
+    cars[i].visual.update?.(c,race.tick,time,dt,i)
     cars[i].steam(race.tick/hz,c.v,c.growth??0)
     const {pos,yaw}=pose(distance,T.MathUtils.lerp(c.x,4.8-i*3.2,coast))
     root.position.copy(pos)

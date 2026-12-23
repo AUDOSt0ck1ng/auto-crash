@@ -94,3 +94,10 @@ export function paintBird(mesh:T.Mesh<T.BufferGeometry,T.MeshLambertMaterial>,co
   }
   rgb.needsUpdate=true
 }
+
+export function releaseBird(mesh:T.Mesh){
+  const pair=variants.get(mesh)
+  pair?.bands?.dispose()
+  pair?.pigeon.dispose()
+  variants.delete(mesh)
+}

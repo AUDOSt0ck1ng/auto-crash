@@ -6,9 +6,12 @@ import type {Paint} from '../garage/paint'
 type Palette=Paint['colors']
 export interface VehicleVisual {
   root?:Object3D
+  pending?:boolean
+  rollingShell?:{parts:ShellPart[],pitch:number,roll(distance:number):void}
   dress(parts:ShellPart[]|undefined,palette:Palette):Box3|undefined
   update?(car:Race['cars'][number],tick:number,time:number,dt:number,index:number):void
   undress():void
+  dispose?():void
 }
 
 export function paintedBody(root:Object3D & {repaint(colors:Palette):void}):VehicleVisual{
@@ -20,10 +23,30 @@ export function paintedBody(root:Object3D & {repaint(colors:Palette):void}):Vehi
 export function visualSlot(){
   let active:VehicleVisual|undefined
   return (next:VehicleVisual,parts:ShellPart[]|undefined,palette:Palette)=>{
-    if(active!==next)active?.undress()
+    if(active!==next){
+      active?.root?.removeFromParent()
+      active?.undress()
+    }
     active=next
     return next.dress(parts,palette)
   }
 }
 
-export type BodyVisuals=Record<Body,{stock:VehicleVisual,replacement:VehicleVisual}>
+export type BodyFactories=Record<Body,()=>VehicleVisual>
+
+export function lazy<T>(create:()=>T){
+  let value:T|undefined
+  return ()=>value??=create()
+}
+
+// Share one in-flight request and allow a later selection to retry failures.
+export function sharedAsset<T>(load:()=>Promise<T>){
+  let value:T|undefined,request:Promise<T>|undefined
+  return {
+    get current(){return value},
+    load:()=>request??=load().then(result=>value=result).catch(error=>{
+      request=undefined
+      throw error
+    })
+  }
+}
