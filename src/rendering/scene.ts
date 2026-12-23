@@ -58,8 +58,8 @@ function resize(){
 resize()
 window.addEventListener('resize',resize)
 
-function pose(d:number,x=0){
-  const p=course.pose(d,x)
+function pose(d:number,x=0,pit=false){
+  const p=course.pose(d,x,pit)
   // The port road is drawn slightly above its ground.
   return {pos:new V(p.x,p.height+(port?.05:0),p.z),yaw:p.yaw,pitch:p.pitch}
 }
@@ -180,7 +180,7 @@ function drawOutline(line:ReturnType<typeof collisionOutline>,c:Race['cars'][num
   for(let i=0;i<5;i++){
     const d=gridPosition(c.d+c.box.length*(i/4-.5))
     for(const side of [-1,1]){
-      const {pos}=pose(d,c.x+side*c.box.width/2)
+      const {pos}=pose(d,c.x+side*c.box.width/2,!!c.pit)
       points.setXYZ(side<0?i:9-i,pos.x,pos.y+.15,pos.z)
     }
   }
@@ -468,7 +468,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     cars[i].showModel(look,distance,dt,newRace)
     cars[i].visual.update?.(c,race.tick,time,dt,i)
     cars[i].steam(race.tick/hz,c.v,c.growth??0)
-    const {pos,yaw,pitch}=pose(distance,T.MathUtils.lerp(c.x,4.8-i*3.2,coast))
+    const {pos,yaw,pitch}=pose(distance,T.MathUtils.lerp(c.x,4.8-i*3.2,coast),!!c.pit)
     root.position.copy(pos)
     root.rotation.set(-pitch,yaw,0,'YXZ')
     const chassis=cars[i].chassis
@@ -495,7 +495,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     camera.fov=48
     const scale=Math.max(1,1.36/aspect)
     const center=race.cars.reduce((sum,c)=>sum+c.d,0)/race.cars.length
-    const {pos,yaw}=port?pose(race.cars[id].d,race.cars[id].x):pose(center)
+    const {pos,yaw}=port?pose(race.cars[id].d,race.cars[id].x,!!race.cars[id].pit):pose(center)
     camera.position.set(Math.min(8,8/scale),6,15).multiplyScalar(scale)
       .applyAxisAngle(new V(0,1,0),yaw).add(pos)
     camera.lookAt(pos.x,pos.y-2.6*scale,pos.z)

@@ -32,7 +32,19 @@ export function portSection(d:number,x:number){
   }
   return {road:r.entry,distance:0,scale:1,shift:0}
 }
-function pose(d:number,x:number){
+// The service road runs beside the main road from the quay to the home straight.
+const pitEntry=loop.slice(0,loop.indexOf(r.main)).reduce((sum,road)=>sum+road.length,0)-grid
+const pitExit=pitEntry+r.main.length
+function boxAt(z:number){
+  let d=0
+  while(d<r.pit.length&&r.pit.sample(d).z>z)d+=.25
+  return d
+}
+function pose(d:number,x:number,pit=false){
+  if(pit){
+    const share=(lapDistance(d)-pitEntry)/(pitExit-pitEntry)
+    return {...r.pit.sample(share*r.pit.length,x),height:0,pitch:0}
+  }
   const {road,distance,shift}=portSection(d,x)
   const p=road.sample(distance,x-shift)
   p.x+=shift
@@ -76,6 +88,8 @@ function radiusAt(curvature:number,offset:number){
 }
 export const portCourse:Course={
   id:'industrial-a',length:portLength,drift:false,pose,
+  bends:[...upper,...middle].filter(p=>!p.runway).length/(upper.length+middle.length),
+  pit:{entry:pitEntry,exit:pitExit,metres:r.pit.length,lane:4.8,join:0,drive:-1.8,box:2,boxes:[222,214,206,198].map(boxAt)},
   gap:d=>d-Math.round(d/portLength)*portLength,
   split:splitAt,
   runway:(d,x)=>portProfile(d,x).runway,

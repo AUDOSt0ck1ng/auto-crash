@@ -1,0 +1,90 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Race,solo,hz} from '../src/game/race.ts'
+import {forestCourse} from '../rulesets/v26/course.ts'
+import {portCourse} from '../rulesets/v26/portCourse.ts'
+import {pitRules,shouldPit,pitLine} from '../rulesets/v26/pit.ts'
+
+// One lap in, just before the lane, with the given tire.
+function approach({track,tire=10,laps=20,count=1}={}){
+  const race=new Race({...solo(3,0,count,laps),...track?{track}:{}})
+  race.cars.forEach((c,i)=>{
+    const next=race.course.pit.entry+(track?3:8)*race.trackLength
+    Object.assign(c,{startTick:0,d:next-100-9*i,pitNext:next,v:20,tire,temperature:80,x:4.8,aim:4.8})
+  })
+  return race
+}
+test('both circuits have a continuous lane with a box for every car',()=>{
+  for(const c of [forestCourse,portCourse]){
+    const {pit}=c
+    assert.ok(pit.exit>pit.entry&&pit.boxes.length===4)
+    for(const [d,x] of [[pit.entry,pit.lane],[pit.exit-1e-6,pit.lane]]){
+      const road=c.pose(d,x),lane=c.pose(d,x-pit.join,true)
+      assert.ok(Math.hypot(road.x-lane.x,road.z-lane.z)<.15,c.id)
+    }
+    for(const box of pit.boxes){
+      assert.ok(box>pitRules.blend&&box<pit.metres-pitRules.blend)
+      assert.ok(Math.abs(pitLine(box,box,0,pit)-pit.box)<1e-9)
+      for(const other of pit.boxes)if(other!==box)assert.ok(Math.abs(other-box)>=7)
+    }
+  }
+})
+test('a worn car stops for exactly three seconds and leaves on new cold tires',()=>{
+  for(const track of [undefined,'industrial-a']){
+    const race=approach({track}),[c]=race.cars
+    const log=[]
+    race.events.on('OnPitEnter',()=>log.push('in'))
+    race.events.on('OnPitExit',()=>log.push('out'))
+    let still=0,fresh=0,last=c.d
+    for(let i=0;i<40*hz&&!log.includes('out');i++){
+      race.step()
+      if(c.pit==='stop')still++
+      if(c.pits&&!fresh)fresh=c.tire
+      assert.ok(c.d>=last)
+      last=c.d
+    }
+    assert.deepEqual(log,['in','out'])
+    assert.ok(Math.abs(still/hz-pitRules.seconds)<.05,String(still))
+    assert.ok(fresh>99.9)
+    assert.ok(c.temperature<80)
+    assert.equal(c.pits,1)
+    assert.ok(c.d<c.pitNext&&c.pit==='')
+  }
+})
+test('drivers skip a stop they do not need or cannot repay',()=>{
+  const wear=27/portCourse.length
+  assert.equal(shouldPit(80,wear,8*portCourse.length,portCourse),false)
+  assert.equal(shouldPit(30,wear,6*portCourse.length,portCourse),true)
+  assert.equal(shouldPit(5,wear,100,portCourse),false)
+  assert.equal(shouldPit(5,wear,1e4,{...portCourse,pit:undefined}),false)
+})
+test('a full field pits together without contact and comes out in one piece',()=>{
+  const race=approach({track:'industrial-a',count:4})
+  const boxed=new Set()
+  for(let i=0;i<40*hz&&race.cars.some(c=>!c.pits||c.pit);i++){
+    race.step()
+    const inside=race.cars.filter(c=>c.pit)
+    for(const c of inside)if(c.pit==='stop')boxed.add(c.id)
+    for(const a of inside)for(const b of inside)if(a.id<b.id){
+      const metres=Math.abs(race.gap(a.d-b.d))
+      assert.ok(metres>3||Math.abs(a.x-b.x)>2,`${a.id} and ${b.id} overlap`)
+    }
+  }
+  assert.equal(boxed.size,4)
+  assert.ok(race.cars.every(c=>c.pits===1&&!c.pit))
+})
+test('a leaking duck is pumped up and its leak count starts over',()=>{
+  const config=solo(3,0,4,10)
+  config.cars[0].model='duck'
+  const race=new Race(config),[c,...others]=race.cars
+  const next=race.course.pit.entry+race.trackLength
+  others.forEach(o=>{o.startTick=1e9})
+  Object.assign(c,{startTick:0,d:next-100,pitNext:next,v:20,tire:10,x:4.8,aim:4.8,size:.4,hits:14})
+  const sizes=new Set()
+  let still=0
+  while(c.pits===0||c.pit){race.step();sizes.add(c.size);still+=Number(c.pit==='stop')}
+  assert.ok(Math.abs(still/hz-pitRules.duckSeconds)<.05,String(still))
+  assert.deepEqual([...sizes],[.4,.55,.7,.85,1])
+  assert.equal(c.hits,14)
+  assert.equal(c.airHits,14)
+})

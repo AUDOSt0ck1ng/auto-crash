@@ -11,6 +11,8 @@ type Payloads = {
   OnSkillEnd: Skill & {reason:'completed'|'interrupted'|'cancelled'|'curve'|'finish'}
   OnEnterSlipstream: {carId:number}
   OnFinalLap: {carId:number}
+  OnPitEnter: {carId:number}
+  OnPitExit: {carId:number}
 }
 export type RaceEventName = keyof Payloads
 export type RaceEvent<K extends RaceEventName = RaceEventName> = {

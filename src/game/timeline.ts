@@ -25,6 +25,7 @@ export function timeline(sim:Simulator,config:RaceConfig,names:string[]):Timelin
     on('OnCollision',e=>e.kind==='rear'
       ?add(e.tick,'crash',weights.rear,`${names[e.carId]} 追撞 ${names[e.otherId]}`)
       :add(e.tick,'crash',weights.side,`${names[e.carId]} 側撞 ${names[e.otherId]}`))
+    on('OnPitEnter',e=>add(e.tick,'skill',weights.skill,`${names[e.carId]} 進站補胎`))
     on('OnSkillActivate',e=>add(e.tick,'skill',weights.skill,`${names[e.carId]} 發動 ${skillNames[e.skill]}`))
     on('OnSkillEnd',e=>{if(e.reason==='interrupted')add(e.tick,'skill',weights.interrupted,`${names[e.carId]} 的 ${skillNames[e.skill]} 被打斷`)})
   }
