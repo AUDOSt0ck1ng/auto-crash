@@ -15,6 +15,8 @@ import {type Broadcast,type Redo} from '../commentary/broadcast'
 import {main,names,views,closeMenu,teamNames,teamColors} from '../ui/chrome'
 import {finishers,teamOf,teamScore} from './chaos'
 import {fateBanner} from './fateText'
+import type {Recording} from '../recording/fields'
+import {playback} from '../recording/playback'
 import {prepareCast} from '../commentary/casterDialog'
 import {showGarage,switchModel,cruise,trackPreview} from '../garage/garage'
 import {showResults} from './results'
@@ -31,6 +33,9 @@ let replaying=false,pausedAt:number|undefined
 let line:Timeline|undefined
 // How the player's car looks in the race on screen, saved with its record.
 let currentLook:Paint|undefined
+// The race on screen when it was worked out beforehand, here or by another player, and is only shown.
+let recorded:Recording|undefined
+const freshRace=()=>recorded?playback(recorded):new rules.Race(structuredClone(current!))
 // Live commentary of the race on screen, if the switch is on and a caster was found in time.
 let broadcast:Broadcast|undefined
 function garage(){
@@ -50,14 +55,20 @@ export type StartRace=typeof start
 let starting=false
 // cast plays the race's cached commentary even with the switch off: a loaded pack brought its own.
 // redo makes that commentary again before the race, also with the switch off.
-type Cast={cast?:boolean,redo?:Redo}
+// recording is shown instead of running the race; it has to be one of this config.
+type Cast={cast?:boolean,redo?:Redo,recording?:Recording}
 async function start(config:RaceConfig,save=true,look?:Paint,replay=false,cast:Cast={}){
   // A second click while the first is still loading or finding a caster would start two races.
   if(starting)return
   starting=true
   try{await begin(config,save,look,replay,cast)}finally{starting=false}
 }
-async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean,{cast=false,redo}:Cast){
+async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean,{cast=false,redo,recording}:Cast){
+  // Development only: ?playback records every race first and then shows the recording.
+  if(import.meta.env.DEV && !recording && config.version===newest.ruleset && new URLSearchParams(location.search).has('playback')){
+    const [{recordInWorker},{unpack}]=await Promise.all([import('../recording/recordInWorker'),import('../recording/pack')])
+    recording=await unpack(await recordInWorker(config))
+  }
   const sim=await simulator(config.version)
   await loadTrack(config.track)
   broadcast?.stop()
@@ -72,7 +83,8 @@ async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:
   if(pausedAt!==undefined)holdSound(false)
   pausedAt=undefined
   current=structuredClone(config)
-  race=new sim.Race(structuredClone(config))
+  recorded=recording
+  race=freshRace()
   currentLook=look?.model===config.cars[0].model?look:playerLook(config.cars[0].model)
   applyPaint(0,currentLook)
   active=snap=true
@@ -179,7 +191,7 @@ function seek(seconds:number){
   if(!active || !replaying || !line || race.done)return
   seconds=Math.max(-(broadcast?.lead??3),Math.min((line.ticks-1)/hz,seconds))
   const target=Math.max(0,Math.floor(seconds*hz))
-  if(target<race.tick)race=new rules.Race(structuredClone(current!))
+  if(target<race.tick)race=freshRace()
   while(!race.done && race.tick<target)race.step()
   last=(pausedAt??performance.now())-seconds*1000
   snap=true
