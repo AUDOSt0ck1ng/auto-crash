@@ -155,21 +155,63 @@ function jumper(seed=1){
   Object.assign(a,{d:59.9,v:30,x:-1.6,aim:-1.6})
   return {race,a,rest}
 }
-test('a spring throws a car to a repeatable random spot',()=>{
+test('a spring throws a car back, left or right, the same way every time',()=>{
+  const seen=new Set()
+  for(let seed=1;seed<=40;seed++){
+    const {race,a}=jumper(seed),{a:b,race:again}=jumper(seed)
+    race.step()
+    again.step()
+    assert.ok(a.air>0)
+    assert.deepEqual([a.airToD,a.airToX],[b.airToD,b.airToX])
+    assert.ok(lanes.includes(a.airToX))
+    const back=a.airFromD-a.airToD
+    if(back){
+      assert.ok(back>=8 && back<=20 && a.airToX===-1.6)
+      seen.add('back')
+    }else{
+      assert.notEqual(a.airToX,-1.6)
+      seen.add(a.airToX<a.airFromX?'right':'left')
+    }
+    while(a.air)race.step()
+    assert.ok(Math.abs(a.d-a.airToD)<1e-6 && a.x===a.airToX)
+  }
+  assert.equal(seen.size,3)
+})
+test('a spring beside the wall never throws a car over it',()=>{
+  for(const x of [-4.8,4.8])for(let seed=1;seed<=20;seed++){
+    const {race,a}=jumper(seed)
+    race.springs=[]
+    a.x=a.aim=x
+    launch(a,race)
+    assert.ok(Math.abs(a.airToX)<=4.8 && (a.airToX!==x || a.airToD<a.airFromD))
+  }
+})
+test('a spring does not throw the same car twice on one pass',()=>{
   const {race,a}=jumper()
+  race.springs=[{d:60,x:-1.6}]
   race.step()
-  assert.ok(a.air>0)
-  const reach=a.airToD-a.airFromD
-  assert.ok(reach>=18 && reach<=45)
-  assert.ok(lanes.includes(a.airToX))
-  const again=jumper()
-  again.race.step()
-  assert.deepEqual([again.a.airToD,again.a.airToX],[a.airToD,a.airToX])
   while(a.air)race.step()
-  assert.ok(Math.abs(a.d-a.airToD)<1e-6 && a.x===a.airToX)
+  Object.assign(a,{x:-1.6,aim:-1.6,v:30})
+  while(a.d<65){race.step();assert.equal(a.air,0)}
   Object.assign(a,{d:59.9+race.trackLength,x:-1.6,aim:-1.6,v:30})
   race.step()
-  assert.notEqual(a.airToD-a.airFromD,reach)
+  assert.ok(a.air>0)
+})
+test('cars caught in the air or mid-hit when time runs out end up on the road',()=>{
+  const race=new Race(setup(1,1)),[winner,flying,thrown,...rest]=race.cars
+  for(const c of race.cars)Object.assign(c,{startTick:0})
+  ;[flying,thrown,...rest].forEach((c,i)=>Object.assign(c,{d:200+12*i,v:0}))
+  Object.assign(winner,{d:race.trackLength-5,v:30})
+  while(!Number.isFinite(winner.time))race.step()
+  while(!race.done){
+    if(!flying.air)launch(flying,race)
+    knock(thrown,true)
+    race.step()
+  }
+  for(const c of [flying,thrown]){
+    assert.ok(c.retired)
+    assert.deepEqual([c.air,c.knock,c.spin,c.spinNext],[0,0,0,false])
+  }
 })
 test('a car in another lane misses the spring',()=>{
   const {race,a}=jumper()
@@ -181,7 +223,7 @@ test('an airborne car passes over traffic',()=>{
   const {race,a,rest:[other]}=jumper()
   race.step()
   // Right under the first half of the flight, away from the landing spot.
-  Object.assign(other,{d:a.d+7,x:a.x,aim:a.x,v:0,spin:9999})
+  Object.assign(other,{d:a.d-4,x:a.x,aim:a.x,v:0,spin:9999})
   while(a.air>a.airTicks/2)race.step()
   assert.equal(a.hits,0)
   assert.equal(other.hits,0)
@@ -239,7 +281,8 @@ test('crossing the line in the air or while thrown is a normal finish',()=>{
     const race=new Race(setup(1,1)),[c,...rest]=race.cars
     rest.forEach((o,i)=>Object.assign(o,{startTick:0,d:20+12*i}))
     Object.assign(c,{startTick:0,d:race.trackLength-5,v:30})
-    if(state==='air')launch(c,race)
+    // Springs throw cars back, so put the landing spot past the line by hand.
+    if(state==='air'){launch(c,race);c.airToD=c.d+20}
     else knock(c,true)
     for(let i=0;i<hz;i++)race.step()
     assert.ok(Number.isFinite(c.time),state)

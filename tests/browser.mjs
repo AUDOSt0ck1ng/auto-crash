@@ -86,13 +86,16 @@ async function chaosFlow(browser,errors){
   await page.getByRole('button',{name:'重播',exact:true}).click()
   await page.waitForSelector('#scrub input')
   const first=Math.min(...record.results.map(r=>r.time))
-  await page.locator('#scrub input').evaluate((range,t)=>{
+  const seek=time=>page.locator('#scrub input').evaluate((range,t)=>{
     range.value=String(t)
     range.dispatchEvent(new Event('input',{bubbles:true}))
     range.dispatchEvent(new Event('change',{bubbles:true}))
-  },first+1)
+  },time)
+  await seek(first+1)
   await page.waitForSelector('#finishCount:not([hidden])')
   assert.match(await page.textContent('.teamScore'),/得分/)
+  // The countdown runs in real time: skip to its end.
+  await seek(Math.max(...record.results.map(r=>r.time))-1)
   await page.waitForSelector('.results')
   assert.match(await page.textContent('.results strong'),/(我方|敵方)獲勝/)
   assert.equal(await page.locator('.results .row').count(),8)

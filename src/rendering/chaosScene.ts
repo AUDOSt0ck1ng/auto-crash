@@ -109,7 +109,9 @@ export function airHeight(c:Car){
 }
 // Radians a hit has tipped the car, towards the side it is thrown to.
 export function tumble(c:Car){
-  if(!c.knock||c.air)return 0
+  // A spring that throws the car sideways rolls it that way.
+  if(c.air)return c.airToD<c.airFromD?0:-Math.sign(c.airToX-c.airFromX)*2*Math.PI*(1-c.air/c.airTicks)
+  if(!c.knock)return 0
   return -c.tossSide*(c.toss<rollAt?.035*c.toss*Math.sin(Math.PI*knocked(c)):2*Math.PI*knocked(c))
 }
 // Metres the chase camera shakes by, fading within a third of a second of a hit.

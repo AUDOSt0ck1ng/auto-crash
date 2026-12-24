@@ -7,12 +7,12 @@ type Car=Race['cars'][number]
 // minRear and minSide are the least closing speed a contact counts as, so a light touch still bounces.
 // A car hit from behind at spinAt or more spins once it stops sliding. Without that a ram would only
 // speed the victim up. grace keeps it from being spun again right away; it still bounces.
-export const bumperRules={minRear:16,minSide:12,bounce:.85,cap:26,seconds:.7,aside:8,spinAt:4,
+export const bumperRules={minRear:14,minSide:10.5,bounce:.85,cap:23,seconds:.7,aside:7,spinAt:4,
   // Above 1, weight counts for more than it does in physics, so light cars visibly fly.
   weight:2,
   // A change of speed of `even` keeps a car out of control for `seconds`; less and more scale within these
   // limits. From `hard` on it always throws the car, even one that has just recovered.
-  even:14,shortest:.6,longest:1.5,hard:16,
+  even:12.5,shortest:.6,longest:1.5,hard:16,
   spinSeconds:.5,spinKeep:.5,
   grace:1.5,steady:1,drag:3,wallBounce:.7,wallKeep:.95,
   // How much drivers like a lane with a rival up to `reach` metres ahead.

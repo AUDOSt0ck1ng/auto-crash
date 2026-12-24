@@ -92,6 +92,8 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     // Chaos only: the speed change of the last hit in m/s, which side it throws the car to
     // (1 or -1), and for how many ticks.
     toss:0,tossSide:1,knockTicks:0,
+    // Chaos only: springs up to this distance have already thrown the car.
+    sprungTo:0,
     // Chaos only, in ticks: sliding out of control, safe from another spin, safe from another knock, airborne.
     knock:0,steady:0,spinNext:false,grace:0,air:0,
     airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,retired:false,
@@ -657,7 +659,8 @@ export class Race {
     let place=0
     for(const c of this.order){
       if(c.time<=limit)continue
-      Object.assign(c,{retired:true,time:limit+.001*++place,v:0,target:0,acceleration:0,boost:false})
+      Object.assign(c,{retired:true,time:limit+.001*++place,v:0,target:0,acceleration:0,boost:false,
+        air:0,knock:0,spin:0,chain:0,spinNext:false})
     }
   }
   get done(){return this.cars.every(c=>isFinite(c.time))}

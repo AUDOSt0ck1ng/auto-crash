@@ -3,11 +3,12 @@ import {knock} from './bumper.ts'
 import {lanes} from './track.ts'
 
 type Car=Race['cars'][number]
-// Distances in metres, times in seconds. Landing on a car throws it and bounces again over `again`
+// Springs are traps: they throw a car back down its lane, or sideways to another one. Distances in metres, times in seconds. Landing on a car throws it and bounces again over `again`
 // metres, at most `chain` times in a row.
-export const springRules={seconds:.9,min:18,max:45,halfWidth:1.3,keep:.9,again:[12,20],chain:3} as const
+export const springRules={seconds:.9,min:8,max:20,halfWidth:1.3,keep:.9,again:[6,12],chain:3} as const
 // d is metres into the lap.
 export type Spring=Readonly<{d:number,x:number}>
+// The first is far enough in that a full chain of landings never reaches back over the line.
 // Clear of the pit entry at 6 m, its exit at 126 m and the finish line.
 export const forestSprings:readonly Spring[]=[
   {d:60,x:-1.6},{d:80,x:4.8},{d:100,x:1.6},{d:155,x:-4.8},{d:190,x:1.6},{d:225,x:-1.6},
@@ -25,9 +26,14 @@ export function launch(c:Car,race:Race,short=false){
   rng()
   c.air=c.airTicks=Math.round(springRules.seconds*hz)
   c.airFromD=c.d
-  c.airToD=c.d+min+rng()*(max-min)
+  // Back, left or right, equally likely. Beside the wall both sides mean away from it.
+  const way=Math.floor(rng()*3),reach=min+rng()*(max-min)
+  const near=lanes.reduce((best,lane)=>Math.abs(lane-c.x)<Math.abs(best-c.x)?lane:best)
+  const sides=lanes.filter(lane=>way===1?lane<near:lane>near),others=sides.length?sides:lanes.filter(lane=>lane!==near)
+  c.airToD=way?c.d:c.d-reach
+  c.sprungTo=Math.max(c.sprungTo,c.d)
   c.airFromX=c.x
-  c.airToX=lanes[Math.floor(rng()*lanes.length)]
+  c.airToX=way?others[Math.floor(rng()*others.length)]:near
   c.drifting=c.skidding=c.spinNext=false
   c.slip=c.spin=c.recovery=c.knock=c.kick=c.vx=c.sideSpeed=c.impact=0
   race.events.emit('OnLaunch',race.tick,{carId:c.id})
@@ -43,6 +49,8 @@ export function fly(c:Car,race:Race){
   c.x=c.airFromX+(c.airToX-c.airFromX)*done
   c.curve=race.runway(c)<=0
   if(c.air)return
+  c.d=c.airToD
+  c.x=c.airToX
   const hit=under(c,race)
   race.events.emit('OnLand',race.tick,{carId:c.id,...hit?{otherId:hit.id}:{}})
   if(hit){
@@ -62,6 +70,7 @@ export function touchSprings(c:Car,race:Race){
   const length=race.trackLength
   for(const s of race.springs){
     const next=s.d+Math.ceil((c.oldD-s.d)/length)*length
-    if(next<c.d && Math.abs(c.x-s.x)<springRules.halfWidth)return launch(c,race)
+    // Each spring gets one throw per pass, or a car could be stuck in front of it.
+    if(next>c.sprungTo && next<c.d && Math.abs(c.x-s.x)<springRules.halfWidth)return launch(c,race)
   }
 }

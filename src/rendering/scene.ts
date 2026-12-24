@@ -509,10 +509,10 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const yawOffset=c.skidding ? -.55*c.slip*outward+.06*Math.sin(time*24)
       : c.drifting ? -.38*outward : Math.atan2(c.vx,Math.max(20,c.v))
     chassis.rotation.y=c.spin ? Math.PI*2*c.spin/hz : T.MathUtils.damp(chassis.rotation.y,yawOffset,12,dt)
-    // A spring flips the car once on its way.
+    // A spring that throws the car back does it in one backflip.
     const height=airHeight(c)
     chassis.position.y=height
-    chassis.rotation.x=c.air?-Math.PI*2*(1-c.air/c.airTicks):0
+    chassis.rotation.x=c.air&&c.airToD<c.airFromD?Math.PI*2*(1-c.air/c.airTicks):0
     chassis.rotation.z=tumble(c)
     cars[i].trail(c,race.tick)
     const motion=vehicleDynamics[modelLooks[c.model].body]
