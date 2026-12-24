@@ -9,25 +9,22 @@ import {colors,applyPaint,loadTrack} from '../rendering/scene'
 import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 import {modelIds} from '../game/modelIds'
 import {formatLoss,modelCatalog,skinsFor} from './looks'
-import {parts,rollPart,growthRules} from '../game/vehicles'
+import {rollPart,growthRules} from '../game/vehicles'
 import {soundButton} from '../audio/sound'
 import {themes,theme,setTheme,type Theme} from '../ui/theme'
-import {main,ui,names,closeMenu,toggleMenu} from '../ui/chrome'
+import {main,ui,closeMenu,toggleMenu} from '../ui/chrome'
+import {names} from '../game/lineup'
 import type {StartRace} from '../game/raceController'
 import {casterMenu,casterDialog} from '../commentary/casterDialog'
 import {historyDialog} from '../history/historyDialog'
 
 import {openHangar} from './hangar'
-import {drawGrid} from './gridDraw'
-import './gridDraw.css'
+import {partCards,partText} from './partCards'
+import {showDraw} from './drawDialog'
+import {playWithFriends} from '../room/session'
+import type {RoomCar,Settings} from '../room/protocol'
 
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0]
-const icons=[
-'M12 21Q18 5 35 5Q35 22 19 28ZM14 17L6 18 3 25 12 23M23 26L22 34 15 37 17 28M11 29L5 35M23 14a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
-'M10 5H30M10 35H30M13 6L27 11 13 16 27 21 13 26 27 31 14 35',
-'M23 3L6 23H18L16 37 34 15H22Z',
-'M30 4L33 8Q29 31 7 33L4 29Q22 26 27 9ZM27 9Q29 26 36 30Q25 33 23 22',
-'M22 35A15 15 0 1 1 35 20V33H28V21A8 8 0 1 0 20 29ZM19 17a3 3 0 1 0 1 6a3 3 0 1 0-1-6']
 const carModels:CarConfig['model'][]=['standard','standard','duck','standard']
 let carCount=maxCars,lapCount=defaultLaps
 let track:TrackId|undefined
@@ -52,47 +49,15 @@ function configured(seed:number,part:number){
   })
   return config
 }
-function die(face:number){
-  const dots=[]
-  if(face%2)dots.push([16,16])
-  if(face>=2)dots.push([8,24],[24,8])
-  if(face>=4)dots.push([8,8],[24,24])
-  if(face===6)dots.push([8,16],[24,16])
-  return `<svg role="img" aria-label="${face} 點" viewBox="0 0 32 32" width="30" height="30">
-    <rect width="32" height="32" rx="6" fill="#fff"/>
-    ${dots.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#161925"/>`).join('')}</svg>`
+// What a room takes over when a game with friends starts from here, and the car it gives back.
+export function chosen():{car:RoomCar,settings:Settings}{
+  const [skill]=skills,changed=chaos?changedTuning(tuning):undefined
+  return {car:{model:carModels[0],...skill?{skill}:{}},
+    settings:{mode:chaos?'chaos':'race',track:track??'forest',laps:lapCount,cars:carCount,...changed?{chaos:changed}:{}}}
 }
-function showDraw(config:ReturnType<typeof configured>,start:StartRace){
-  if(config.cars.length===1)return start(config)
-  const {grid,rolls}=drawGrid(config.seed,config.cars.length)
-  config.grid=grid
-  const dialog=document.createElement('dialog')
-  dialog.id='gridDraw'
-  dialog.classList.toggle('pack',config.mode==='chaos')
-  dialog.setAttribute('aria-label','起跑抽籤')
-  dialog.innerHTML=`<h2>起跑抽籤</h2><small>點數高的先出發 · 同點加骰 · ${config.mode==='chaos'?'前四位排前排':'由外往內排列'}</small>
-    <ol>${grid.map((slot,id)=>`<li style="--car:${colors[id]}">
-      <strong>${names[id]}${id===0?'（你）':''}</strong>
-      <span>${rolls[id].map(die).join('')}</span>
-      <b>第 ${slot+1} ${config.mode==='chaos'?'位':'道'}</b></li>`).join('')}</ol>
-    <button>跳過抽籤</button>`
-  main.append(dialog)
-  const rows=Array.from(dialog.querySelectorAll('li'))
-  const button=dialog.querySelector('button')!
-  const reveal=window.setTimeout(()=>{
-    dialog.classList.add('revealed')
-    rows.forEach((row,id)=>row.style.order=String(grid[id]))
-    button.textContent='立即出發'
-  },650)
-  const finish=window.setTimeout(()=>dialog.close(),2600)
-  button.onclick=()=>dialog.close()
-  dialog.onclose=()=>{
-    clearTimeout(reveal)
-    clearTimeout(finish)
-    dialog.remove()
-    start(config)
-  }
-  dialog.showModal()
+export function keepCar({model,skill}:RoomCar){
+  carModels[0]=model
+  skills[0]=skill
 }
 let race:Race
 function carPickers(){
@@ -170,13 +135,13 @@ export function switchModel(step:number){
 // Keep the pack in view while each driver changes pace within its own lane.
 let cruiseTime=0
 const phases=Array.from({length:maxCars},()=>Math.random()*2*Math.PI)
-export function cruise(dt:number){
+export function cruise(dt:number,race:Race,preview?:TrackId){
   cruiseTime+=Math.min(dt,.1)
   race.tick=Math.floor(cruiseTime*hz)
   for(const c of race.cars){
     const rate=.65+.09*c.id
     const phase=cruiseTime*rate+phases[c.id]
-    c.d=(trackPreview?cityTracks[trackPreview].cruise:straight)+18*cruiseTime+4*Math.sin(phase)
+    c.d=(preview?cityTracks[preview].cruise:straight)+18*cruiseTime+4*Math.sin(phase)
     c.v=18+4*rate*Math.cos(phase)
     c.vx=.24*Math.cos(phase*.8)
     c.x=c.aim+.3/rate*Math.sin(phase*.8)
@@ -184,7 +149,7 @@ export function cruise(dt:number){
 }
 export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   race=preview
-  cruise(0)
+  cruise(0,race,trackPreview)
   main.innerHTML=`<div class="garage">
   <div class="topbar">
     <header class="brand"><i aria-hidden="true"></i><span class="title">AUTO CRASH</span><small>全自動肇事</small></header>
@@ -226,6 +191,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
       ${cityIds.map(id=>`<button data-track="${id}">${cityTracks[id].name}<small></small></button>`).join('')}
     </div>
     <div class="actions"><button id="team" aria-haspopup="dialog"></button>
+    <button id="friends" aria-haspopup="dialog">${ui.friends}和朋友一起玩</button>
     <button class="go" disabled>開始比賽${ui.go}</button></div></section>
   </div></div>
   <dialog aria-labelledby="teamTitle">
@@ -363,17 +329,9 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   main.querySelectorAll<HTMLButtonElement>('.carHead button').forEach((button,i)=>{
     button.onclick=()=>switchModel(i?1:-1)
   })
+  main.querySelector<HTMLButtonElement>('#friends')!.onclick=()=>playWithFriends()
   switchModel(0)
   const cards=main.querySelector('.cards')!
-  function partText(p:ReturnType<typeof rollPart>){
-    return '<span><b>'+p.quality+'</b> '+p.name+'<small>'+p.effect+'</small></span>'
-  }
-  // Overlap samples in one grid cell so the tallest description sets the row height.
-  const samples=document.createElement('span')
-  samples.className='partSamples'
-  samples.setAttribute('aria-hidden','true')
-  // Seed 19 includes a three-digit acceleration bonus and a two-digit cornering penalty.
-  samples.innerHTML=parts.map((_,i)=>partText(rollPart(i,19))).join('')
   function refresh(){
     go.disabled=true
     const raceSeed=seed()
@@ -381,18 +339,22 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     updateParts=()=>offers.forEach((index,slot)=>{
       cards.children[slot].querySelector('.partText')!.firstElementChild!.outerHTML=partText(roll(index))
     })
-    cards.replaceChildren(...offers.map((index,slot)=>{
-      const p=roll(index),button=document.createElement('button')
-      button.dataset.grade=String(p.grade)
-      button.innerHTML=`<svg viewBox="0 0 40 40"><path d="${icons[index]}"/></svg><span class="partText">${partText(p)}</span>`
-      if(slot===0)button.lastElementChild!.append(samples)
-      button.onclick=()=>{
-        cards.querySelector('.selected')?.classList.remove('selected')
-        button.classList.add('selected')
-        go.disabled=false
-        go.onclick=()=>showDraw(configured(raceSeed,index),start)
+    // Seed 19 includes a three-digit acceleration bonus and a two-digit cornering penalty.
+    cards.replaceChildren(...partCards(offers,roll,i=>rollPart(i,19),(slot,button)=>{
+      cards.querySelector('.selected')?.classList.remove('selected')
+      button.classList.add('selected')
+      go.disabled=false
+      go.onclick=async()=>{
+        const config=configured(raceSeed,offers[slot])
+        // Development only: ?players fills the race with made-up people, to see it as a room would.
+        const seat=import.meta.env.DEV?new URLSearchParams(location.search).get('players'):null
+        if(import.meta.env.DEV && seat!==null){
+          const {fakeRoom}=await import('../dev/fakeRoom')
+          const room=fakeRoom(config,seat)
+          return showDraw(room.config,start,room.lineup)
+        }
+        showDraw(config,start)
       }
-      return button
     }))
   }
   main.querySelector<HTMLButtonElement>('#refresh')!.onclick=refresh

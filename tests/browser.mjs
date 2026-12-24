@@ -29,6 +29,7 @@ async function chaosFlow(browser,errors){
   page.on('pageerror',error=>errors.push(error.message))
   await page.clock.install()
   await page.goto(server.resolvedUrls.local[0],{waitUntil:'networkidle'})
+  await page.click('#goAlone')
   // The about dialog opens from the menu and links to the repository.
   await page.click('#menuButton')
   await page.click('#about')
@@ -159,6 +160,7 @@ async function chaosFlow(browser,errors){
   while(!sent.done)sent.step()
   await page.evaluate(record=>localStorage.setItem('auto-crash.history',JSON.stringify([record])),createRecord(fated,sent))
   await page.reload({waitUntil:'networkidle'})
+  await page.click('#goAlone')
   await page.click('#menuButton')
   await page.click('#records')
   assert.match(await page.textContent('#history li small'),/自訂設定/)
@@ -195,7 +197,10 @@ try{
       if(response.status()>=400 && !url.includes('/api/'))errors.push(url)
       if(response.ok() && /\.(wav|ogg)$/.test(url))audio.add(url)
     })
+    // As on the owner's computer, where signing in to GitHub is possible.
+    await page.route('**/api/github/device',route=>route.fulfill({json:{}}))
     await page.goto(server.resolvedUrls.local[0],{waitUntil:'networkidle'})
+    await page.click('#goAlone')
     await page.waitForSelector('#refresh')
     await page.evaluate(()=>globalThis.document.fonts.ready.then(()=>true))
     assert.equal(await page.evaluate(()=>{
@@ -237,7 +242,8 @@ try{
       await page.click('.casterSheet [aria-label=關閉]')
       assert.equal(created.length,0)
       await bar.getByText('瀏覽社群').click()
-      await page.getByText('預覽主播卡',{exact:true}).click()
+      // Software rendering takes about nine seconds here.
+      await page.getByText('預覽主播卡',{exact:true}).click({timeout:20000})
       await page.click('.casterSheet .go')
       await page.waitForSelector('.casterSheet',{state:'detached'})
       assert.deepEqual(created,[{...kit,name:incoming.name,persona:incoming.persona,gags:incoming.gags}])
@@ -471,9 +477,13 @@ try{
     const receiver=await browser.newPage()
     receiver.setDefaultTimeout(12000)
     await receiver.goto(server.resolvedUrls.local[0],{waitUntil:'networkidle'})
+    await receiver.click('#goAlone')
     await receiver.click('#paint')
     await receiver.click('.views button:nth-child(2)')
-    await receiver.waitForSelector('.collection:not([inert])')
+    // Usually a third of a second. With software rendering it once took over twelve; the cause is not known.
+    const opened=Date.now()
+    await receiver.waitForSelector('.collection:not([inert])',{timeout:30000})
+    if(Date.now()-opened>5000)console.warn(`Slow: the car cards took ${Date.now()-opened} ms to open.`)
     assert.equal(await receiver.locator('.carShelf button').count(),0)
     await receiver.setInputFiles('.collection input[type=file]',{
       name:'cloud.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(publicCar))

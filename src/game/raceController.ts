@@ -3,20 +3,23 @@ import {Race,solo,hz} from './race'
 import {type RaceConfig} from './race'
 import {createRecord} from '../history/history'
 import {simulator,use,newest,active as rules} from '../../rulesets/index.ts'
-import {render,colors,applyPaint,loadTrack} from '../rendering/scene'
+import {render,colors,applyPaint,resetPaint,setSigns,loadTrack} from '../rendering/scene'
 import {playerLook} from '../garage/paintEditor'
 import {renderEditor} from '../garage/hangar'
-import type {Paint} from '../garage/paint'
+import {html,soloLineup,teamLabels,type Lineup} from './lineup'
 import {models} from './vehicles'
 import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage,holdSound,seekSound} from '../audio/sound'
 import {timeline,clock as timeLabel,type Timeline} from './timeline'
 import {liveStatus} from './telemetry'
 import {type Broadcast,type Redo} from '../commentary/broadcast'
-import {main,names,views,closeMenu,teamNames,teamColors} from '../ui/chrome'
+import {main,views,closeMenu,teamColors} from '../ui/chrome'
 import {finishers,teamOf,teamScore} from './chaos'
 import {fateBanner} from './fateText'
+import type {Recording} from '../recording/fields'
+import {playback} from '../recording/playback'
 import {prepareCast} from '../commentary/casterDialog'
 import {showGarage,switchModel,cruise,trackPreview} from '../garage/garage'
+import type {TrackId} from './cityTracks'
 import {showResults} from './results'
 
 let race=new Race(solo(0,0)), mode=0,id=0,zoom=1,snap=true,last=0,active=false
@@ -29,62 +32,124 @@ let saving=true
 let replaying=false,pausedAt:number|undefined
 // A replay's seek bar: the race played through once, for its length, laps and highlights.
 let line:Timeline|undefined
-// How the player's car looks in the race on screen, saved with its record.
-let currentLook:Paint|undefined
+// Who takes part in the race on screen, and their names ready for HTML.
+let lineup:Lineup=soloLineup(),names=lineup.names.map(html)
+// The car whose laps count for this screen: the own one, or for a spectator the one the camera follows.
+const own=()=>lineup.me<0?id:lineup.me
+// A name for the standings. Long ones are cut, but who it is stays readable.
+function who(car:number){
+  const tag=car===lineup.me?'(你)':lineup.humans?.[car]===false?'(電腦)':''
+  return `<span class="who"><span>${names[car]}</span>${tag?`<span class="tag">${tag}</span>`:''}</span>`
+}
+const rowClass=(car:number)=>lineup.humans && car===lineup.me?'row me':'row'
+function dress(){
+  race.cars.forEach((c,i)=>{
+    const look=lineup.looks[i]
+    if(look?.paint.model===c.model)applyPaint(i,look.paint,undefined,look.card)
+    else resetPaint(i)
+  })
+  setSigns(lineup.names,!!lineup.humans)
+}
+// The race on screen when it was worked out beforehand, here or by another player, and is only shown.
+let recorded:Recording|undefined
+const freshRace=()=>recorded?playback(recorded):new rules.Race(structuredClone(current!))
 // Live commentary of the race on screen, if the switch is on and a caster was found in time.
 let broadcast:Broadcast|undefined
-function garage(){
+// What the scene shows between races: cars of its own, driving along or, with grid, waiting at the start.
+// keys lets the keyboard switch cars and open the preview camera.
+export type Stage={race:Race,step?:(dt:number)=>void,track?:()=>TrackId|undefined,grid?:boolean,keys?:boolean}
+let stage:Stage
+export function setStage(next:Stage){
+  stage=next
+  race=next.race
+  snap=true
+}
+// Leaves whatever was on screen and lets draw fill it again.
+export function show(next:Stage,draw:()=>void){
+  stopRaceSound()
   broadcast?.stop()
   broadcast=undefined
+  if(pausedAt!==undefined)holdSound(false)
+  pausedAt=undefined
   use(newest)
   enterGarage()
-  race=new Race(solo(0,0))
+  // Whoever comes next paints the first car. The others go back to stock.
+  for(let i=1;i<8;i++)resetPaint(i)
+  setSigns(soloLineup().names,false)
   active=false
+  resetOrbit()
+  canvas.classList.remove('orbit')
   mode=id=0
   zoom=1
-  showGarage(race,start,()=>change(1))
+  setStage(next)
+  draw()
 }
+export function garage(){
+  const race=new Race(solo(0,0))
+  show({race,step:dt=>cruise(dt,race,trackPreview),track:()=>trackPreview,keys:true},()=>showGarage(race,start,()=>change(1)))
+}
+// Where a race leads back to: the garage, or the room its players came from.
+let home={open:garage,room:false}
+export function setHome(open:()=>void=garage,room=false){home={open,room}}
 export type StartRace=typeof start
 // Every race runs on the simulator of its own ruleset, so a replay matches the race it records.
-// look is the player's car as a replayed record shows it; new races use the current look.
+// given is who takes part, as a room or a replayed record has it. Without it the player drives car 0 against
+// the computer in the current look.
 let starting=false
 // cast plays the race's cached commentary even with the switch off: a loaded pack brought its own.
 // redo makes that commentary again before the race, also with the switch off.
-type Cast={cast?:boolean,redo?:Redo}
-async function start(config:RaceConfig,save=true,look?:Paint,replay=false,cast:Cast={}){
+// recording is shown instead of running the race; it has to be one of this config.
+// startsAt is when it goes off on performance.now(), possibly long ago: then it is joined where it is by now.
+type Cast={cast?:boolean,redo?:Redo,recording?:Recording,startsAt?:number}
+export async function start(config:RaceConfig,save=true,given?:Lineup,replay=false,cast:Cast={}){
   // A second click while the first is still loading or finding a caster would start two races.
   if(starting)return
   starting=true
-  try{await begin(config,save,look,replay,cast)}finally{starting=false}
+  try{await begin(config,save,given,replay,cast)}finally{starting=false}
 }
-async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean,{cast=false,redo}:Cast){
+async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,replay:boolean,{cast=false,redo,recording,startsAt}:Cast){
+  // Development only: ?playback records every race first and then shows the recording.
+  if(import.meta.env.DEV && !recording && config.version===newest.ruleset && new URLSearchParams(location.search).has('playback')){
+    const [{recordInWorker},{unpack}]=await Promise.all([import('../recording/recordInWorker'),import('../recording/pack')])
+    recording=await unpack(await recordInWorker(config))
+  }
   const sim=await simulator(config.version)
   await loadTrack(config.track)
   broadcast?.stop()
   const forced=cast || !!redo
-  // Chaos races have no commentary yet.
-  broadcast=config.mode==='chaos'?undefined:await prepareCast(sim,config,forced,redo)
+  // Chaos races have no commentary yet, and casters only know the stock names.
+  broadcast=config.mode==='chaos'||given?.humans?undefined:await prepareCast(sim,config,forced,redo)
   use(sim)
   closePreview()
   saving=save
   replaying=replay
+  lineup=given?{...given,looks:[...given.looks]}:soloLineup()
+  names=lineup.names.map(html)
+  const {me}=lineup
+  if(me>=0 && lineup.looks[me]?.paint.model!==config.cars[me].model)lineup.looks[me]={paint:playerLook(config.cars[me].model)}
   line=replay?timeline(sim,config,names):undefined
   if(pausedAt!==undefined)holdSound(false)
   pausedAt=undefined
   current=structuredClone(config)
-  race=new sim.Race(structuredClone(config))
-  currentLook=look?.model===config.cars[0].model?look:playerLook(config.cars[0].model)
-  applyPaint(0,currentLook)
+  recorded=recording
+  race=freshRace()
+  dress()
   active=snap=true
   mode=1
+  id=Math.max(0,me)
   watching=undefined
   unwatched=-1
   // With an opening the cars wait on the grid until it is spoken; the last 3 s are the countdown.
-  last=performance.now()+(broadcast?.lead??3)*1000
+  last=startsAt??performance.now()+(broadcast?.lead??3)*1000
   beginSound()
+  if(last<performance.now()){
+    const target=(performance.now()-last)*hz/1000
+    while(!race.done && race.tick<target)race.step()
+    seekSound(0)
+  }
   main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${config.mode==='chaos'?'<div id="finishCount" role="timer" hidden></div><div id="fate" role="status" hidden></div>':''}${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
     <div id="paused" hidden>暫停中</div>${line?scrubBar(line,-(broadcast?.lead??3)):''}
-    <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="abortRace">中斷比賽</button>
+    <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="abortRace">${home.room && !replay?'離開比賽':'中斷比賽'}</button>
     <details id="debug"><summary>Debug　[D]</summary>
       <label><input type="checkbox" id="hitboxes"> 顯示碰撞框</label>
       <table><thead><tr><th>車輛 / 零件</th><th>速度<br>km/h</th><th>目標<br>km/h</th>
@@ -93,11 +158,8 @@ async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:
   main.querySelector<HTMLButtonElement>('#pauseRace')?.addEventListener('click',togglePause)
   wireScrub()
   main.querySelector<HTMLButtonElement>('#abortRace')!.onclick=()=>{
-    if(pausedAt!==undefined)togglePause()
-    stopRaceSound()
-    broadcast?.stop()
     closePreview()
-    garage()
+    home.open()
   }
   main.querySelector('details')!.ontoggle=telemetry
   hud()
@@ -179,7 +241,7 @@ function seek(seconds:number){
   if(!active || !replaying || !line || race.done)return
   seconds=Math.max(-(broadcast?.lead??3),Math.min((line.ticks-1)/hz,seconds))
   const target=Math.max(0,Math.floor(seconds*hz))
-  if(target<race.tick)race=new rules.Race(structuredClone(current!))
+  if(target<race.tick)race=freshRace()
   while(!race.done && race.tick<target)race.step()
   last=(pausedAt??performance.now())-seconds*1000
   snap=true
@@ -252,8 +314,10 @@ function status(c:Race['cars'][number]){
 // Until the first car is home the score is what the current places would give.
 function teamLine(){
   const {window,points}=race.tuning,home=finishers(race.cars,window)
-  const [mine,theirs]=teamScore(home.length?home:race.order.map(c=>c.id),points)
-  return `<div class="teamScore"><small>${home.length?'得分':'預估'}</small><span style="--team:${teamColors[0]}">${teamNames[0]} ${mine}</span>:<span style="--team:${teamColors[1]}">${theirs} ${teamNames[1]}</span></div>`
+  const score=teamScore(home.length?home:race.order.map(c=>c.id),points),labels=teamLabels(lineup)
+  // The own team comes first.
+  const first=lineup.me<0?0:teamOf(lineup.me),second=1-first
+  return `<div class="teamScore"><small>${home.length?'得分':'預估'}</small><span style="--team:${teamColors[first]}">${labels[first]} ${score[first]}</span>:<span style="--team:${teamColors[second]}">${score[second]} ${labels[second]}</span></div>`
 }
 // Eight rows have to fit, so chaos races leave out tires and show the dash as a thin line.
 function chaosBoard(results:boolean){
@@ -261,7 +325,7 @@ function chaosBoard(results:boolean){
   return race.order.map((c,i)=>{
     const place=home.indexOf(c.id),charge=Math.floor(c.energy/2)*2
     const bar=results||isFinite(c.time)||!race.tuning.charge?'':`<i class="charge${charge>=100?' full':''}" role="img" aria-label="衝鋒充能 ${charge}%" style="--charge:${charge}%"></i>`
-    return `<div class="row" style="--team:${teamColors[teamOf(c.id)]}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}<small>${status(c)}${results?` · ${place<0?0:points[place]} 分`:''}</small>${bar}</div>`
+    return `<div class="${rowClass(c.id)}" style="--team:${teamColors[teamOf(c.id)]}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${who(c.id)}<small>${status(c)}${results?` · ${place<0?0:points[place]} 分`:''}</small>${bar}</div>`
   }).join('')
 }
 function finishCount(){
@@ -310,7 +374,7 @@ function watchFate(){
 }
 function board(results=false){
   if(race.chaos)return chaosBoard(results)
-  return race.order.map((c,i)=>`<div class="row"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${status(c)}</small></div>
+  return race.order.map((c,i)=>`<div class="${rowClass(c.id)}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${who(c.id)}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${status(c)}</small></div>
     <div class="tire" style="--rubber:var(${c.tire>=80?'--good':c.tire>=50?'--warn':'--bad'})">
       胎量 ${Math.round(c.tire)}%${c.temperature===undefined?'':' · '+temperatureState(c.temperature)+' '+Math.round(c.temperature)+'°C'}${c.model==='growth'?' · 成長 '+Math.round(c.growth*100)+'%':''}${c.pits?' · 進站 '+c.pits+' 次':''}<span><span style="width:${c.tire}%"></span></span>
     </div>${results?`<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name} · ${c.spec.equipment.effect}</small>`:''}${pitParts(c)}${skillStatus(c)}`).join('')
@@ -335,7 +399,7 @@ function telemetry(){
 }
 function standings(){
   const {laps}=race
-  const lap=Math.min(laps,1+Math.floor(race.cars[0].d/(race.trackLength??rules.length)))
+  const lap=Math.min(laps,1+Math.floor(race.cars[own()].d/(race.trackLength??rules.length)))
   const html=`<strong>第 ${lap} / ${laps} 圈</strong>${race.chaos?teamLine():''}${board()}`
   const panel=main.querySelector('aside')!
   panel.classList.toggle('pack',!!race.chaos)
@@ -369,6 +433,7 @@ function change(key:number){
     watching=undefined
   }
   if(!active && !mode){
+    if(!stage.keys)return
     main.insertAdjacentHTML('beforeend','<div class="preview"><button id="back">‹ 返回選件　Esc</button><footer></footer></div>')
     main.querySelector<HTMLButtonElement>('#back')!.onclick=closePreview
   }
@@ -383,7 +448,7 @@ main.addEventListener('click',e=>{
 window.addEventListener('keydown',e=>{
   if(main.querySelector('dialog[open]') || main.querySelector('.casterWait') || e.target instanceof HTMLSelectElement)return
   if(e.key==='Escape' && closeMenu())return
-  if(race.done || e.ctrlKey || e.metaKey || e.altKey)return
+  if(race.done || (!active && !stage.keys) || e.ctrlKey || e.metaKey || e.altKey)return
   if(!active && !mode && (e.key==='ArrowUp'||e.key==='ArrowDown')){
     e.preventDefault()
     if(!e.repeat)switchModel(e.key==='ArrowUp'?-1:1)
@@ -444,7 +509,7 @@ function frame(now:number){
     return
   }
   let count=0
-  if(!active && !race.done)cruise((now-previous)/1000)
+  if(!active && !race.done)stage.step?.((now-previous)/1000)
   // A paused replay keeps drawing, so the camera still moves, but its clock stands still.
   const clock=pausedAt??now
   if(active){
@@ -462,12 +527,12 @@ function frame(now:number){
       watchFate()
       showFate()
     }
-    raceSound(race,id,mode===2,count)
+    raceSound(race,id,mode===2,count,own())
     if(race.done){
       canvas.classList.remove('orbit')
       active=false
-      const record=createRecord(current!,race,undefined,currentLook)
-      showResults(record,saving,board(true),start,garage,broadcast)
+      const record=createRecord(current!,race,undefined,lineup.looks[lineup.me]?.paint,lineup)
+      showResults(record,saving,board(true),start,()=>home.open(),broadcast,home.room)
     }else if(Math.floor(old/6)!==Math.floor(tick/6)){
       standings()
     }
@@ -482,12 +547,13 @@ function frame(now:number){
       caption.hidden=!text
     }
   }
-  render(race,mode,id,zoom,pausedAt===undefined?(now-previous)/1000:0,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'),!active&&!race.done?trackPreview:undefined)
+  const idle=!active && !race.done,grid=idle && stage.grid
+  render(race,grid?1:mode,id,zoom,pausedAt===undefined?(now-previous)/1000:0,snap,orbit,grid?4:count,active && !!main.querySelector('#hitboxes:checked'),idle?stage.track?.():undefined)
   snap=false
   previous=now
   requestAnimationFrame(frame)
 }
-export function runGame(){
-  garage()
+export function runGame(first=garage){
+  first()
   requestAnimationFrame(frame)
 }

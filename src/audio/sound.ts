@@ -224,7 +224,8 @@ export function beginSound(){
   lastPass=0
   previous=[]
 }
-export function raceSound(race:Race,id:number,overview:boolean,remaining:number){
+// home is the car whose laps and finish are announced.
+export function raceSound(race:Race,id:number,overview:boolean,remaining:number,home=0){
   if(remaining!==count){
     count=remaining
     play(count?'countdown':'race_start',.44)
@@ -266,9 +267,9 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
       play('overtake_whoosh',.38*level)
       lastPass=race.tick
     }
-    const lap=Math.floor(race.cars[0].d/(race.trackLength??length))
-    if(isFinite(race.cars[0].time) && !isFinite(previous[0].time))play('finish',.48)
-    else if(lap>Math.floor(previous[0].d/(race.trackLength??length)))
+    const lap=Math.floor(race.cars[home].d/(race.trackLength??length))
+    if(isFinite(race.cars[home].time) && !isFinite(previous[home].time))play('finish',.48)
+    else if(lap>Math.floor(previous[home].d/(race.trackLength??length)))
       play(lap===race.laps-1?'final_lap':'lap_complete',.48)
   }
   if(!muted && !document.hidden && race.cars.some((c,i)=>c.size<previous[i]?.size)){

@@ -4,6 +4,14 @@
 aside{top:3%;left:2%;padding:16px;width:245px}
 .row{gap:9px;padding:9px 0;border-top:1px solid var(--line);margin-top:5px}
 .row small{margin-left:auto}
+/* Players pick their own names: a long one is cut before it pushes anything out of the panel. */
+.who{display:flex;gap:4px;min-width:0;white-space:nowrap}
+.who span{overflow:hidden;text-overflow:ellipsis}
+.row em{outline:1px solid var(--line)}
+.who .tag{flex:none;overflow:visible}
+.row:has(.who)>small{flex:0 99 auto;min-width:4.2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.results .row:has(.who)>small{flex:none;max-width:none}
+.row.me{background:var(--selected)}
 aside.pack .row{padding-block:5px;margin-top:0;position:relative}
 aside .row .charge{position:absolute;left:0;bottom:0;width:100%;height:3px;background:linear-gradient(90deg,var(--team) var(--charge),#ffffff24 0)}
 aside .row .charge.full{background:#ffd34d;box-shadow:0 0 6px #ffd34d}
@@ -77,6 +85,9 @@ main:has(.preview)>.garage{display:none}
 .tire>span{flex:1;height:4px;background:var(--line);border-radius:4px;overflow:hidden}
 .tire>span>span{display:block;height:100%;background:var(--rubber)}
 aside,.results{max-height:78vh;overflow:auto;pointer-events:auto}
+/* The way on stays in view, however long the list is. */
+.results{max-height:92vh}
+.results>.go{position:sticky;bottom:0;z-index:1}
 .dash{color:var(--warn)}
 .dash progress{accent-color:var(--warn)}
 @media(max-height:500px){aside{max-height:78vh;overflow:auto;pointer-events:auto}}

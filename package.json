@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "preview": "vite preview",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
+    "deploy": "npm run build && wrangler deploy && wrangler pages deploy --cwd worker/site --branch main --commit-dirty=true --commit-message release",
     "test": "node --test \"tests/*.test.mjs\"",
     "balance": "node tools/balance.mjs",
     "freeze": "node rulesets/freeze.mjs",
@@ -14,8 +15,12 @@
     "staff": "node tools/record-staff.mjs",
     "lint": "eslint . --max-warnings=0",
     "lint:py": "uvx ruff@0.17.8 check tools",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "test:browser": "node tests/browser.mjs",
+    "test:playback": "node tests/playback-browser.mjs",
+    "test:players": "node tests/players-browser.mjs",
+    "test:room": "node tests/room-server.mjs",
+    "test:rooms": "node tests/rooms-browser.mjs",
     "bench:vehicles": "node tools/bench-vehicles.mjs",
     "test:vehicles": "node tests/vehicle-rendering.mjs"
   },
@@ -26,6 +31,7 @@
     "three": "^0.180.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@eslint/js": "^10.0.1",
     "@types/three": "^0.180.0",
     "eslint": "^10.17.0",
@@ -34,7 +40,8 @@
     "playwright-core": "^1.66.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.77.0",
-    "vite": "8.3.7"
+    "vite": "8.3.7",
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "postcss": "8.5.32"

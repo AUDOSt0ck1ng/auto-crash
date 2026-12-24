@@ -40,6 +40,8 @@ jobs:
         if: runner.os == 'Linux'
       - run: npm test
       - run: npm run build
+      - run: npm run test:room
+        if: runner.os == 'Linux'
       - name: Install Chromium
         if: runner.os == 'Linux'
         run: npx playwright-core install --with-deps --only-shell chromium
