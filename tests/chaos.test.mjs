@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Race,hz} from '../src/game/race.ts'
+import {Race,solo,hz} from '../src/game/race.ts'
 import {bumpSpeeds} from '../rulesets/v26/bumper.ts'
+import {lanes} from '../rulesets/v26/track.ts'
 import {chaosConfig,teamOf,teamScore,finishers,winningTeam} from '../src/game/chaos.ts'
 
 const setup=(seed=1,laps=2)=>chaosConfig(seed,laps,{model:'duck',part:2})
@@ -58,6 +59,8 @@ function pair({rear='standard',front='standard',rearState={},frontState={}}={}){
   config.cars[0].model=rear
   config.cars[4].model=front
   const race=new Race(config),[a]=race.cars,b=race.cars[4]
+  // Bumps only: no spring may launch a car mid-test.
+  race.springs=[]
   race.cars.forEach((c,i)=>Object.assign(c,{startTick:0,temperature:80,d:260+12*i,v:0}))
   Object.assign(b,{d:44.05,v:25,x:-1.6,aim:-1.6,...frontState})
   Object.assign(a,{d:44.05-(a.box.length+b.box.length)/2-.05,v:35,x:-1.6,aim:-1.6,...rearState})
@@ -110,3 +113,69 @@ test('a thrown car bounces off the wall and stays on the road',()=>{
   for(let i=0;i<30;i++){race.step();assert.ok(Math.abs(b.x)<=b.edge)}
   assert.ok(b.walls>=1 && b.sideSpeed<0)
 })
+
+// Car 0 about to cross the first spring, everyone else parked far down the road.
+function jumper(seed=1){
+  const race=new Race(setup(seed,6)),[a,...rest]=race.cars
+  for(const c of race.cars)Object.assign(c,{startTick:0,temperature:80})
+  rest.forEach((c,i)=>Object.assign(c,{d:260+12*i,v:0}))
+  Object.assign(a,{d:59.9,v:30,x:-1.6,aim:-1.6})
+  return {race,a,rest}
+}
+test('a spring throws a car to a repeatable random spot',()=>{
+  const {race,a}=jumper()
+  race.step()
+  assert.ok(a.air>0)
+  const reach=a.airToD-a.airFromD
+  assert.ok(reach>=18 && reach<=45)
+  assert.ok(lanes.includes(a.airToX))
+  const again=jumper()
+  again.race.step()
+  assert.deepEqual([again.a.airToD,again.a.airToX],[a.airToD,a.airToX])
+  while(a.air)race.step()
+  assert.ok(Math.abs(a.d-a.airToD)<1e-6 && a.x===a.airToX)
+  Object.assign(a,{d:59.9+race.trackLength,x:-1.6,aim:-1.6,v:30})
+  race.step()
+  assert.notEqual(a.airToD-a.airFromD,reach)
+})
+test('a car in another lane misses the spring',()=>{
+  const {race,a}=jumper()
+  a.x=a.aim=1.6
+  race.step()
+  assert.equal(a.air,0)
+})
+test('an airborne car passes over traffic',()=>{
+  const {race,a,rest:[other]}=jumper()
+  race.step()
+  // Right under the first half of the flight, away from the landing spot.
+  Object.assign(other,{d:a.d+7,x:a.x,aim:a.x,v:0,spin:9999})
+  while(a.air>a.airTicks/2)race.step()
+  assert.equal(a.hits,0)
+  assert.equal(other.hits,0)
+})
+// Keeps parking the other car on the landing spot for a while.
+function landings(ticks,stop){
+  const {race,a,rest:[other]}=jumper(),landed=[]
+  let maxChain=0
+  race.events.on('OnLand',e=>landed.push(e))
+  race.step()
+  for(let i=0;i<ticks && !(stop && landed.length);i++){
+    if(a.air===1)Object.assign(other,{d:a.airToD,x:a.airToX,aim:a.airToX,v:0,knock:0,spin:0,grace:0,air:0})
+    race.step()
+    maxChain=Math.max(maxChain,a.chain)
+  }
+  return {a,other,landed,maxChain}
+}
+test('landing on a car bounces again and knocks it',()=>{
+  const {a,other,landed}=landings(200,true)
+  assert.ok(a.air>0)
+  assert.equal(a.chain,1)
+  assert.ok(other.knock>0)
+  assert.equal(landed.at(-1).otherId,other.id)
+})
+test('a car never chains more than three landings',()=>{
+  const {landed,maxChain}=landings(600,false)
+  assert.equal(maxChain,3)
+  assert.ok(landed.length>=4)
+})
+test('racing has no springs',()=>{assert.deepEqual(new Race(solo(1,0)).springs,[])})

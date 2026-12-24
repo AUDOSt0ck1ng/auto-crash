@@ -15,6 +15,9 @@ type Payloads = {
   // The part drawn at this stop, by name.
   OnPitPart: {carId:number,part:string}
   OnPitExit: {carId:number}
+  // Chaos: thrown by a spring, and coming down, on another car if there is one below.
+  OnLaunch: {carId:number}
+  OnLand: {carId:number,otherId?:number}
 }
 export type RaceEventName = keyof Payloads
 export type RaceEvent<K extends RaceEventName = RaceEventName> = {

@@ -8,6 +8,7 @@ import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {checkChaos} from './chaosSetup.ts'
 import {bumpRear,bumpSide,coast,coasting} from './bumper.ts'
+import {forestSprings,touchSprings,type Spring} from './springs.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
 import {radius,half,length,forest,lanes,gap,runway,isBend} from './track.ts'
@@ -90,6 +91,7 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     gear:startGear(config,stock.equipment),pitParts:[] as PitPart[],
     // Chaos only, in ticks: sliding out of control, safe from another spin, airborne.
     knock:0,spinNext:false,grace:0,air:0,
+    airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,
     branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
 type Car=ReturnType<typeof vehicle>
@@ -579,6 +581,7 @@ export class Race {
   readonly chaos:boolean
   // Cars per row of the pair tables. Racing keeps 4: pair numbers also seed the duck's dodges.
   readonly stride:4|8
+  readonly springs:readonly Spring[]
   readonly events=new RaceEvents()
   private leads=new Map<number,number>()
   private overtakes(field:Car[]){
@@ -607,7 +610,7 @@ export class Race {
   gap(d:number){return this.course.gap(d)}
   runway(c:Car){return this.course.runway(c.d,c.x)}
   separated(a:Car,b:Car){
-    if(a.pit||b.pit)return true
+    if(a.pit||b.pit||a.air||b.air)return true
     return a.x*b.x<0&&this.course.split(a.d)&&this.course.split(b.d)
   }
   constructor(config:RaceConfig){
@@ -620,6 +623,7 @@ export class Race {
     if(config.mode!==undefined && config.mode!=='chaos')throw new RangeError('Unknown race mode')
     this.chaos=config.mode==='chaos'
     this.stride=this.chaos?8:4
+    this.springs=this.chaos?forestSprings:[]
     if(this.chaos)checkChaos(config)
     else checkCount(config.cars.length)
     this.contacts=new Uint8Array(this.stride**2)
@@ -766,6 +770,7 @@ export class Race {
       }
       if(!adjusted)break
     }
+    if(this.chaos)for(const c of field)touchSprings(c,this)
     for(const c of field){
       if(course.split(c.d)){
         const side=c.branch||Math.sign(c.x)||1

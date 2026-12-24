@@ -1,4 +1,5 @@
 import {hz,mass,type Race} from './race.ts'
+import {fly} from './springs.ts'
 import {lanes} from './track.ts'
 
 type Car=Race['cars'][number]
@@ -44,6 +45,7 @@ export function coast(c:Car,race:Race){
   const {drag,wallBounce,wallKeep,spinSeconds,spinKeep,grace}=bumperRules
   c.pitting=c.braking=c.earlyBrake=c.boost=false
   c.vx=0
+  if(c.air)return fly(c,race)
   c.x+=c.sideSpeed/hz
   if(Math.abs(c.x)>c.edge){
     c.x=Math.sign(c.x)*c.edge
