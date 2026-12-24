@@ -34,10 +34,10 @@ function overview(){
   const left=w>=h ? (panel?.right??0) : 0
   const top=w<h ? (panel?.bottom??0) : 0
   const wide=w-left>=bottom-top
-  const long=port?650:straight+2*(radius+14), short=port?560:2*(radius+14)
+  const long=port?650:straight+2*(radius+14), short=port?600:2*(radius+14)
   const unit=Math.max((wide?long:short)/Math.max(1,w-left),(wide?short:long)/Math.max(1,bottom-top))
   overhead.up.set(wide?1:0,0,wide?0:-1)
-  overhead.position.set(port?-120:-radius,port?180:60,port?255:0)
+  overhead.position.set(port?-140:-radius,port?180:60,port?255:0)
   overhead.near=port?1:45
   overhead.far=port?220:70
   overhead.lookAt(overhead.position.x,0,overhead.position.z)
