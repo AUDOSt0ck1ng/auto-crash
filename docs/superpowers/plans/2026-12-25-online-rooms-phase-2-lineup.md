@@ -1,6 +1,6 @@
 # 連線房間第二階段：多人比賽畫面 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 比賽畫面能顯示每位玩家的名字與造型，「你」可以是任何一台車，也可以只是觀戰。先用假玩家，不需連線。
 
@@ -45,9 +45,9 @@
 - `soloLineup(paint?:Paint):Lineup`、`cleanName(raw:unknown):string`、`html(text:string):string`、`teamLabels(lineup):[string,string]`、`readLook(raw:unknown,model:Model):Look`（無效時丟錯）、`seatPlayers(config:RaceConfig,seats:(CarConfig|undefined)[]):RaceConfig`、`lineupOf(record:RaceRecord):Lineup`
 - `RaceRecord.players?:{me:number,names:string[],humans:boolean[]}`；`createRecord(config,race,savedAt,look,lineup?)`
 
-- [ ] 寫會失敗的測試（`cleanName`、`html`、`teamLabels`、`readLook` 拒絕無效／過大／未附造型卡、同 ID 不互相影響、`seatPlayers` 只換指定座位、紀錄往返、損壞的 `players` 被捨棄）
-- [ ] `node --test tests/lineup.test.mjs` 失敗 → 實作 → 通過
-- [ ] Commit `加入多人比賽的陣容資料`
+- [x] 寫會失敗的測試（`cleanName`、`html`、`teamLabels`、`readLook` 拒絕無效／過大／未附造型卡、同 ID 不互相影響、`seatPlayers` 只換指定座位、紀錄往返、損壞的 `players` 被捨棄）
+- [x] `node --test tests/lineup.test.mjs` 失敗 → 實作 → 通過
+- [x] Commit `加入多人比賽的陣容資料`
 
 ### Task 2: 比賽畫面使用陣容
 
@@ -57,8 +57,8 @@
 - `applyPaint(id,paint,seat?,card?)` 直接使用傳入的造型卡；`resetPaint(id)` 還原預設外觀；`setSigns(names:readonly string[],always:boolean)`
 - `start(config,save,lineup?,replay,cast)` 取代原本的 `look` 參數；`raceSound(race,id,overview,remaining,home)`；`showDraw(config,start,lineup?)`
 
-- [ ] 實作，`npx tsc --noEmit` 與 `npm test` 通過
-- [ ] Commit `比賽畫面顯示每位玩家的名字與造型`
+- [x] 實作，`npx tsc --noEmit` 與 `npm test` 通過
+- [x] Commit `比賽畫面顯示每位玩家的名字與造型`
 
 ### Task 3: 假玩家與畫面檢查
 
@@ -66,7 +66,7 @@
 
 **Interfaces:** 開發伺服器網址加 `?players`（預設 5 號車）、`?players=0`～`7` 或 `?players=watch`，按開始比賽時換成假房間。正式版不含此開關
 
-- [ ] 瀏覽器測試：抽籤、排名、名牌、跟拍、結算、重播都用玩家名字；名字中的 HTML 沒有變成元素；三種主題 × 兩種尺寸無溢出；多人賽後單人賽沒有殘留造型；觀戰與紅隊的隊名
-- [ ] 截圖逐一檢視
-- [ ] `npm test`、lint、build、`test:browser`、`test:playback` 通過
-- [ ] Commit `加入假玩家以檢查多人比賽畫面`
+- [x] 瀏覽器測試：抽籤、排名、名牌、跟拍、結算、重播都用玩家名字；名字中的 HTML 沒有變成元素；三種主題 × 兩種尺寸無溢出；多人賽後單人賽沒有殘留造型；觀戰與紅隊的隊名
+- [x] 截圖逐一檢視
+- [x] `npm test`、lint、build、`test:browser`、`test:playback` 通過
+- [x] Commit `加入假玩家以檢查多人比賽畫面`

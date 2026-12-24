@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "test:browser": "node tests/browser.mjs",
     "test:playback": "node tests/playback-browser.mjs",
+    "test:players": "node tests/players-browser.mjs",
     "bench:vehicles": "node tools/bench-vehicles.mjs",
     "test:vehicles": "node tests/vehicle-rendering.mjs"
   },
