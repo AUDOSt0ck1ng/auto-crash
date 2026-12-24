@@ -307,19 +307,32 @@ test('pads leave room for a full chain of landings before the line',()=>{
   for(const {d,x} of pads)assert.ok(d>=100 && lanes.includes(x))
 })
 test('racing has no pads',()=>{assert.deepEqual(new Race(solo(1,0)).pads,[])})
-test('drivers take a pad to ram a rival and avoid it otherwise',()=>{
-  const aimWith=(id,mate)=>{
-    const {race,a}=rusher({d:25,x:-1.6,aim:-1.6})
-    if(id)Object.assign(race.cars[id],{d:60,x:-1.6,aim:-1.6,v:28})
-    if(mate)Object.assign(race.cars[1],{d:50,x:-1.6,aim:-1.6,v:28})
+test('drivers want a pad that is faster or aims at a rival, and avoid ramming a teammate',()=>{
+  // The pad is one lane to the right of where the driver would stay, d metres into the lap.
+  const takes=(d,{foe,mate,pitting=false}={})=>{
+    const {race,a}=rusher({d:d-15,x:-1.6,aim:-1.6,pitting})
+    race.pads=[{d,x:1.6}]
+    if(foe)Object.assign(race.cars[4],{d:d+20,x:1.6,aim:1.6,v:28})
+    if(mate)Object.assign(race.cars[1],{d:d+10,x:1.6,aim:1.6,v:28})
+    race.step()
+    return a.aim===1.6
+  }
+  // The rush ends well before the bend at 132 m.
+  assert.ok(takes(40))
+  assert.ok(!takes(40,{mate:true}))
+  assert.ok(!takes(40,{foe:true,mate:true}))
+  // This one ends in the wall.
+  assert.ok(!takes(100))
+  assert.ok(takes(100,{foe:true}))
+})
+test('a pad before a bend does not change where drivers go on their own',()=>{
+  const aim=(x,pads)=>{
+    const {race,a}=rusher({d:85,x,aim:x})
+    race.pads=pads
     race.step()
     return a.aim
   }
-  assert.equal(aimWith(4),-1.6)
-  assert.notEqual(aimWith(0),-1.6)
-  assert.notEqual(aimWith(1),-1.6)
-  // A teammate in between would take the hit.
-  assert.notEqual(aimWith(4,true),-1.6)
+  for(const x of lanes)for(const pad of lanes)assert.equal(aim(x,[{d:100,x:pad}]),aim(x,[]))
 })
 
 test('drivers steer into rivals and around teammates',()=>{

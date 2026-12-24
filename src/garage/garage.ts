@@ -33,7 +33,7 @@ let port=false
 // Chaos mode keeps its own lap count and only runs in the forest; racing gets its circuit back.
 let chaos=false,racePort=false
 const lapsOf={race:defaultLaps,chaos:chaosLaps}
-const chaosLapSeconds=16
+const chaosLapSeconds=15
 export let portPreview=false
 const skills:CarConfig['skill'][]=['warp']
 const choices=[undefined,'warp','dash'] as const

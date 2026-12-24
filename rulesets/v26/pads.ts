@@ -10,7 +10,7 @@ export const padRules={seconds:1.5,speed:56,accel:80,slide:9,halfWidth:1.7,
   // What the rusher keeps of its speed after hitting a car or the wall, and how hard that throws it.
   // Off the wall it shoots across the road at `wallSpeed` and back, like a pinball.
   hitKeep:.6,hitToss:9,wallKeep:.45,wallToss:20,wallSpeed:24,
-  // How much drivers want a pad with a rival up to `reach` metres ahead in its lane, or avoid it without one.
+  // How much drivers want a pad, or avoid one, and how far ahead they look for it and for a car to ram.
   want:30,look:30,reach:45} as const
 // d is metres into the lap.
 export type Pad=Readonly<{d:number,x:number}>
@@ -59,21 +59,24 @@ export function strike(c:Car,victim:Car,race:Race){
   launch(victim,race)
   knock(c,false,padRules.hitToss)
 }
-// What a lane costs a driver because of the pads in it.
+// What a lane costs a driver because of the pads in it. A rush that ends before the bend is faster, so everyone
+// wants it. One that ends in the wall costs a little time and is only worth steering for with a rival to ram.
 export function padCost(c:Car,lane:number,race:Race){
-  const {want,look,reach,halfWidth}=padRules
+  const {want,look,reach,halfWidth,speed,seconds}=padRules
   for(const pad of race.pads){
     const ahead=race.gap(pad.d-c.d)
     if(ahead<=0 || ahead>look || Math.abs(lane-pad.x)>=halfWidth)continue
-    // The next car in the pad's path takes the hit, so it has to be a rival.
-    let nearest:number=reach,prey=false
-    if(!c.pitting)for(const o of race.cars){
+    if(c.pitting)return want
+    // The next car in the pad's path takes the hit.
+    let nearest:number=reach,target:Car|undefined
+    for(const o of race.cars){
       const gap=race.gap(o.d-c.d)
       if(o.pit || o.air || isFinite(o.time) || gap<=ahead || gap>=nearest || Math.abs(o.x-pad.x)>=1.8)continue
       nearest=gap
-      prey=teamOf(o.id)!==teamOf(c.id)
+      target=o
     }
-    return prey?-want:want
+    if(target)return teamOf(target.id)===teamOf(c.id)?want:-want
+    return race.course.runway(pad.d,pad.x)>speed*seconds?-want:0
   }
   return 0
 }
