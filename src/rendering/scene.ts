@@ -18,7 +18,7 @@ import {forestCourse,type Course} from '../../rulesets/v26/course'
 import {portCourse} from '../../rulesets/v26/portCourse'
 import {buildMap} from './maps'
 import {chaosScene} from './chaosScene'
-import {airHeight,shake,tumble} from './hitPose.ts'
+import {airHeight,shake,tumble,stamp} from './hitPose.ts'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,antialias:true})
@@ -511,7 +511,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
       : c.drifting ? -.38*outward : Math.atan2(c.vx,Math.max(20,c.v))
     chassis.rotation.y=c.spin ? Math.PI*2*c.spin/hz : T.MathUtils.damp(chassis.rotation.y,yawOffset,12,dt)
     // A blast is three backflips, a bounce after it one.
-    const height=airHeight(c)
+    const height=airHeight(c)+stamp(c,race.tick)
     chassis.position.y=height
     chassis.rotation.x=c.air?(c.chain?1:3)*Math.PI*2*(1-c.air/c.airTicks):0
     chassis.rotation.z=tumble(c)

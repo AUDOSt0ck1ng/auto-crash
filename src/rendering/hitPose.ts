@@ -18,6 +18,8 @@ export function tumble(c:Car){
   if(!c.knock||c.air||c.flat)return 0
   return -c.tossSide*(c.toss<rollAt?.035*c.toss*Math.sin(Math.PI*knocked(c)):2*Math.PI*knocked(c))
 }
+// Metres a protesting car stamps up and down.
+export function stamp(c:Car,tick:number){return c.held && c.v<1 && !c.knock && !c.air?.4*Math.abs(Math.sin(tick/hz*11)):0}
 // Metres the chase camera shakes by, fading within a third of a second of a hit.
 export function shake(c:Car){
   if(!c.knock)return 0

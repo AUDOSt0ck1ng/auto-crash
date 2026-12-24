@@ -1,15 +1,16 @@
 import type {Simulator} from '../../rulesets/index.ts'
 import type {RaceConfig} from './race.ts'
+import {fateText} from './fateText.ts'
 
 // The replay seek bar: where each lap starts and which moments are worth jumping to. No DOM here.
-export type Kind='crash'|'pass'|'skill'
+export type Kind='crash'|'pass'|'skill'|'fate'
 export type Happening={t:number,kind:Kind,weight:number,text:string}
 export type Moment={t:number,kind:Kind,score:number,lines:string[]}
 export type Timeline={duration:number,ticks:number,laps:{lap:number,t:number}[],moments:Moment[]}
 
 const skillNames={warp:'亞空間跳躍',dash:'暴走衝鋒'} as const
 // How much each kind of event makes a moment worth marking. Taking the lead counts most among passes.
-export const weights={land:4,launch:4,lead:4,side:3,interrupted:4,skill:3,rear:2,pass:1}
+export const weights={fate:4,verdict:5,spikes:4,spring:1,land:4,launch:4,lead:4,side:3,interrupted:4,skill:3,rear:2,pass:1}
 // Events this close together are one moment.
 export const gap=2.5
 
@@ -28,6 +29,11 @@ export function timeline(sim:Simulator,config:RaceConfig,names:string[]):Timelin
     on('OnLaunch',e=>add(e.tick,'crash',weights.launch,e.byId===undefined?`${names[e.carId]} 噴飛`
       :`${names[e.byId]} 暴衝把 ${names[e.carId]} 撞飛`))
     on('OnLand',e=>{if(e.otherId!==undefined)add(e.tick,'crash',weights.land,`${names[e.carId]} 從天而降砸中 ${names[e.otherId]}`)})
+    on('OnFate',e=>{if(e.fate!=='none')add(e.tick,'fate',weights.fate,
+      `突發事件：${fateText[e.fate].name}${e.carId===undefined?'':`，${names[e.carId]} 被點名`}`)})
+    on('OnVerdict',e=>add(e.tick,'fate',weights.verdict,`${names[e.carId]} ${e.upheld?'抗議成功':'抗議無效，遣返起點'}`))
+    on('OnSpikes',e=>add(e.tick,'fate',weights.spikes,`${names[e.carId]} 踩中道刺`))
+    on('OnSpring',e=>add(e.tick,'fate',weights.spring,`${names[e.carId]} 被彈簧板彈飛`))
     on('OnPitEnter',e=>add(e.tick,'skill',weights.skill,`${names[e.carId]} 進站補胎`))
     on('OnPitPart',e=>add(e.tick,'skill',weights.skill,`${names[e.carId]} 抽到 ${e.part}`))
     on('OnSkillActivate',e=>add(e.tick,'skill',weights.skill,`${names[e.carId]} 發動 ${skillNames[e.skill]}`))

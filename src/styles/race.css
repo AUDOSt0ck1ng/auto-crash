@@ -14,6 +14,19 @@ aside.pack .row{padding-block:5px;margin-top:0}
 #finishCount small{display:block;font:700 15px var(--ui);color:#fff;-webkit-text-stroke:3px #0009;paint-order:stroke fill}
 #finishCount.last{color:#ff3b30}
 #finishCount[hidden]{display:none}
+#fate{position:absolute;left:50%;top:8%;transform:translateX(-50%);display:grid;grid-template-columns:auto auto;align-items:center;column-gap:16px;padding:12px 22px;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift);pointer-events:none;white-space:nowrap}
+#fate[hidden]{display:none}
+#fate .die{grid-row:span 2;display:grid;place-items:center;width:64px;height:64px;background:var(--accent);color:var(--on-accent);clip-path:polygon(50% 0,100% 28%,100% 72%,50% 100%,0 72%,0 28%);font:900 30px var(--num)}
+#fate strong{font:900 26px var(--ui)}
+#fate span{font-size:15px}
+#fate.rolling .die{animation:tumble .33s linear infinite}
+#fate.small{padding:6px 14px;column-gap:10px;grid-template-columns:auto auto auto}
+#fate.small .die{grid-row:auto;width:30px;height:30px;font-size:15px}
+#fate.small strong{font-size:16px}
+#fate.small span{font-size:14px}
+@keyframes tumble{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#fate .die{animation:none}}
+@media(max-width:900px){#fate{top:auto;bottom:15%;max-width:94vw;white-space:normal}}
 footer{left:50%;transform:translateX(-50%);bottom:3%;padding:9px;gap:6px;white-space:nowrap}
 footer small{padding:0 10px}
 footer button{box-shadow:none}

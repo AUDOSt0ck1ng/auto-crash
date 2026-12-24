@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {hz,type Race} from '../game/race'
+import {fateScene} from './fateScene'
 import {teamOf} from '../game/chaos'
 import {airHeight} from './hitPose.ts'
 import {names,teamColors} from '../ui/chrome'
@@ -52,6 +53,7 @@ function plate(id:number){
 export function chaosScene(scene:T.Scene){
   const group=new T.Group()
   scene.add(group)
+  const drawFate=fateScene(scene)
   const boards:T.Mesh[]=[],plates:T.Sprite[]=[]
   let geometry:T.PlaneGeometry|undefined,face:T.MeshBasicMaterial|undefined
   function createBoard(){
@@ -67,6 +69,7 @@ export function chaosScene(scene:T.Scene){
     // it would hide the road ahead.
     update(race:Race,pose:Pose,roots:T.Object3D[],followed:number){
       group.visible=!!race.chaos
+      drawFate(race,pose,roots)
       if(!race.chaos)return
       race.pads.forEach((pad,i)=>{
         const board=boards[i]??=createBoard(),{pos,yaw}=pose(pad.d,pad.x)
