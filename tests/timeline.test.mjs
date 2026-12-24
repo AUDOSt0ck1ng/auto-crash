@@ -53,5 +53,5 @@ test('a chaos race marks cars landing on others',()=>{
   const eight=['赤焰','海浪','芒果','葡萄','薄荷','櫻花','墨魚','薯條']
   const line=timeline(sim,chaosConfig(3,3,{model:'standard',part:0}),eight)
   assert.ok(line.moments.length)
-  assert.match(line.moments.flatMap(m=>m.lines).join(),/撞上彈簧|砸中/)
+  assert.match(line.moments.flatMap(m=>m.lines).join(),/撞飛|砸中/)
 })

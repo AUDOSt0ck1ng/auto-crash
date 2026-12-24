@@ -39,9 +39,10 @@ v26 起，`race.ts` 只透過 `course.ts` 的 `Course` 介面讀取賽道，不�
 
 - `chaosSetup.ts`：隊伍、名次積分、終點倒數秒數，以及設定的產生與檢查。
 - `bumper.ts`：碰撞彈飛、失控滑行與打轉。
-- `springs.ts`：彈簧板位置、飛行與落地。
+- `pads.ts`：加速板位置、暴衝與撞飛。
+- `flight.ts`：被撞飛後的飛行與落地。
 
-這三個檔案的匯出走 `src/game/chaos.ts`，不可加進 `race.ts` 或 `rules.ts`，因為所有版本的匯出必須相同。
+這些檔案需要對外的匯出走 `src/game/chaos.ts`，不可加進 `race.ts` 或 `rules.ts`，因為所有版本的匯出必須相同。
 
 車輛配對編號使用 `race.stride`，競速型固定為 4。編號也決定橡皮鴨閃避的亂數，改掉會讓競速型結果不同。`tests/raceBaseline.test.mjs` 逐項比對競速型結果，有意調整 v26 競速型規則時，才以 `UPDATE_BASELINE=1 node --test tests/raceBaseline.test.mjs` 重新產生基準。
 

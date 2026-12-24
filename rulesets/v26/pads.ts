@@ -1,0 +1,77 @@
+import {hz,type Race} from './race.ts'
+import {knock} from './bumper.ts'
+import {launch} from './flight.ts'
+import {teamOf} from './chaosSetup.ts'
+
+type Car=Race['cars'][number]
+// Forced acceleration. A car that touches a pad rushes on for `seconds` without steering or brakes, so it
+// either rams someone or slides into the wall of the next bend at `slide` m/s. Speeds in m/s.
+export const padRules={seconds:1.5,speed:56,accel:80,slide:9,halfWidth:1.7,
+  // What the rusher keeps of its speed after hitting a car or the wall, and how hard that throws it.
+  hitKeep:.6,hitToss:9,wallKeep:.45,wallToss:20,
+  // How much drivers want a pad with a rival up to `reach` metres ahead in its lane, or avoid it without one.
+  want:30,look:30,reach:45} as const
+// d is metres into the lap.
+export type Pad=Readonly<{d:number,x:number}>
+// One ahead of each bend and one early on the back straight. From 100 m on, a blast with a full chain of
+// landings never reaches back over the line.
+export const forestPads:readonly Pad[]=[{d:100,x:1.6},{d:262,x:-1.6},{d:345,x:1.6}]
+
+export function touchPads(c:Car,race:Race){
+  if(c.air||c.pit||c.knock||c.rocket)return
+  const length=race.trackLength
+  for(const pad of race.pads){
+    const next=pad.d+Math.ceil((c.oldD-pad.d)/length)*length
+    if(next>=c.d || Math.abs(c.x-pad.x)>=padRules.halfWidth)continue
+    c.rocket=Math.round(padRules.seconds*hz)
+    c.drifting=c.skidding=false
+    c.slip=c.spin=c.recovery=c.kick=c.vx=c.sideSpeed=0
+    race.events.emit('OnRush',race.tick,{carId:c.id})
+    return
+  }
+}
+export function rush(c:Car,race:Race){
+  const {speed,accel,slide,wallKeep,wallToss}=padRules
+  c.rocket--
+  c.curve=race.runway(c)<=0
+  c.v=c.target=Math.max(c.v,Math.min(speed,c.v+accel/hz))
+  if(c.curve)c.x+=race.course.outward(c.d,c.x)*slide/hz
+  if(Math.abs(c.x)>=c.edge){
+    c.x=Math.sign(c.x)*c.edge
+    c.v*=wallKeep
+    c.walls++
+    c.wallTick=race.tick
+    c.rocket=0
+    c.sideSpeed=-Math.sign(c.x)*slide
+    knock(c,true,wallToss)
+  }
+  c.d+=c.v/hz*race.course.progress(c.d,c.x)
+  if(!c.rocket)c.aim=c.x
+}
+// A rushing car blasts whoever it hits, friend or foe.
+export function strike(c:Car,victim:Car,race:Race){
+  c.rocket=0
+  c.v*=padRules.hitKeep
+  c.hitBy=victim.id
+  victim.hitBy=c.id
+  launch(victim,race)
+  knock(c,false,padRules.hitToss)
+}
+// What a lane costs a driver because of the pads in it.
+export function padCost(c:Car,lane:number,race:Race){
+  const {want,look,reach,halfWidth}=padRules
+  for(const pad of race.pads){
+    const ahead=race.gap(pad.d-c.d)
+    if(ahead<=0 || ahead>look || Math.abs(lane-pad.x)>=halfWidth)continue
+    // The next car in the pad's path takes the hit, so it has to be a rival.
+    let nearest:number=reach,prey=false
+    if(!c.pitting)for(const o of race.cars){
+      const gap=race.gap(o.d-c.d)
+      if(o.pit || o.air || isFinite(o.time) || gap<=ahead || gap>=nearest || Math.abs(o.x-pad.x)>=1.8)continue
+      nearest=gap
+      prey=teamOf(o.id)!==teamOf(c.id)
+    }
+    return prey?-want:want
+  }
+  return 0
+}

@@ -521,7 +521,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
       +motion.impactLift*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
     cars[i].shadow.lift(body.position.y+height)
     body.rotation.z=T.MathUtils.damp(body.rotation.z,(port?c.curve:isBend(c.d))?motion.roll*outward:0,motion.rollDamping,dt)
-    const dash=c.dashLeft && !race.done && !Number.isFinite(c.time)
+    const dash=c.rocket && !race.done ? Math.min(1,c.rocket/20) : c.dashLeft && !race.done && !Number.isFinite(c.time)
       ? T.MathUtils.smoothstep(Math.min(race.dashDuration-c.dashLeft,c.dashLeft)/hz,0,.18):0
     cars[i].dash.draw(dash,time)
     if(mode===1 && i===id)chaseDash=dash
