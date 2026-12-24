@@ -5,6 +5,7 @@ import type {Road} from './road.ts'
 export type Lamp={x:number,z:number,yaw:number,height?:number}
 const spacing=24
 const {roads}=map
+type Circuit={roads:Road[],chains:Road[][],shift:(road:Road)=>number,bridges:Road[]}
 const chains:Road[][]=[
   [roads.entry,roads.upper,roads.approach,roads.turn,roads.bridge,roads.apron,roads.quay,roads.main,roads.home],
   [roads.middle]
@@ -14,8 +15,8 @@ function shift(road:Road){return road===roads.upper?pairOffset:road===roads.midd
 
 // Lamps along the whole circuit, on alternating sides. Each arm reaches over the road it stands beside.
 // blocked reports whether something already stands at a spot.
-export function roadLamps(others:Road[],blocked:(x:number,z:number)=>boolean):Lamp[]{
-  const paved=[...new Set([...Object.values(roads),...others])].filter(road=>road!==roads.bridge).map(road=>{
+export function lampsAlong({roads,chains,shift,bridges}:Circuit,others:Road[],blocked:(x:number,z:number)=>boolean):Lamp[]{
+  const paved=[...new Set([...roads,...others])].filter(road=>!bridges.includes(road)).map(road=>{
     const n=Math.ceil(road.length/2)
     return {clear:road.width/2+2,points:Array.from({length:n+1},(_,i)=>{
       const p=road.sample(i*road.length/n,0)
@@ -26,7 +27,7 @@ export function roadLamps(others:Road[],blocked:(x:number,z:number)=>boolean):La
     return !blocked(x,z) && !paved.some(({clear,points})=>points.some(([px,pz])=>Math.hypot(px-x,pz-z)<clear))
   }
   function lamp(road:Road,d:number,side:number):Lamp|undefined{
-    const bridge=road===roads.bridge
+    const bridge=bridges.includes(road)
     // On the bridge they stand on the parapet, clear of the lifting towers.
     if(bridge&&[rampLength,road.length-rampLength].some(tower=>Math.abs(d-tower)<5))return
     const p=road.sample(d,side*(road.width/2+(bridge?.75:3.5)))
@@ -53,4 +54,7 @@ export function roadLamps(others:Road[],blocked:(x:number,z:number)=>boolean):La
     }
   }
   return lamps
+}
+export function roadLamps(others:Road[],blocked:(x:number,z:number)=>boolean){
+  return lampsAlong({roads:Object.values(roads),chains,shift,bridges:[roads.bridge]},others,blocked)
 }

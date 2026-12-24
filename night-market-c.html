@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>全自動肇事 · C 區港邊夜市</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#162733;color:#f3f8fa;font:15px system-ui;overflow:hidden}
+canvas{display:block;touch-action:none}header,nav{position:absolute;left:3vw;right:3vw;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{top:3vh;text-shadow:0 1px 4px #102433;pointer-events:none}strong{text-shadow:none;background:#ffbf35;color:#182939;padding:6px 14px;font:bold 30px system-ui;transform:skew(-8deg)}
+h1{font-size:21px;margin:0}small{color:#a5bdcb}nav{bottom:3vh;gap:6px}
+button{background:#1e3546;color:white;font:inherit;border:1px solid #577182;padding:8px 14px;border-radius:7px;cursor:pointer}
+button[aria-pressed=true]{background:#ffc03e;color:#182939;border-color:#ffc03e;font-weight:bold}
+#info{margin-left:auto;background:#142531ea;padding:10px 14px;border-radius:8px}
+@media(max-width:760px){#info{margin:0;font-size:12px}button{font-size:13px;padding:6px}header{gap:5px}}
+</style>
+<header><strong>C</strong><div><h1>港邊夜市 · 收攤前一圈</h1><small>單區環線　拖曳旋轉 ／ 滾輪縮放</small></div><span id="info">載入夜市…</span></header>
+<nav><button data-view>全區</button><button data-view>夜市</button><button data-view>短跳</button><button data-view>補給站</button><button data-view>跟車</button><button data-view>港口大橋</button><button data-view>魚市場</button><button data-view>迴船池</button><button data-view>北岸</button><button data-view>貨運路</button><button id="night" aria-pressed="false">夜晚</button><button id="pause">暫停</button></nav>
+<script type="module" src="/src/rendering/nightMarketPreview.ts"></script>
+</html>

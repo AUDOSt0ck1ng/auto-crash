@@ -2,11 +2,11 @@ import * as T from 'three'
 import {plateauHeight} from '../../rulesets/v26/industrialTerrain.ts'
 export {plateauHeight,plateauProfile} from '../../rulesets/v26/industrialTerrain.ts'
 
-export function shapeGround(geometry:T.PlaneGeometry){
+export function shapeGround(geometry:T.PlaneGeometry,z0=255,x0=-140){
   const pos=geometry.attributes.position
   const colors=[]
   for(let i=0;i<pos.count;i++){
-    const z=pos.getX(i)+255,x=pos.getY(i)-120
+    const z=pos.getX(i)+z0,x=pos.getY(i)+x0
     const height=plateauHeight(z,x)
     pos.setZ(i,height)
     const grade=Math.abs(plateauHeight(z,x+1)-plateauHeight(z,x-1))/2

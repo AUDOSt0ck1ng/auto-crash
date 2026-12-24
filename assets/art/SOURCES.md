@@ -36,4 +36,8 @@
 
 [industrial](industrial/) 使用 Kenney City Kit Industrial 2.0 的廠房、貨櫃、水塔、煙囪與儲槽，附原包共用貼圖及 [CC0 授權](industrial/License.txt)。
 
+[commercial](commercial/) 使用 Kenney City Kit Commercial 2.1 的店面、大樓、雨棚與陽傘，附原包共用貼圖、兩組替代配色及 [CC0 授權](commercial/License.txt)，用於 C 區港邊夜市。
+
+[shop](shop/) 使用 Kenney Mini Shop 2.1 的攤位商品與人物，附共用貼圖及 [CC0 授權](shop/License.txt)。攤位、燈籠、牌樓、機車、漁船與燈塔由程式產生。
+
 [roads](roads/) 使用 Kenney City Kit Roads 2.2 的直路、彎道、丁字路口、行人穿越道與道路終點，附共用貼圖及 [CC0 授權](roads/License.txt)。

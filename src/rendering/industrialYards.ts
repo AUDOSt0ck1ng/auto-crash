@@ -12,7 +12,7 @@ export const freightY=81
 const westRamp=[[-33,freightY-6.5],[-11,freightY-6.5],[-11,freightY+6.5],[-33,freightY+6.5]]
 const lots=[
   [-13,-85,144,-29],[144,-156,373,-108],[373,-108,527,-46],
-  [493,16,left,27],[right,16,575,27],[493,27,575,141],[467,99,493,141],
+  [right,16,575,27],[493,27,575,141],[467,99,493,141],
   [-57,350,128,393],[76,290,128,349]
 ] as const
 
@@ -86,16 +86,23 @@ export function paintYards(ctx:CanvasRenderingContext2D){
 
 // Batch the top and perimeter walls per yard into the existing terrain draw.
 // Wall vertices sample the same pavement texels, darkened by vertex color.
-export function addYards(terrain:T.PlaneGeometry){
+type Outline=readonly (readonly number[])[]
+// The yards beside the A–C bridge, which both districts show.
+export const approachYards:Outline[]=[
+  [[373,53.5],[380,56.3],[391,57],[426,57],[434,60],[437,68],[437,141],[373,141]],ramp,
+  ...lots.slice(2,6).map(([a,b,c,d])=>[[a,b],[c,b],[c,d],[a,d]])
+]
+export function addYards(terrain:T.BufferGeometry,shapes:Outline[]=outlines,area={left:-65,right:575,top:-160,bottom:440}){
+  const width=area.right-area.left,depth=area.bottom-area.top
   const positions:number[]=[],colors:number[]=[],uv:number[]=[],indices:number[]=[]
-  for(const corners of outlines){
+  for(const corners of shapes){
     function vertex(i:number,h:number,shade:number){
       const [z,y]=corners[i%corners.length]
       if(corners===ramp&&y===9)h=0
       if(corners===westRamp&&z===-33)h=0
-      positions.push(z-255,120-y,h)
+      positions.push(z-(area.left+area.right)/2,(area.top+area.bottom)/2-y,h)
       colors.push(shade,shade,shade)
-      uv.push((65+z)/640,1-(160+y)/560)
+      uv.push((z-area.left)/width,1-(y-area.top)/depth)
       indices.push(indices.length)
     }
     const faces=T.ShapeUtils.triangulateShape(corners.map(([z,y])=>new T.Vector2(z,y)),[])
