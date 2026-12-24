@@ -6,8 +6,8 @@ import {pitRules,pitLine,shouldPit,stopSeconds} from './pit.ts'
 import {drawPart,fitPart,startGear,type PitPart} from './pitParts.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
-import {checkChaos} from './chaosSetup.ts'
-import {bumpRear,bumpSide,coast,coasting} from './bumper.ts'
+import {checkChaos,teamOf,finishWindow} from './chaosSetup.ts'
+import {bumperRules,bumpRear,bumpSide,coast,coasting} from './bumper.ts'
 import {forestSprings,touchSprings,type Spring} from './springs.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
@@ -91,7 +91,7 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     gear:startGear(config,stock.equipment),pitParts:[] as PitPart[],
     // Chaos only, in ticks: sliding out of control, safe from another spin, airborne.
     knock:0,spinNext:false,grace:0,air:0,
-    airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,
+    airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,retired:false,
     branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
 type Car=ReturnType<typeof vehicle>
@@ -313,6 +313,7 @@ function steer(c:Car,field:Car[],race:Race){
       if(race.separated(c,other))continue
       const ahead=race.gap(other.d-c.d)
       const clearance=longitudinalGap(c,other)
+      if(race.chaos && teamOf(c.id)!==teamOf(other.id) && ahead>0 && ahead<bumperRules.reach){cost-=bumperRules.hunt;continue}
       // Ram a rival charging a portal while it can still be reached before the jump.
       // Hitting a charging car costs the rammer nothing.
       if(other.charge && !c.charge && ahead>-clearance &&
@@ -639,6 +640,23 @@ export class Race {
   get order(){
     return [...this.cars].sort((a,b)=>a.time-b.time || b.d-a.d || a.startTick-b.startTick || a.id-b.id)
   }
+  // Seconds the others still have to finish, once the first chaos car is home.
+  get finishLeft():number|undefined{
+    if(!this.chaos || this.done)return
+    const first=Math.min(...this.cars.map(c=>c.time))
+    if(isFinite(first))return Math.max(0,first+finishWindow-this.tick/hz)
+  }
+  // Time is up. Late cars keep their order behind the finishers, with a time past the limit:
+  // it must stay finite, because records are saved as JSON.
+  private closeRace(){
+    const limit=Math.min(...this.cars.map(c=>c.time))+finishWindow
+    if(!isFinite(limit) || this.tick<Math.ceil(limit*hz))return
+    let place=0
+    for(const c of this.order){
+      if(c.time<=limit)continue
+      Object.assign(c,{retired:true,time:limit+.001*++place,v:0,target:0,acceleration:0,boost:false})
+    }
+  }
   get done(){return this.cars.every(c=>isFinite(c.time))}
   step(){
     const {laps,course,trackLength:length}=this
@@ -816,10 +834,13 @@ export class Race {
         c.draft=c.hold=0
         c.target=c.acceleration=0
         c.boost=false
+        c.air=c.knock=c.chain=0
+        c.spinNext=false
       }
     }
     if(this.events.has('OnOvertake'))this.overtakes(field)
     this.tick++
+    if(this.chaos)this.closeRace()
   }
 }
 

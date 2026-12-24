@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Race,solo,hz} from '../src/game/race.ts'
-import {bumpSpeeds} from '../rulesets/v26/bumper.ts'
+import {bumpSpeeds,knock} from '../rulesets/v26/bumper.ts'
+import {launch} from '../rulesets/v26/springs.ts'
 import {lanes} from '../rulesets/v26/track.ts'
-import {chaosConfig,teamOf,teamScore,finishers,winningTeam} from '../src/game/chaos.ts'
+import {chaosConfig,teamOf,teamScore,finishers,winningTeam,finishWindow} from '../src/game/chaos.ts'
 
 const setup=(seed=1,laps=2)=>chaosConfig(seed,laps,{model:'duck',part:2})
 
@@ -179,3 +180,49 @@ test('a car never chains more than three landings',()=>{
   assert.ok(landed.length>=4)
 })
 test('racing has no springs',()=>{assert.deepEqual(new Race(solo(1,0)).springs,[])})
+
+test('drivers steer into rivals and around teammates',()=>{
+  const aimWith=id=>{
+    const {race,a}=jumper(),other=race.cars[id]
+    race.springs=[]
+    Object.assign(a,{d:40,v:32})
+    Object.assign(other,{d:48,v:28,x:1.6,aim:1.6})
+    race.step()
+    return a.aim
+  }
+  assert.equal(aimWith(4),1.6)
+  assert.notEqual(aimWith(1),1.6)
+})
+test('crossing the line in the air or while thrown is a normal finish',()=>{
+  for(const state of ['air','knock']){
+    const race=new Race(setup(1,1)),[c,...rest]=race.cars
+    rest.forEach((o,i)=>Object.assign(o,{startTick:0,d:20+12*i}))
+    Object.assign(c,{startTick:0,d:race.trackLength-5,v:30})
+    if(state==='air')launch(c,race)
+    else knock(c,true)
+    for(let i=0;i<hz;i++)race.step()
+    assert.ok(Number.isFinite(c.time),state)
+    assert.deepEqual([c.air,c.knock,c.spin,c.v],[0,0,0,0])
+    assert.equal(c.spinNext,false)
+    assert.equal(c.d,race.trackLength)
+  }
+})
+test('the race ends when the countdown runs out and late cars score nothing',()=>{
+  const race=new Race(setup(1,1)),[winner,...rest]=race.cars
+  assert.equal(race.finishLeft,undefined)
+  rest.forEach((c,i)=>Object.assign(c,{startTick:0,d:200+12*i}))
+  Object.assign(winner,{startTick:0,d:race.trackLength-5,v:30})
+  while(!race.done && race.tick<60*hz){
+    for(const c of rest)if(!isFinite(c.time))c.v=0
+    race.step()
+    if(isFinite(winner.time) && !race.done)assert.ok(race.finishLeft>0 && race.finishLeft<=finishWindow)
+  }
+  assert.ok(race.done)
+  assert.equal(race.tick,Math.ceil((winner.time+finishWindow)*hz))
+  assert.equal(race.finishLeft,undefined)
+  assert.deepEqual(finishers(race.cars),[winner.id])
+  assert.ok(race.cars.every(c=>Number.isFinite(c.time)))
+  assert.equal(race.cars.filter(c=>c.retired).length,7)
+  const places=race.order.slice(1).map(c=>c.d)
+  assert.deepEqual(places,[...places].sort((a,b)=>b-a))
+})

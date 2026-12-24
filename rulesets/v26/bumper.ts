@@ -8,7 +8,9 @@ type Car=Race['cars'][number]
 // A car hit from behind at spinAt or more spins once it stops sliding. Without that a ram would only
 // speed the victim up. grace keeps it from being spun again right away; it still bounces.
 export const bumperRules={minRear:8,minSide:6,bounce:.6,cap:16,seconds:.5,aside:3,spinAt:4,spinSeconds:.5,spinKeep:.5,
-  grace:1.5,drag:3,wallBounce:.7,wallKeep:.95}
+  grace:1.5,drag:3,wallBounce:.7,wallKeep:.95,
+  // How much drivers like a lane with a rival up to `reach` metres ahead.
+  hunt:12,reach:25}
 
 // Speed A loses and B gains. The lighter car changes more.
 export function bumpSpeeds(closing:number,min:number,massA:number,massB:number):[number,number]{
