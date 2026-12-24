@@ -1,0 +1,47 @@
+name: Deploy
+
+# Only by hand: Actions → Deploy → Run workflow. It publishes whatever is on main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:room
+      - name: Build and deploy
+        run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Check the site
+        run: |
+          curl -fsS --retry 5 --retry-all-errors -o /dev/null https://auto-crash.pages.dev/
+          # A new version takes a moment to reach every server.
+          for i in $(seq 12); do
+            if curl -fsS -X POST https://auto-crash.pages.dev/api/rooms | grep -q '"code"'; then
+              echo "https://auto-crash.pages.dev is now ${GITHUB_SHA::7}" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Rooms do not answer" >&2
+          exit 1
