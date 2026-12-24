@@ -6,6 +6,9 @@ import {pitRules,pitLine,shouldPit,stopSeconds} from './pit.ts'
 import {drawPart,fitPart,startGear,type PitPart} from './pitParts.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
+import {checkChaos,teamOf,finishWindow} from './chaosSetup.ts'
+import {bumperRules,bumpRear,bumpSide,calm,coast,coasting} from './bumper.ts'
+import {forestSprings,nearSpring,touchSprings,type Spring} from './springs.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
 import {radius,half,length,forest,lanes,gap,runway,isBend} from './track.ts'
@@ -13,7 +16,8 @@ export {straight,radius,half,length} from './track.ts'
 export const hz = 120, laps = forest.defaultLaps, maxLaps = 30
 const wake={range:32, width:2.8, speed:.10, acceleration:.20, hold:1.4, fade:1}
 export const ruleset=26
-export type RaceConfig = {track?:TrackId,version:13|14|15|16|17|18|19|20|21|22|23|24|25|typeof ruleset, grid?:number[], laps:number, seed:number, cars:CarConfig[]}
+// mode is left out for racing, so records from before chaos mode need no change.
+export type RaceConfig = {mode?:'chaos',track?:TrackId,version:13|14|15|16|17|18|19|20|21|22|23|24|25|typeof ruleset, grid?:number[], laps:number, seed:number, cars:CarConfig[]}
 export function random(seed:number){
   return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
@@ -55,8 +59,11 @@ export const duckDashRegen=9
 const boxes:Record<CarConfig['model'],Readonly<{width:number,length:number}>>={
   standard:standardBox,duck:standardBox,agile:agileBox,jeep:jeepBox,growth:growthRules.box,motorcycle:Object.freeze({width:1.2,length:3.1})
 }
-function vehicle(config:CarConfig,id:number,slot:number,distance:number){
-  const stock=resolveCar(config),base=plainSpec(stock,config,distance)
+// Chaos races line up in two rows: the back one starts further behind and later.
+const rows={metres:12,ticks:hz}
+function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:boolean){
+  const stock=resolveCar(config),base=chaos?stock:plainSpec(stock,config,distance)
+  const column=slot%lanes.length,back=slot>=lanes.length
   const stages=config.model==='growth'?Array.from({length:101},(_,percent)=>{
     const growth=percent/100
     const loss=1-growthRules.lossReduction*growth
@@ -64,7 +71,7 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number){
       rearLoss:base.rearLoss*loss,sideLoss:base.sideLoss*loss})
     return {growth,spec}
   }):undefined
-  const x=lanes[3-slot]
+  const x=lanes[3-column]
   const duckDash=config.model==='duck' && config.skill==='dash'
   const box=boxes[config.model]
   const shrinking=config.model==='duck'
@@ -72,16 +79,24 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number){
     get box():typeof box{return shrinking?duckBoxes.get(this.size)!:box},
     get edge():number{return forest.edge-(this.box.width-standardBox.width)/2},
     growth:stages?.[0].growth??0,spec:stages?.[0].spec??base,stages,
-    model:config.model,part:config.part,id,d:0,v:0,time:Infinity,boost:false,boostLeft:0,target:0,acceleration:0,curve:false,drifting:false,drifts:0,slideStart:0,slideFrom:0,
+    model:config.model,part:config.part,id,d:chaos&&!back?rows.metres:0,v:0,time:Infinity,boost:false,boostLeft:0,target:0,acceleration:0,curve:false,drifting:false,drifts:0,slideStart:0,slideFrom:0,
     skidding:false,slip:0,sideSpeed:0,spin:0,recovery:0,wallTick:-hz,slips:0,slipTicks:0,spins:0,walls:0,emptyLap:0,
     demand:0,capacity:0,braking:false,earlyBrake:false,
-    startTick:startTicks[slot],rearImpact:false,...freshTires(),
+    startTick:startTicks[column]+(back?rows.ticks:0),rearImpact:false,...freshTires(),
     size:1,misses:0,missTick:-hz,leakTick:-hz,kick:0,gust:0,
     dash:config.skill==='dash',duckDash,dashRegen:duckDash?duckDashRegen:dashRules.regen,energy:0,dashLeft:0,dashCount:0,dashTicks:0,hitCooldown:0,
     warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,warpBonus:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
     // pit: on the way in, stopped, on the way out. pitNext is the progress of the next entry.
     pit:'' as ''|'in'|'stop'|'out',pitting:false,pitDecided:false,pitNext:0,pitFrom:0,pitBox:0,pitLeft:0,pits:0,serviceD:0,airHits:0,
     gear:startGear(config,stock.equipment),pitParts:[] as PitPart[],
+    // Chaos only: the speed change of the last hit in m/s, which side it throws the car to
+    // (1 or -1), and for how many ticks.
+    toss:0,tossSide:1,knockTicks:0,
+    // Chaos only: the car that hit this one last, and ticks left of a hop over a spring.
+    hitBy:-1,hop:0,
+    // Chaos only, in ticks: sliding out of control, safe from another spin, safe from another knock, airborne.
+    knock:0,steady:0,spinNext:false,grace:0,air:0,
+    airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,retired:false,
     branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
 type Car=ReturnType<typeof vehicle>
@@ -303,6 +318,10 @@ function steer(c:Car,field:Car[],race:Race){
       if(race.separated(c,other))continue
       const ahead=race.gap(other.d-c.d)
       const clearance=longitudinalGap(c,other)
+      if(race.chaos && !calm(race) && teamOf(c.id)!==teamOf(other.id) && ahead>0 && ahead<bumperRules.reach){
+        cost-=bumperRules.hunt+(nearSpring(other,race)?bumperRules.shove:0)
+        continue
+      }
       // Ram a rival charging a portal while it can still be reached before the jump.
       // Hitting a charging car costs the rammer nothing.
       if(other.charge && !c.charge && ahead>-clearance &&
@@ -319,7 +338,7 @@ function steer(c:Car,field:Car[],race:Race){
 export const defaultLeakStep=3
 export function controlFactor(size:number,step=defaultLeakStep){return 1-(step/15)*(1-size)}
 // Indexed by the starting field size, including AI and finished cars.
-const leakThresholds=[[],[],[3,5,7,9],[4,6,9,11],[5,8,11,14]]
+const leakThresholds=[[],[],[3,5,7,9],[4,6,9,11],[5,8,11,14],[],[],[],[12,20,28,36]]
 export function nextLeak(hits:number,count:number){
   return leakThresholds[count].find(limit=>limit>hits)
 }
@@ -378,15 +397,18 @@ function contact(a:Car,b:Car,race:Race){
   const width=separation(a,b),clearance=longitudinalGap(a,b)
   const lateral=Math.abs(a.x-b.x)
   const duck=a.model==='duck'||b.model==='duck'
-  const pair=a.id*maxCars+b.id
+  const pair=a.id*race.stride+b.id
   if(Math.abs(distance)>=clearance-1e-7 || lateral>=width-1e-7){
     // A small separation margin prevents the solver rerolling on near-touching frames.
     if(race.contacts[pair] && (Math.abs(distance)>clearance+.2 || lateral>width+.2))race.contacts[pair]=0
     return false
   }
   if(race.contacts[pair]===2)return false
-  const fresh=!race.contacts[pair] && ((!a.impact && !b.impact) || !!a.charge || !!b.charge)
+  // Chaos counts one hit per contact until the cars part, so a thrown car can hit the next one at once.
+  // Cars touching when the calm start ends have to part before they can hit each other.
+  const fresh=!race.contacts[pair] && !calm(race) && (race.chaos || (!a.impact && !b.impact) || !!a.charge || !!b.charge)
   const rearImpact=Math.abs(race.gap(b.oldD-a.oldD))>=clearance-1e-6
+  if(race.chaos)race.contacts[pair]=1
   const passThrough=rearImpact && (distance>0?b:a).charge>0
   if(duck && fresh){
     const sequence=++race.encounters[pair]
@@ -422,11 +444,16 @@ function contact(a:Car,b:Car,race:Race){
   }else if(rearImpact){
     const [rear,front]=distance>0?[a,b]:[b,a]
     rear.d-=clearance-Math.abs(distance)
-    // A heavier car keeps part of its closing speed and shoves the lighter one ahead.
-    const mr=mass(rear,race), mf=mass(front,race)
-    const shove=Math.max(0,rear.v-front.v)*Math.max(0,(mr-mf)/(mr+mf))
-    if(rear.model!=='duck')rear.v=Math.min(rear.v,front.v+shove)*(fresh ? 1-(1+severity)*rear.spec.rearLoss*(2*mf/(mr+mf))*(rear.dashLeft?dashRules.loss:1) : 1)
-    front.v+=shove
+    if(race.chaos){
+      if(fresh)bumpRear(rear,front,race)
+      else rear.v=Math.min(rear.v,front.v)
+    }else{
+      // A heavier car keeps part of its closing speed and shoves the lighter one ahead.
+      const mr=mass(rear,race), mf=mass(front,race)
+      const shove=Math.max(0,rear.v-front.v)*Math.max(0,(mr-mf)/(mr+mf))
+      if(rear.model!=='duck')rear.v=Math.min(rear.v,front.v+shove)*(fresh ? 1-(1+severity)*rear.spec.rearLoss*(2*mf/(mr+mf))*(rear.dashLeft?dashRules.loss:1) : 1)
+      front.v+=shove
+    }
   }else{
     const [inner,outer]=a.x<b.x?[a,b]:[b,a]
     // The lighter car gives up more of the overlap, and the heavier one bleeds less speed.
@@ -436,13 +463,14 @@ function contact(a:Car,b:Car,race:Race){
     inner.x=Math.max(-inner.edge,Math.min(outer.edge-width,(mi*inner.x+mo*outer.x-mo*width)/(mi+mo)))
     outer.x=inner.x+width
     const lateralClosing=inner.vx+inner.sideSpeed-outer.vx-outer.sideSpeed
-    if(fresh && lateralClosing>4){
+    if(fresh && race.chaos)bumpSide(inner,outer,lateralClosing,race)
+    else if(fresh && lateralClosing>4){
       const impulse=Math.min(8,(lateralClosing-4)*.5)
       if(!outer.charge)sideImpulse(inner,-impulse*sideI)
       if(!inner.charge)sideImpulse(outer,impulse*sideO)
     }
     inner.vx=outer.vx=0
-    if(fresh){
+    if(fresh && !race.chaos){
       if(!outer.charge)inner.v*=1-inner.spec.sideLoss*sideI*(inner.dashLeft?dashRules.loss:1)
       if(!inner.charge)outer.v*=1-outer.spec.sideLoss*sideO*(outer.dashLeft?dashRules.loss:1)
       inner.aim=[...lanes].reverse().find(x=>x<=inner.x+.1)??lanes[0]
@@ -479,12 +507,13 @@ function planPit(c:Car,race:Race){
 function passPit(c:Car,race:Race){
   const {pit}=race.course
   if(!pit || c.pit || c.d<c.pitNext)return
-  if(c.pitting && c.d-c.pitNext<2 && !c.spin && !c.skidding && !c.charge){
+  // First in takes the furthest box, so nobody has to squeeze past a stopped car.
+  const taken=race.cars.filter(o=>o.pit==='in'||o.pit==='stop').map(o=>o.pitBox)
+  const full=race.chaos && taken.includes(0)
+  if(c.pitting && !full && c.d-c.pitNext<2 && !c.spin && !c.skidding && !c.charge){
     if(c.dashLeft)race.events.emit('OnSkillEnd',race.tick,{carId:c.id,skill:'dash',reason:'cancelled'})
     c.dashLeft=0
     resetSlide(c)
-    // First in takes the furthest box, so nobody has to squeeze past a stopped car.
-    const taken=race.cars.filter(o=>o.pit==='in'||o.pit==='stop').map(o=>o.pitBox)
     c.pitBox=Math.max(0,Math.min(pit.boxes.length,...taken)-1)
     c.pit='in'
     c.pitFrom=c.x=c.x-pit.join
@@ -552,19 +581,23 @@ function drivePit(c:Car,race:Race){
   c.curve=race.runway(c)<=0
   // Merge through a car already alongside instead of shoving it.
   for(const o of race.cars)if(o!==c && !o.pit && Math.abs(race.gap(o.d-c.d))<longitudinalGap(c,o)+.2)
-    race.contacts[Math.min(o.id,c.id)*maxCars+Math.max(o.id,c.id)]=2
+    race.contacts[Math.min(o.id,c.id)*race.stride+Math.max(o.id,c.id)]=2
   race.events.emit('OnPitExit',race.tick,{carId:c.id})
 }
 export class Race {
   // Per pair: 0 separated, 1 solid contact, 2 passing through.
-  readonly contacts=new Uint8Array(maxCars*maxCars)
-  readonly encounters=new Uint32Array(maxCars*maxCars)
+  readonly contacts:Uint8Array
+  readonly encounters:Uint32Array
+  readonly chaos:boolean
+  // Cars per row of the pair tables. Racing keeps 4: pair numbers also seed the duck's dodges.
+  readonly stride:4|8
+  readonly springs:readonly Spring[]
   readonly events=new RaceEvents()
   private leads=new Map<number,number>()
   private overtakes(field:Car[]){
     // Retain the previous leader through exact ties. A tied grid start is not a pass.
     for(let i=0;i<field.length;i++)for(let j=i+1;j<field.length;j++){
-      const a=field[i], b=field[j], key=a.id*lanes.length+b.id
+      const a=field[i], b=field[j], key=a.id*this.stride+b.id
       const before=Math.sign(a.oldD-b.oldD)||this.leads.get(key)
       const after=Math.sign(a.d-b.d)||Math.sign(b.time-a.time)
       if(after)this.leads.set(key,after)
@@ -587,7 +620,7 @@ export class Race {
   gap(d:number){return this.course.gap(d)}
   runway(c:Car){return this.course.runway(c.d,c.x)}
   separated(a:Car,b:Car){
-    if(a.pit||b.pit)return true
+    if(a.pit||b.pit||a.air||b.air)return true
     return a.x*b.x<0&&this.course.split(a.d)&&this.course.split(b.d)
   }
   constructor(config:RaceConfig){
@@ -597,17 +630,42 @@ export class Race {
     if(config.version!==ruleset)throw new RangeError('Incompatible race config')
     if(!Number.isInteger(config.laps)||config.laps<1||config.laps>maxLaps)throw new RangeError('Invalid lap count')
     this.laps=config.laps
-    checkCount(config.cars.length)
+    if(config.mode!==undefined && config.mode!=='chaos')throw new RangeError('Unknown race mode')
+    this.chaos=config.mode==='chaos'
+    this.stride=this.chaos?8:4
+    this.springs=this.chaos?forestSprings:[]
+    if(this.chaos)checkChaos(config)
+    else checkCount(config.cars.length)
+    this.contacts=new Uint8Array(this.stride**2)
+    this.encounters=new Uint32Array(this.stride**2)
     this.seed=config.seed
     // Indexed by car ID. Slot zero is the outermost lane.
     const {grid}=config
     if(!Array.isArray(grid) || grid.length!==config.cars.length || new Set(grid).size!==grid.length ||
       [...grid].some(slot=>!Number.isInteger(slot) || slot<0 || slot>=grid.length))throw new RangeError('Invalid starting grid')
-    this.cars=config.cars.map((car,id)=>vehicle(car,id,grid[id],this.trackLength*config.laps))
+    this.cars=config.cars.map((car,id)=>vehicle(car,id,grid[id],this.trackLength*config.laps,this.chaos))
     for(const c of this.cars)c.pitNext=this.course.pit?.entry??Infinity
   }
   get order(){
     return [...this.cars].sort((a,b)=>a.time-b.time || b.d-a.d || a.startTick-b.startTick || a.id-b.id)
+  }
+  // Seconds the others still have to finish, once the first chaos car is home.
+  get finishLeft():number|undefined{
+    if(!this.chaos || this.done)return
+    const first=Math.min(...this.cars.map(c=>c.time))
+    if(isFinite(first))return Math.max(0,first+finishWindow-this.tick/hz)
+  }
+  // Time is up. Late cars keep their order behind the finishers, with a time past the limit:
+  // it must stay finite, because records are saved as JSON.
+  private closeRace(){
+    const limit=Math.min(...this.cars.map(c=>c.time))+finishWindow
+    if(!isFinite(limit) || this.tick<Math.ceil(limit*hz))return
+    let place=0
+    for(const c of this.order){
+      if(c.time<=limit)continue
+      Object.assign(c,{retired:true,time:limit+.001*++place,v:0,target:0,acceleration:0,boost:false,
+        air:0,hop:0,knock:0,spin:0,chain:0,spinNext:false})
+    }
   }
   get done(){return this.cars.every(c=>isFinite(c.time))}
   step(){
@@ -633,7 +691,7 @@ export class Race {
     for(const c of field)updateDraft(c,field,this)
     for(const c of field){
       planPit(c,this)
-      if(c.pit)continue
+      if(c.pit||coasting(c))continue
       const bend=this.runway(c)<=0
       if(!bend || c.impact)c.drifting=false
       else if(!c.curve && chooseDrift(c,field,this)){
@@ -650,7 +708,7 @@ export class Race {
     if(this.tick%30===0){
       // Cars still waiting on the staggered grid occupy their lanes too.
       const traffic=this.cars.filter(c=>!isFinite(c.time))
-      for(const c of field)if(!c.pit)steer(c,traffic,this)
+      for(const c of field)if(!c.pit && !coasting(c))steer(c,traffic,this)
     }
     for(const c of field){
       if(course.split(c.d)&&c.x*c.aim<=0)c.aim=Math.sign(c.x)*1.6
@@ -660,6 +718,13 @@ export class Race {
         drivePit(c,this)
         continue
       }
+      if(coasting(c)){
+        coast(c,this)
+        passPit(c,this)
+        continue
+      }
+      if(c.grace)c.grace--
+      if(c.steady)c.steady--
       if(c.impact)c.impact--
       const base=c.spec
       const tire=tireFactors(c.tire,c.temperature)
@@ -734,6 +799,7 @@ export class Race {
       }
       if(!adjusted)break
     }
+    if(this.chaos)for(const c of field)touchSprings(c,this)
     for(const c of field){
       if(course.split(c.d)){
         const side=c.branch||Math.sign(c.x)||1
@@ -779,10 +845,13 @@ export class Race {
         c.draft=c.hold=0
         c.target=c.acceleration=0
         c.boost=false
+        c.air=c.hop=c.knock=c.chain=0
+        c.spinNext=false
       }
     }
     if(this.events.has('OnOvertake'))this.overtakes(field)
     this.tick++
+    if(this.chaos)this.closeRace()
   }
 }
 

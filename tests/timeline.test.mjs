@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as sim from '../rulesets/v26/rules.ts'
 import {timeline,moments,clock} from '../src/game/timeline.ts'
+import {chaosConfig} from '../src/game/chaos.ts'
 
 const names=['赤焰','海浪','芒果','葡萄']
 const h=(t,kind,weight,text=kind+t)=>({t,kind,weight,text})
@@ -47,4 +48,10 @@ test('clock shows minutes and tenths, with a minus before GO',()=>{
   assert.equal(clock(59.96),'0:59.9')
   assert.equal(clock(75.25),'1:15.2')
   assert.equal(clock(-3),'-0:03.0')
+})
+test('a chaos race marks cars landing on others',()=>{
+  const eight=['赤焰','海浪','芒果','葡萄','薄荷','櫻花','墨魚','薯條']
+  const line=timeline(sim,chaosConfig(3,3,{model:'standard',part:0}),eight)
+  assert.ok(line.moments.length)
+  assert.match(line.moments.flatMap(m=>m.lines).join(),/撞上彈簧|砸中/)
 })

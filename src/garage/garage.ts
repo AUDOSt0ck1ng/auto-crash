@@ -3,6 +3,7 @@ import {currentTrack} from '../game/track'
 import {Race,draw,solo,equipmentSeed,hz,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
 import {duckDashRegen} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
+import {chaosCars,chaosConfig,chaosLaps} from '../game/chaos'
 import {colors,applyPaint,loadPort} from '../rendering/scene'
 import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 import {modelIds} from '../game/modelIds'
@@ -29,10 +30,15 @@ const icons=[
 const carModels:CarConfig['model'][]=['standard','standard','duck','standard']
 let carCount=maxCars,lapCount=defaultLaps
 let port=false
+// Chaos mode keeps its own lap count and only runs in the forest; racing gets its circuit back.
+let chaos=false,racePort=false
+const lapsOf={race:defaultLaps,chaos:chaosLaps}
+const chaosLapSeconds=16
 export let portPreview=false
 const skills:CarConfig['skill'][]=['warp']
 const choices=[undefined,'warp','dash'] as const
 function configured(seed:number,part:number){
+  if(chaos)return chaosConfig(seed,lapCount,{model:carModels[0],part})
   const config=solo(seed,part,carCount,lapCount)
   if(port)config.track='industrial-a'
   config.cars.forEach((car,i)=>{
@@ -57,12 +63,13 @@ function showDraw(config:ReturnType<typeof configured>,start:StartRace){
   config.grid=grid
   const dialog=document.createElement('dialog')
   dialog.id='gridDraw'
+  dialog.classList.toggle('pack',config.mode==='chaos')
   dialog.setAttribute('aria-label','起跑抽籤')
-  dialog.innerHTML=`<h2>起跑抽籤</h2><small>點數高的先出發 · 同點加骰 · 由外往內排列</small>
+  dialog.innerHTML=`<h2>起跑抽籤</h2><small>點數高的先出發 · 同點加骰 · ${config.mode==='chaos'?'前四位排前排':'由外往內排列'}</small>
     <ol>${grid.map((slot,id)=>`<li style="--car:${colors[id]}">
       <strong>${names[id]}${id===0?'（你）':''}</strong>
       <span>${rolls[id].map(die).join('')}</span>
-      <b>第 ${slot+1} 道</b></li>`).join('')}</ol>
+      <b>第 ${slot+1} ${config.mode==='chaos'?'位':'道'}</b></li>`).join('')}</ol>
     <button>跳過抽籤</button>`
   main.append(dialog)
   const rows=Array.from(dialog.querySelectorAll('li'))
@@ -116,7 +123,8 @@ function updateGrid(){
   const marker=main.querySelector<HTMLElement>('#skills em')
   if(marker)marker.style.background=colors[0]
   race.cars.forEach(c=>{c.model=carModels[c.id]})
-  main.querySelector('#team')!.innerHTML=`<small>比賽設定</small>${carCount} 台 · ${lapCount} 圈`
+  main.querySelector('#team')!.innerHTML=`<small>比賽設定</small>${chaos?chaosCars:carCount} 台 · ${lapCount} 圈`
+  showChaos()
   const {spec,ratios}=modelCatalog[carModels[0]]
   main.querySelector('#modelName')!.innerHTML=`<em style="background:${colors[0]}"></em><strong>${names[0]}</strong><small>${spec.name}</small>`
   const stat=(label:string,value:number,ratio:number)=>`<div class="stat"><small>${label}</small><span class="bar"><span style="width:${Math.round(ratio*100)}%"></span></span><span class="value">${value.toFixed(1)}</span></div>`
@@ -130,6 +138,19 @@ function updateGrid(){
   main.querySelectorAll('#gridSize button').forEach((button,i)=>{
     button.setAttribute('aria-pressed',String(i+1===carCount))
   })
+}
+// Parts of the garage that differ between racing and chaos mode.
+function showChaos(){
+  for(const selector of ['#gridSize','#shuffleCars','.columns','#skills'])main.querySelector<HTMLElement>(selector)!.hidden=chaos
+  main.querySelector<HTMLElement>('.chaosNote')!.hidden=!chaos
+  const seconds=lapCount*chaosLapSeconds
+  main.querySelector('.lapTime')!.textContent=chaos?`約 ${Math.floor(seconds/60)?Math.floor(seconds/60)+' 分 ':''}${seconds%60?seconds%60+' 秒':''}`.trim():''
+  main.querySelector<HTMLElement>('.lapHint')!.hidden=!chaos||lapCount>=chaosLaps
+  for(const button of main.querySelectorAll<HTMLButtonElement>('[data-mode]'))
+    button.setAttribute('aria-pressed',String(chaos===(button.dataset.mode==='chaos')))
+  const harbor=main.querySelector<HTMLButtonElement>('[data-track=industrial-a]')!
+  harbor.disabled=chaos
+  harbor.querySelector('small')!.textContent=chaos?'之後開放':`${Math.round(portLength)} m`
 }
 // Parts give each model its own numbers, so the offered cards follow the chosen car.
 let updateParts=()=>{}
@@ -170,6 +191,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
           ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}
         </div>
+        <button id="about" aria-haspopup="dialog">${ui.info}關於遊戲</button>
       </div>
     </div>
   </div>
@@ -186,6 +208,11 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     </div>
     <section class="tray"><div class="label"><strong>選擇一個零件</strong><button id="refresh">${ui.refresh}免費刷新</button></div>
     <div class="cards"></div>
+    <div class="trackChoices" role="group" aria-label="選擇模式">
+      <span>${ui.go}模式</span>
+      <button data-mode="race">競速</button>
+      <button data-mode="chaos">惡搞<small>4v4 碰碰車</small></button>
+    </div>
     <div class="trackChoices" role="group" aria-label="選擇賽道">
       <span>${ui.pin}賽道</span>
       <button data-track="forest">${currentTrack.name}<small>${Math.round(currentTrack.length)} m</small></button>
@@ -201,14 +228,22 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     ${Array.from({length:maxCars},(_,i)=>`<button>${i+1}</button>`).join('')}
   </div>
   <label class="lapSetting">比賽圈數
-    <span><input id="lapCount" type="text" inputmode="numeric" maxlength="3" aria-label="比賽圈數"> 圈</span>
+    <span><small class="lapTime"></small> <input id="lapCount" type="text" inputmode="numeric" maxlength="3" aria-label="比賽圈數"> 圈</span>
   </label>
+  <p class="lapHint" role="status" hidden>圈數多一點才好玩，建議 ${chaosLaps} 圈以上 <button>改成 ${chaosLaps} 圈</button></p>
+  <p class="chaosNote" hidden>${chaosCars} 台 · 4v4，隊友與對手隨機</p>
   <button id="shuffleCars" title="隨機分配每台車的車款與技能">${ui.refresh}隨機車款與技能</button>
   <div class="columns"><small>車輛</small><small>型號</small><small>奇蹟技能</small></div>
   <div id="skills" role="group" aria-label="各車款與技能"></div>
   <button id="done" class="go">完成</button></dialog>
   <dialog class="notice" aria-labelledby="noticeText"><strong id="noticeText"></strong>
-  <button class="go">好啦</button></dialog>`
+  <button class="go">好啦</button></dialog>
+  <dialog class="aboutGame" aria-labelledby="aboutTitle">
+  <strong id="aboutTitle">AUTO CRASH 全自動肇事</strong>
+  <p>選好車、裝上零件，接下來就交給 AI 自己開、自己撞，還有 AI 實況幫你轉播。</p>
+  <p><a href="https://github.com/AUDOSt0ck1ng/auto-crash" target="_blank" rel="noopener noreferrer">https://github.com/AUDOSt0ck1ng/auto-crash</a></p>
+  <p>喜歡的話幫忙點個 ⭐ Star！</p>
+  <button class="go">關閉</button></dialog>`
   const go=main.querySelector<HTMLButtonElement>('.actions .go')!
   main.querySelector<HTMLButtonElement>('#paint')!.onclick=()=>openHangar(carModels[0],model=>{
     carModels[0]=model
@@ -253,13 +288,34 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   picker.onchange=()=>{
     const laps=Number(picker.value)
     if(laps>maxLaps)notice('跑到過勞?')
-    else if(laps>=1)lapCount=laps
+    else if(laps>=1)lapCount=lapsOf[chaos?'chaos':'race']=laps
     showLaps()
     updateGrid()
+  }
+  main.querySelector<HTMLButtonElement>('.lapHint button')!.onclick=()=>{
+    lapCount=lapsOf.chaos=chaosLaps
+    showLaps()
+    updateGrid()
+    picker.focus()
+  }
+  for(const button of main.querySelectorAll<HTMLButtonElement>('[data-mode]'))button.onclick=()=>{
+    const next=button.dataset.mode==='chaos'
+    if(next===chaos)return
+    chaos=next
+    if(chaos)racePort=port
+    port=!chaos && racePort
+    lapCount=lapsOf[chaos?'chaos':'race']
+    selectTrack()
   }
   main.querySelector<HTMLButtonElement>('#records')!.onclick=()=>{
     closeMenu()
     historyDialog(start)
+  }
+  const aboutBox=main.querySelector<HTMLDialogElement>('dialog.aboutGame')!
+  aboutBox.querySelector('button')!.onclick=()=>aboutBox.close()
+  main.querySelector<HTMLButtonElement>('#about')!.onclick=()=>{
+    closeMenu()
+    aboutBox.showModal()
   }
   main.querySelector<HTMLButtonElement>('#menuButton')!.onclick=()=>toggleMenu()
   casterMenu()

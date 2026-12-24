@@ -10,3 +10,7 @@
 @keyframes toss{50%{transform:translateY(-7px) rotate(180deg)}100%{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#gridDraw:not(.revealed) svg{animation:none}}
 @media(max-width:440px){#gridDraw li strong,#gridDraw li b{font-size:14px}}
+/* Eight cars of a chaos race. */
+#gridDraw.pack ol{gap:4px;margin:8px 0}
+#gridDraw.pack li{padding:5px 10px}
+#gridDraw.pack svg{width:24px;height:24px}

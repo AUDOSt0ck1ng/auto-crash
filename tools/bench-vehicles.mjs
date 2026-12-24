@@ -79,9 +79,8 @@ export async function benchmark(rounds=25,screenshots){
           return header+'globalThis.built.push('+key+');'
         })
         if(!id.endsWith('/src/rendering/scene.ts'))return code
-        const start='const cars=colors.map('
-        if(!code.includes(start))throw Error('Vehicle factory changed. Review benchmark instrumentation.')
-        return code.replace(start,'export let createCar; export const cars=colors.map(createCar=')+'\nexport {scene,T,renderer}'
+        if(!/function createCar\(/.test(code))throw Error('Vehicle factory changed. Review benchmark instrumentation.')
+        return code+'\nexport {scene,T,renderer,cars,createCar}'
       }
     }]
   })

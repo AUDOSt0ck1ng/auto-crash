@@ -17,8 +17,9 @@ import {currentTrack} from '../game/track'
 import {forestCourse,type Course} from '../../rulesets/v26/course'
 import {portCourse} from '../../rulesets/v26/portCourse'
 import {buildMap} from './maps'
+import {airHeight,chaosScene,shake,tumble} from './chaosScene'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
-export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff']
+export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,antialias:true})
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(54,1,.08,600)
 const drawSpeedLines=speedLines(scene)
@@ -212,7 +213,8 @@ function drawOutline(line:ReturnType<typeof collisionOutline>,c:Race['cars'][num
   line.visible=true
 }
 
-const cars=colors.map((color,id)=>{
+const chaos=chaosScene(scene)
+function createCar(color:string,id:number){
   const root=new T.Group(), body=new T.Group()
   scene.add(root)
   const chassis=new T.Group()
@@ -288,7 +290,12 @@ const cars=colors.map((color,id)=>{
     shadow.fit(visual.pending?'duck-loading':shadowParts??model,visual.root,wheels)
   }
   return {shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,get visual(){return visual},trail:driftTrail(root,wheels),dash,chassis,root,body,miss,wheels,entry,exit}
-})
+}
+const cars=colors.slice(0,4).map(createCar)
+// Only chaos races need more than four cars, so the rest are built when one starts.
+export function ensureCars(count:number){
+  for(let id=cars.length;id<count;id++)cars.push(createCar(colors[id],id))
+}
 // The body each painted car wears, so a skin with a body of its own is drawn in the race.
 const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
 export function applyPaint(id:number,{model:kind,skin,rider,colors:palette}:Paint,seat?:Seat|null){
@@ -447,6 +454,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
   portScene.visible=port
   forestScene.visible=!port
   const environment=port?portScene:forestScene
+  ensureCars(race.cars.length)
   scene.background=environment.background
   scene.fog=environment.fog
   const newRace=smokeRace!==race
@@ -486,12 +494,13 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const age=(race.tick-c.missTick)/hz
     miss.visible=age>=0 && age<.7
     miss.position.y=3.4+age*2
-    const coast=Math.min(1,Math.max(0,race.tick/hz-c.time)/1.5)
-    const distance=gridPosition(c.d)+18*coast*(2-coast)
+    // Cars that ran out of time stay where they stopped.
+    const coast=c.retired?0:Math.min(1,Math.max(0,race.tick/hz-c.time)/1.5)
+    const distance=gridPosition(c.d)+(i<4?18:10)*coast*(2-coast)
     cars[i].showModel(look,distance,dt,newRace)
     cars[i].visual.update?.(c,race.tick,time,dt,i)
     cars[i].steam(race.tick/hz,c.v,c.growth??0)
-    const {pos,yaw,pitch}=pose(distance,T.MathUtils.lerp(c.x,4.8-i*3.2,coast),!!c.pit)
+    const {pos,yaw,pitch}=pose(distance,T.MathUtils.lerp(c.x,4.8-(i%4)*3.2,coast),!!c.pit)
     root.position.copy(pos)
     root.rotation.set(-pitch,yaw,0,'YXZ')
     const chassis=cars[i].chassis
@@ -500,12 +509,17 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const yawOffset=c.skidding ? -.55*c.slip*outward+.06*Math.sin(time*24)
       : c.drifting ? -.38*outward : Math.atan2(c.vx,Math.max(20,c.v))
     chassis.rotation.y=c.spin ? Math.PI*2*c.spin/hz : T.MathUtils.damp(chassis.rotation.y,yawOffset,12,dt)
+    // A blast is three backflips, a bounce after it one.
+    const height=airHeight(c)
+    chassis.position.y=height
+    chassis.rotation.x=c.air?(c.chain?1:3)*Math.PI*2*(1-c.air/c.airTicks):0
+    chassis.rotation.z=tumble(c)
     cars[i].trail(c,race.tick)
     const motion=vehicleDynamics[modelLooks[c.model].body]
     body.position.y=motion.bounce*Math.sin(c.d*motion.frequency+i)
       +motion.wallLift*Math.max(0,1-(race.tick-c.wallTick)/motion.wallTicks)
       +motion.impactLift*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
-    cars[i].shadow.lift(body.position.y)
+    cars[i].shadow.lift(body.position.y+height)
     body.rotation.z=T.MathUtils.damp(body.rotation.z,(port?c.curve:isBend(c.d))?motion.roll*outward:0,motion.rollDamping,dt)
     const dash=c.dashLeft && !race.done && !Number.isFinite(c.time)
       ? T.MathUtils.smoothstep(Math.min(race.dashDuration-c.dashLeft,c.dashLeft)/hz,0,.18):0
@@ -514,6 +528,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     body.rotation.x=-Math.max(c.boost?motion.boostPitch:0,motion.dashPitch*dash)
     cars[i].rider.move(distance,body.rotation.z,-body.rotation.x,worn[i]?.model===c.model)
   })
+  chaos.update(race,pose,cars.map(car=>car.root),mode===1 && !countdown?id:-1)
   drawSpeedLines(chaseDash,race.tick/hz)
   const car=cars[id].root, aspect=camera.aspect
   if(mode===0){
@@ -541,6 +556,13 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     // Fade out the chase view's forward bias when orbiting toward the front.
     const lead=3*Math.max(0,Math.cos(orbit.yaw))*Math.max(0,1-orbit.pitch)
     camera.lookAt(car.position.clone().add(new V(0,1,lead).applyAxisAngle(axis,angle)))
+    // Rise with a blasted car, so it stays in view.
+    const lift=race.cars[id].air?airHeight(race.cars[id]):0
+    camera.position.y+=.75*lift
+    camera.lookAt(car.position.clone().add(new V(0,1+.85*lift,lead).applyAxisAngle(axis,angle)))
+    const jolt=shake(race.cars[id]),beat=race.tick/hz
+    camera.position.x+=jolt*Math.sin(beat*71)
+    camera.position.y+=jolt*Math.abs(Math.sin(beat*53))
   }
   if(countdown>0 && mode===1 && !orbit.yaw && !orbit.pitch){
     const gridZ=port?30:-straight/2

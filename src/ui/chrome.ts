@@ -1,7 +1,10 @@
 
 
 export const main=document.querySelector('main')!
-export const names=['赤焰','海浪','芒果','葡萄']
+// Racing uses the first four. In chaos races they are the player's team and the rest are the rivals.
+export const names=['赤焰','海浪','芒果','葡萄','薄荷','櫻花','墨魚','薯條']
+export const teamNames=['我方','敵方']
+export const teamColors=['#2f9bff','#ff4b4b']
 export const views=['自由跟拍','全場俯瞰']
 // Stroke icons for the garage chrome, drawn on a 24-unit grid.
 const glyph=(path:string)=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`
@@ -16,6 +19,7 @@ export const ui={
   next:glyph('<path d="M9 5l7 7-7 7"/>'),
   go:glyph('<path d="M5 5l7 7-7 7M12 5l7 7-7 7"/>'),
   mic:glyph('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+  info:glyph('<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5v.5"/>'),
   star:glyph('<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>')
 }
 export function toggleMenu(open?:boolean){

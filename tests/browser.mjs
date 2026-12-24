@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
 import {modelLooks,modelCatalog} from '../src/garage/looks.ts'
+import {Race} from '../src/game/race.ts'
+import {chaosConfig} from '../src/game/chaos.ts'
+import {createRecord} from '../src/history/history.ts'
 
 function storedSkin(page,id){
   return page.evaluate(id=>new Promise((resolve,reject)=>{
@@ -18,6 +21,98 @@ function storedSkin(page,id){
   }),id)
 }
 
+// Switches between racing and chaos mode and starts a race in each.
+async function chaosFlow(browser,errors){
+  const page=await browser.newPage({viewport:{width:1280,height:700}})
+  page.setDefaultTimeout(20000)
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.clock.install()
+  await page.goto(server.resolvedUrls.local[0],{waitUntil:'networkidle'})
+  // The about dialog opens from the menu and links to the repository.
+  await page.click('#menuButton')
+  await page.click('#about')
+  assert.ok(await page.isVisible('dialog.aboutGame[open]'))
+  assert.equal(await page.getAttribute('dialog.aboutGame a','href'),'https://github.com/AUDOSt0ck1ng/auto-crash')
+  await page.click('dialog.aboutGame .go')
+  await page.waitForSelector('dialog.aboutGame',{state:'hidden'})
+  const laps=async value=>{
+    await page.click('#team')
+    if(value){
+      await page.fill('#lapCount',value)
+      await page.press('#lapCount','Tab')
+    }
+    return page.inputValue('#lapCount')
+  }
+  const race=async()=>{
+    await page.locator('.cards button').first().click()
+    // Freeze time so the grid draw cannot close itself before it is clicked.
+    await page.clock.pauseAt(await page.evaluate(()=>Date.now())+1000)
+    await page.click('.actions .go')
+    await page.waitForSelector('#gridDraw')
+    const box=await page.locator('#gridDraw').evaluate(d=>({inside:d.scrollHeight<=d.clientHeight+1,rows:d.querySelectorAll('li').length}))
+    await page.click('#gridDraw button')
+    await page.clock.resume()
+    await page.waitForSelector('#countdown',{state:'detached'})
+    await page.waitForSelector('aside .row')
+    return box
+  }
+  await page.click('[data-track=industrial-a]')
+  await page.click('[data-mode=chaos]')
+  assert.equal(await page.getAttribute('[data-mode=chaos]','aria-pressed'),'true')
+  assert.ok(await page.isDisabled('[data-track=industrial-a]'))
+  assert.equal(await page.getAttribute('[data-track=forest]','aria-pressed'),'true')
+  assert.equal(await laps(),'10')
+  assert.equal(await page.isVisible('.lapHint'),false)
+  assert.equal(await page.isVisible('#skills'),false)
+  await page.click('#done')
+  assert.equal(await laps('3'),'3')
+  assert.match(await page.textContent('.lapHint'),/圈數多一點才好玩，建議 10 圈以上/)
+  await page.click('.lapHint button')
+  assert.equal(await page.inputValue('#lapCount'),'10')
+  assert.equal(await page.isVisible('.lapHint'),false)
+  await page.click('#done')
+  assert.deepEqual(await race(),{inside:true,rows:8})
+  assert.equal(await page.locator('aside .row').count(),8)
+  assert.match(await page.textContent('.teamScore'),/預估.*我方.*敵方/s)
+  await page.click('#abortRace')
+  await page.waitForSelector('#paint')
+  await page.click('[data-mode=race]')
+  assert.equal(await page.getAttribute('[data-track=industrial-a]','aria-pressed'),'true')
+  await page.click('[data-track=forest]')
+  assert.match(await page.textContent('#team'),/4 台 · 3 圈/)
+  assert.deepEqual(await race(),{inside:true,rows:4})
+  assert.equal(await page.locator('aside .row').count(),4)
+  assert.equal(await page.locator('.teamScore').count(),0)
+  // Play a finished one-lap chaos record through to its results.
+  await page.click('#abortRace')
+  await page.waitForSelector('#paint')
+  const config=chaosConfig(4,1,{model:'jeep',part:0}),run=new Race(structuredClone(config))
+  while(!run.done)run.step()
+  const record=createRecord(config,run)
+  await page.evaluate(record=>localStorage.setItem('auto-crash.history',JSON.stringify([record])),record)
+  await page.click('#menuButton')
+  await page.click('#records')
+  assert.match(await page.textContent('#history li small'),/惡搞 · (我方|敵方)勝 \d+:\d+/)
+  assert.equal(await page.locator('#history li .redo').count(),0)
+  await page.getByRole('button',{name:'重播',exact:true}).click()
+  await page.waitForSelector('#scrub input')
+  const first=Math.min(...record.results.map(r=>r.time))
+  const seek=time=>page.locator('#scrub input').evaluate((range,t)=>{
+    range.value=String(t)
+    range.dispatchEvent(new Event('input',{bubbles:true}))
+    range.dispatchEvent(new Event('change',{bubbles:true}))
+  },time)
+  await seek(first+1)
+  await page.waitForSelector('#finishCount:not([hidden])')
+  assert.match(await page.textContent('.teamScore'),/得分/)
+  // The countdown runs in real time: skip to its end.
+  await seek(Math.max(...record.results.map(r=>r.time))-1)
+  await page.waitForSelector('.results')
+  assert.match(await page.textContent('.results strong'),/(我方|敵方)獲勝/)
+  assert.equal(await page.locator('.results .row').count(),8)
+  assert.equal(await page.locator('#finishCount').count(),0)
+  await page.close()
+}
 // Exercise dist without the local plugins, user data or external commentary services.
 const server=await preview({configFile:false,preview:{host:'127.0.0.1',port:0}})
 try{
@@ -523,6 +618,8 @@ try{
     await page.clock.resume()
     await page.click('#abortRace')
     await page.waitForSelector('#paint')
+    await page.close()
+    await chaosFlow(browser,errors)
     assert.deepEqual(errors,[])
     for(const track of ['menu','hangar']){
       assert.ok([...audio].some(url=>url.includes('/'+track+'-')&&url.endsWith('.ogg')),track+' music did not load')
