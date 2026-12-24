@@ -1,9 +1,6 @@
 
 
 export const main=document.querySelector('main')!
-// Racing uses the first four. In chaos races they are the player's team and the rest are the rivals.
-export const names=['赤焰','海浪','芒果','葡萄','薄荷','櫻花','墨魚','薯條']
-export const teamNames=['我方','敵方']
 export const teamColors=['#2f9bff','#ff4b4b']
 export const views=['自由跟拍','全場俯瞰']
 // Stroke icons for the garage chrome, drawn on a 24-unit grid.

@@ -1,0 +1,88 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Race,solo} from '../src/game/race.ts'
+import {chaosConfig} from '../src/game/chaos.ts'
+import {cleanName,html,lineupOf,names,readLook,seatPlayers,soloLineup,teamLabels} from '../src/game/lineup.ts'
+import {createRecord,parseRecord} from '../src/history/history.ts'
+import {defaultPaint} from '../src/garage/paint.ts'
+import {bodyShell,findSkin,skins,starterId} from '../src/garage/looks.ts'
+
+const finish=config=>{
+  const race=new Race(structuredClone(config))
+  while(!race.done)race.step()
+  return race
+}
+test('names are short plain text',()=>{
+  assert.equal(cleanName('  小 \n 明  '),'小 明')
+  assert.equal(cleanName('一二三四五六七八九十十一十二'),'一二三四五六七八九十十一')
+  assert.equal(cleanName('🚗'.repeat(20)),'🚗'.repeat(12))
+  // Marks that reverse or hide text, and control characters.
+  assert.equal(cleanName('a\u202eb\u0000c\u200b'),'abc')
+  assert.equal(cleanName('<b>阿凱</b>'),'<b>阿凱</b>')
+  for(const bad of [undefined,null,5,{},'','   ','\u200b'])assert.equal(cleanName(bad),'')
+  assert.equal(html('<b>"阿凱" & \'</b>'),'&lt;b&gt;&quot;阿凱&quot; &amp; &#39;&lt;/b&gt;')
+})
+test('teams are named from where I sit',()=>{
+  const at=me=>teamLabels({...soloLineup(),me})
+  assert.deepEqual(at(0),['我方','敵方'])
+  assert.deepEqual(at(6),['敵方','我方'])
+  assert.deepEqual(at(-1),['藍隊','紅隊'])
+})
+const zones=findSkin(starterId('motorcycle'))
+const card=(id,body)=>({version:1,revision:1,id,model:'motorcycle',name:'朋友的車',author:'',description:'',body:'motorcycle',
+  paintable:zones.paintable,defaults:{...zones.defaults,body},shell:bodyShell.motorcycle})
+const wearing=c=>({paint:{version:1,model:c.model,skin:c.id,colors:c.defaults,rider:'cat'},card:c})
+test('looks of other players are checked and never touch the own collection',()=>{
+  const before=skins.length
+  const look=readLook(wearing(card('friend-bike','#112233')),'motorcycle')
+  assert.equal(look.card.id,'friend-bike')
+  assert.equal(look.paint.colors.body,'#112233')
+  assert.equal(look.paint.rider,'cat')
+  assert.equal(skins.length,before)
+  // The same id with other content stays a different look.
+  assert.equal(readLook(wearing(card('friend-bike','#445566')),'motorcycle').paint.colors.body,'#445566')
+  const plain={paint:defaultPaint('jeep',starterId('jeep'))}
+  assert.deepEqual(readLook(plain,'jeep'),plain)
+  const bad={
+    'nothing':undefined,
+    'other model':plain,
+    'unknown skin without its card':{paint:{...defaultPaint('motorcycle'),skin:'friend-bike'}},
+    'card of another skin':{...wearing(card('friend-bike','#112233')),card:card('other-bike','#112233')},
+    'broken colour':{paint:{...defaultPaint('motorcycle'),colors:{...defaultPaint('motorcycle').colors,body:'red'}}},
+    'too large':{...wearing(card('friend-bike','#112233')),note:'x'.repeat(400*1024)}
+  }
+  for(const [name,raw] of Object.entries(bad))assert.throws(()=>readLook(raw,'motorcycle'),Error,name)
+})
+test('players take their seats and the computer keeps the rest',()=>{
+  for(const config of [chaosConfig(3,2,{model:'standard',part:0}),solo(3,1,4,2)]){
+    const mine={model:'duck',part:2,tuning:{},partSeed:77}
+    const seated=seatPlayers(config,[undefined,undefined,mine])
+    assert.deepEqual(seated.cars[2],mine)
+    for(const i of [0,1,3])assert.deepEqual(seated.cars[i],config.cars[i])
+    assert.notDeepEqual(config.cars[2],mine)
+    assert.ok(finish(seated).done)
+    assert.throws(()=>seatPlayers(config,Array(9).fill(mine)),RangeError)
+  }
+})
+test('a record remembers who drove, and drops damaged players',()=>{
+  const config=solo(5,1,4,1)
+  config.cars[2]={...config.cars[2],model:'jeep'}
+  const race=finish(config),look=defaultPaint('jeep',starterId('jeep'))
+  const lineup={me:2,names:['小明','<b>阿凱</b>','阿德','葡萄'],looks:[undefined,undefined,{paint:look}],humans:[true,true,true,false]}
+  const record=JSON.parse(JSON.stringify(createRecord(config,race,new Date(),look,lineup)))
+  const read=parseRecord(record)
+  assert.deepEqual(lineupOf(read),lineup)
+  for(const players of ['x',{},{...record.players,me:4},{...record.players,me:1.5},{...record.players,names:['a']},{...record.players,names:['a','b','c','']},
+    {...record.players,names:['a','b','c',5]},{...record.players,humans:[1,1,1,1]}]){
+    const kept=parseRecord({...record,players})
+    assert.equal(kept.players,undefined)
+    assert.deepEqual(lineupOf(kept).names,names)
+    assert.equal(kept.results.length,4)
+  }
+  // A spectator has no car, and old records are the player in car 0.
+  const watched=parseRecord(JSON.parse(JSON.stringify(createRecord(config,race,new Date(),undefined,{...lineup,me:-1,looks:[]}))))
+  assert.deepEqual([lineupOf(watched).me,watched.look],[-1,undefined])
+  const old=createRecord(config,race)
+  assert.equal('players' in old,false)
+  assert.deepEqual(lineupOf(parseRecord(old)),soloLineup())
+})
