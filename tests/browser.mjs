@@ -120,7 +120,7 @@ try{
     },'data:image/png;base64,'+shot.toString('base64'))
     assert.ok(redPixels>500,'The red car should remain visible in a tall hangar')
     await page.setViewportSize(viewport)
-    assert.equal(await page.textContent('.specs dd'),'129.6 km/h')
+    assert.equal(await page.textContent('.specs dd'),'126.0 km/h')
     await page.click('.lens button:last-child')
     assert.equal(await page.textContent('.lens button:nth-child(2)'),'110%')
     await page.getByRole('button',{name:'外觀造型',exact:true}).click()

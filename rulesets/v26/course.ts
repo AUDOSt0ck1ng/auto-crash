@@ -1,4 +1,4 @@
-import {forest,lanes,radius,length,gap,runway,sample,progressScale} from './track.ts'
+import {forest,lanes,radius,length,half,straight,gap,runway,sample,progressScale} from './track.ts'
 
 // Everything the simulation and the scene need to know about a circuit. Distances are in metres:
 // d is race progress along the reference line, x the lateral offset from it.
@@ -17,11 +17,20 @@ export type PitLane={
   readonly box:number
   readonly boxes:readonly number[]
 }
+// A whole bend: where it starts, its length and mean radius along the reference line, the angle it
+// turns, and the side facing out of it (1 or -1). Divided bends are too narrow to drift in.
+export type Bend={
+  readonly start:number
+  readonly metres:number
+  readonly angle:number
+  readonly radius:number
+  readonly outward:number
+  readonly split:boolean
+  readonly last:boolean
+}
 export type Course={
   readonly id:string
   readonly length:number
-  // Drifting assumes the constant-radius half circles of the forest oval.
-  readonly drift:boolean
   // Share of a lap spent in bends, for estimating what worn tires cost.
   readonly bends:number
   readonly pit?:PitLane
@@ -29,6 +38,8 @@ export type Course={
   gap(d:number):number
   // Whether the road is divided here, with cars on either side of x=0 on separate roads.
   split(d:number):boolean
+  // The bend the car is in, or else the next one.
+  bend(d:number,x:number):Bend
   // Metres to the next bend. Zero or less inside one.
   runway(d:number,x:number):number
   // Radius under the car, and the tightest radius of the bend ahead.
@@ -55,11 +66,14 @@ function pitOffset(d:number){
   return {x:(laneCentre-joinLane)*t*t*(3-2*t),
     slope:(d-pitEntry<pitExit-d?1:-1)*(laneCentre-joinLane)*6*t*(1-t)/26}
 }
+const forestBends:readonly Bend[]=[0,half].map((from,i)=>({start:from+straight,metres:Math.PI*radius,angle:Math.PI,radius,
+  outward:1,split:false,last:i===1}))
 export const forestCourse:Course={
-  id:'forest-circuit',length,drift:true,gap,runway,bends:1-forest.straightFraction,
+  id:'forest-circuit',length,gap,runway,bends:1-forest.straightFraction,
   pit:{entry:pitEntry,exit:pitExit,metres:pitExit-pitEntry+3,lane:joinLane,join:joinLane,drive:-.4,box:4,
     boxes:[40,50,60,70].map(d=>d-pitEntry)},
   split:()=>false,
+  bend:d=>forestBends[((d%length)+length)%length<half?0:1],
   turnRadius:(_,x)=>radius+x,
   entryRadius:(_,x)=>radius+x,
   outward:()=>1,

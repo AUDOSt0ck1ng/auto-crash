@@ -159,7 +159,8 @@ test('parts are drawn evenly and stack up to a limit, side effects included',()=
     const config=solo(3,index,1,20)
     const race=new Race(config),[c]=race.cars
     const best=rollPart(index,1)
-    for(let i=0;i<20;i++)fitPart(c,index,{...best,bonus:p.max})
+    // The motor's small top speed bonus is the slowest to fill up.
+    for(let i=0;i<40;i++)fitPart(c,index,{...best,bonus:p.max})
     assert.equal(c.gear[p.stat],gearLimits[p.stat])
     for(const key of Object.keys(gearLimits))assert.ok(c.gear[key]<=gearLimits[key]&&c.gear[key]>=gearFloor.wear,key)
     assert.equal(c.pitParts.at(-1).effect,'已達上限')

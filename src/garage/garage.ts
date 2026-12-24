@@ -131,10 +131,13 @@ function updateGrid(){
     button.setAttribute('aria-pressed',String(i+1===carCount))
   })
 }
+// Parts give each model its own numbers, so the offered cards follow the chosen car.
+let updateParts=()=>{}
 export function switchModel(step:number){
   carModels[0]=modelIds[(modelIds.indexOf(carModels[0])+step+modelIds.length)%modelIds.length]
   carPickers()
   updateGrid()
+  updateParts()
 }
 // Keep the pack in view while each driver changes pace within its own lane.
 let cruiseTime=0
@@ -305,8 +308,12 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   function refresh(){
     go.disabled=true
     const raceSeed=seed()
-    cards.replaceChildren(...draw(seed()).map((index,slot)=>{
-      const p=rollPart(index,equipmentSeed(raceSeed,0)),button=document.createElement('button')
+    const offers=draw(seed()),roll=(index:number)=>rollPart(index,equipmentSeed(raceSeed,0),carModels[0])
+    updateParts=()=>offers.forEach((index,slot)=>{
+      cards.children[slot].querySelector('.partText')!.firstElementChild!.outerHTML=partText(roll(index))
+    })
+    cards.replaceChildren(...offers.map((index,slot)=>{
+      const p=roll(index),button=document.createElement('button')
       button.dataset.grade=String(p.grade)
       button.innerHTML=`<svg viewBox="0 0 40 40"><path d="${icons[index]}"/></svg><span class="partText">${partText(p)}</span>`
       if(slot===0)button.lastElementChild!.append(samples)

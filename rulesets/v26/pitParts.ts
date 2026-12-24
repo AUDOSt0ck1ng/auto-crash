@@ -1,4 +1,4 @@
-import {parts,rollPart,turbo} from './vehicles.ts'
+import {parts,rollPart,turbo,motorTopPct} from './vehicles.ts'
 import type {CarConfig,resolveCar} from './vehicles.ts'
 
 // Every pit stop fits one random part on top of the others until the finish. AI never plans for it.
@@ -17,6 +17,7 @@ function combine(gear:Gear,index:number,part:Part,share:number):Gear{
   const add=(key:keyof Gear,value:number)=>{next[key]=Math.min(gearLimits[key],next[key]+value*share)}
   add(stat,part.bonus)
   if(stat==='boost')add('turboTop',turbo.topPct)
+  if(stat==='accel')add('top',motorTopPct)
   add('penalty',part.penalty)
   add('wear',Math.round((part.wearRate-1)*100))
   next.wear=Math.max(gearFloor.wear,next.wear)
@@ -50,11 +51,11 @@ export function fitPart(c:Fitted,index:number,part:Part){
   c.pitParts.push({name:part.name,effect:describe(from,to)})
 }
 // Seeded by race, car and stop, so a replay draws the same parts.
-export function drawPart(seed:number,id:number,stop:number){
+export function drawPart(seed:number,id:number,stop:number,model=''){
   let x=(seed^Math.imul(id+1,0x45d9f3b)^Math.imul(stop+1,0x2545f491))>>>0
   x=Math.imul(x^(x>>>16),0x7feb352d)
   x=Math.imul(x^(x>>>15),0x846ca68b)
   x=(x^(x>>>16))>>>0
   const index=x%parts.length
-  return {index,part:rollPart(index,Math.imul(x,0x5bd1e995)>>>0)}
+  return {index,part:rollPart(index,Math.imul(x,0x5bd1e995)>>>0,model)}
 }
