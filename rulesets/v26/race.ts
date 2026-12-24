@@ -8,7 +8,7 @@ import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {checkChaos,teamOf} from './chaosSetup.ts'
 import {fullTuning,type ChaosTuning} from './chaosTuning.ts'
-import {dangerCost,fateRules,hold,tempt,touchDisasters,type Fate} from './disasters.ts'
+import {dangerCost,hold,tempt,touchDisasters,type Fate} from './disasters.ts'
 import {bumperRules,bumpRear,bumpSide,calm,coast,coasting} from './bumper.ts'
 import {forestPads,padCost,shove,strike,touchPads,type Pad} from './pads.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
@@ -513,16 +513,21 @@ function contact(a:Car,b:Car,race:Race){
   return race.contacts[pair]!==2
 }
 // Plan the next stop shortly before the lane, once enough road has shown how fast the tires wear.
-// Metres per second over a lap, to turn a leak into tire lost per metre.
-const averageSpeed=33
 function planPit(c:Car,race:Race){
   const {pit}=race.course
   if(c.accused)c.pitting=c.pitDecided=false
-  if(!pit || c.pit || c.accused || c.pitDecided || c.pitNext-c.d>pitRules.decide)return
+  if(!pit || c.pit || c.accused || c.pitNext-c.d>pitRules.decide)return
+  // Spikes send a car straight in, also if a knock made it forget. On the last lap new tires no longer pay.
+  if(c.leaking && !c.knock && !c.air && !c.rocket){
+    c.pitDecided=true
+    c.pitting=race.trackLength*race.laps-c.pitNext>=race.trackLength
+    return
+  }
+  if(c.pitDecided)return
   c.pitDecided=true
   const driven=c.d-c.serviceD
   if(driven<200)return
-  c.pitting=shouldPit(c.tire,Math.max(0,100-c.tire-c.torn)/driven+(c.leaking?fateRules.leak/averageSpeed:0),race.trackLength*race.laps-c.pitNext,race.course,c.freeStop?0:stopSeconds(c.model),
+  c.pitting=shouldPit(c.tire,Math.max(0,100-c.tire-c.torn)/driven,race.trackLength*race.laps-c.pitNext,race.course,c.freeStop?0:stopSeconds(c.model),
     c.model==='duck'?controlFactor(c.size,race.leakStep):1)
 }
 // Called once a car has passed the entry. A spinning, sliding or charging car misses it.

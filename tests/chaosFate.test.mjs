@@ -138,6 +138,19 @@ test('spikes cost fifty percent once and leak until the pits, without counting a
   assert.deepEqual([c.leaking,c.torn],[false,0])
   assert.ok(c.tire>99)
 })
+test('a leaking car heads for the pits at the next entry, also after a knock, but not on the last lap',()=>{
+  const near=(lap,state={})=>{
+    const race=new Race(setup('none',1,6)),[c]=race.cars,entry=lap*race.trackLength+race.course.pit.entry
+    for(const o of race.cars)Object.assign(o,{startTick:0,d:entry+150+o.id*20})
+    Object.assign(c,{d:entry-60,pitNext:entry,serviceD:entry-100,tire:95,leaking:true,v:20,...state})
+    race.step()
+    return c.pitting
+  }
+  assert.equal(near(2),true)
+  assert.equal(near(2,{pitDecided:true,pitting:false}),true)
+  assert.equal(near(5),false)
+  assert.equal(near(2,{leaking:false}),false)
+})
 test('spikes hit someone in most races but not everyone',()=>{
   let hit=0,rolls=0
   for(let seed=1;seed<=30;seed++){
