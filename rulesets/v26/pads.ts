@@ -8,7 +8,8 @@ type Car=Race['cars'][number]
 // either rams someone or slides into the wall of the next bend at `slide` m/s. Speeds in m/s.
 export const padRules={seconds:1.5,speed:56,accel:80,slide:9,halfWidth:1.7,
   // What the rusher keeps of its speed after hitting a car or the wall, and how hard that throws it.
-  hitKeep:.6,hitToss:9,wallKeep:.45,wallToss:20,
+  // Off the wall it shoots across the road at `wallSpeed` and back, like a pinball.
+  hitKeep:.6,hitToss:9,wallKeep:.45,wallToss:20,wallSpeed:24,
   // How much drivers want a pad with a rival up to `reach` metres ahead in its lane, or avoid it without one.
   want:30,look:30,reach:45} as const
 // d is metres into the lap.
@@ -31,7 +32,7 @@ export function touchPads(c:Car,race:Race){
   }
 }
 export function rush(c:Car,race:Race){
-  const {speed,accel,slide,wallKeep,wallToss}=padRules
+  const {speed,accel,slide,wallKeep,wallToss,wallSpeed}=padRules
   c.rocket--
   c.curve=race.runway(c)<=0
   c.v=c.target=Math.max(c.v,Math.min(speed,c.v+accel/hz))
@@ -42,8 +43,9 @@ export function rush(c:Car,race:Race){
     c.walls++
     c.wallTick=race.tick
     c.rocket=0
-    c.sideSpeed=-Math.sign(c.x)*slide
-    knock(c,true,wallToss)
+    c.sideSpeed=-Math.sign(c.x)*wallSpeed
+    knock(c,false,wallToss)
+    c.ricochet=true
   }
   c.d+=c.v/hz*race.course.progress(c.d,c.x)
   if(!c.rocket)c.aim=c.x

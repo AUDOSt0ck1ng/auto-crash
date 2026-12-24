@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Race,solo,hz} from '../src/game/race.ts'
 import {bumperRules,bumpSpeeds,knock} from '../rulesets/v26/bumper.ts'
 import {launch} from '../rulesets/v26/flight.ts'
+import {airHeight,tumble} from '../src/rendering/hitPose.ts'
 import {padRules} from '../rulesets/v26/pads.ts'
 import {lanes} from '../rulesets/v26/track.ts'
 import {drawGrid} from '../src/garage/gridDraw.ts'
@@ -198,7 +199,7 @@ test('a pad makes a car rush straight on, much faster than it can drive',()=>{
   lane.race.step()
   assert.equal(lane.a.rocket,0)
 })
-test('a car still rushing in a bend slides out into the wall',()=>{
+test('a car that rushes into the wall bounces between both walls without rolling or spinning',()=>{
   const {race,a}=rusher()
   race.pads=[{d:115,x:-1.6}]
   a.d=114.9
@@ -206,6 +207,21 @@ test('a car still rushing in a bend slides out into the wall',()=>{
   assert.equal(a.walls,1)
   assert.equal(a.rocket,0)
   assert.ok(a.knock>0 && a.v<35)
+  const sides=new Set([Math.sign(a.x)])
+  while(a.knock){
+    assert.deepEqual([airHeight(a),tumble(a)],[0,0])
+    const {walls}=a
+    race.step()
+    if(a.walls>walls)sides.add(Math.sign(a.x))
+  }
+  assert.equal(sides.size,2)
+  assert.ok(a.walls>=3)
+  assert.equal(a.spin,0)
+  // The next hit by a rival rolls it as usual.
+  Object.assign(a,{steady:0,grace:0})
+  knock(a,false,20)
+  while(a.knock>a.knockTicks/2)race.step()
+  assert.ok(airHeight(a)>1 && tumble(a)!==0)
 })
 test('a rushing car blasts whoever it hits far back, teammates too',()=>{
   for(const id of [4,1]){

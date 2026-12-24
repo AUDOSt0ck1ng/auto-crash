@@ -17,7 +17,7 @@ export const bumperRules={minRear:14,minSide:10.5,bounce:.85,cap:23,seconds:.7,a
   spinSeconds:.5,spinKeep:.5,
   // Seconds after the start before cars hit each other. Until then they only block.
   calm:3,
-  grace:1.5,steady:1,drag:3,wallBounce:.7,wallKeep:.95,
+  grace:1.5,steady:1,drag:3,wallBounce:.7,ricochetBounce:.9,wallKeep:.95,
   // How much drivers like a lane with a rival up to `reach` metres ahead.
   hunt:12,reach:25}
 
@@ -39,6 +39,7 @@ export function knock(c:Car,spin:boolean,toss:number=bumperRules.even){
   const {seconds,even,shortest,longest,hard}=bumperRules
   if(c.steady && !spin && toss<hard)return
   c.toss=toss
+  c.ricochet=false
   c.tossSide=c.sideSpeed<0?-1:1
   c.knock=c.knockTicks=Math.round(seconds*Math.min(longest,Math.max(shortest,toss/even))*hz)
   c.spinNext=spin
@@ -77,7 +78,7 @@ export function calm(race:Race){return race.chaos && race.tick<bumperRules.calm*
 export function coasting(c:Car){return c.knock>0||c.air>0||c.rocket>0}
 // Moves a thrown car. It follows the road but cannot steer, brake or pit.
 export function coast(c:Car,race:Race){
-  const {drag,wallBounce,wallKeep,spinSeconds,spinKeep,grace}=bumperRules
+  const {drag,wallBounce,ricochetBounce,wallKeep,spinSeconds,spinKeep,grace}=bumperRules
   c.pitting=c.braking=c.earlyBrake=c.boost=false
   c.vx=0
   if(c.air)return fly(c,race)
@@ -86,7 +87,7 @@ export function coast(c:Car,race:Race){
   if(Math.abs(c.x)>c.edge){
     c.x=Math.sign(c.x)*c.edge
     if(c.sideSpeed*c.x>0){
-      c.sideSpeed*=-wallBounce
+      c.sideSpeed*=-(c.ricochet?ricochetBounce:wallBounce)
       c.v*=wallKeep
       c.walls++
       c.wallTick=race.tick

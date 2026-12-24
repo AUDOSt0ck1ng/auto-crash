@@ -17,7 +17,8 @@ import {currentTrack} from '../game/track'
 import {forestCourse,type Course} from '../../rulesets/v26/course'
 import {portCourse} from '../../rulesets/v26/portCourse'
 import {buildMap} from './maps'
-import {airHeight,chaosScene,shake,tumble} from './chaosScene'
+import {chaosScene} from './chaosScene'
+import {airHeight,shake,tumble} from './hitPose.ts'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,antialias:true})

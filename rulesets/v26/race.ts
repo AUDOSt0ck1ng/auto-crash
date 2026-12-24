@@ -94,6 +94,8 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     toss:0,tossSide:1,knockTicks:0,
     // Chaos only: the car that hit this one last, and ticks left of a rush from a pad.
     hitBy:-1,rocket:0,
+    // Chaos only: bouncing between the walls after a crash of its own, so it stays on its wheels.
+    ricochet:false,
     // Chaos only, in ticks: sliding out of control, safe from another spin, safe from another knock, airborne.
     knock:0,steady:0,spinNext:false,grace:0,air:0,
     airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,retired:false,
