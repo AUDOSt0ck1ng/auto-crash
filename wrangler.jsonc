@@ -3,6 +3,9 @@
   "name": "auto-crash",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-17",
+  // Only the public site reaches it (worker/site), so it has no address of its own.
+  "workers_dev": false,
+  "preview_urls": false,
   "assets": {"directory": "./dist"},
   "durable_objects": {"bindings": [{"name": "ROOMS", "class_name": "RoomServer"}]},
   // Only the SQLite kind is free.
