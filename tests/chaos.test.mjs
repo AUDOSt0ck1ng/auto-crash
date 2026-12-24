@@ -199,6 +199,28 @@ test('a pad makes a car rush straight on, much faster than it can drive',()=>{
   lane.race.step()
   assert.equal(lane.a.rocket,0)
 })
+test('a car knocked or shoved onto a pad rushes too, once per pass',()=>{
+  // Thrown over it from behind.
+  const thrown=rusher()
+  knock(thrown.a,true,20)
+  thrown.race.step()
+  assert.ok(thrown.a.rocket>0)
+  assert.deepEqual([thrown.a.knock,thrown.a.spinNext],[0,false])
+  // Shoved in from the side, already past the middle of the pad.
+  const shoved=rusher({d:41,x:1.6,aim:1.6,v:10,sideSpeed:-14})
+  knock(shoved.a,false,14)
+  for(let i=0;i<20 && !shoved.a.rocket;i++)shoved.race.step()
+  assert.ok(shoved.a.rocket>0)
+  // Stopped on the pad: the same pass does not set it off again.
+  Object.assign(shoved.a,{rocket:0,d:41,v:5})
+  shoved.race.step()
+  assert.equal(shoved.a.rocket,0)
+  // Blasted back behind it, it can.
+  launch(shoved.a,shoved.race)
+  Object.assign(shoved.a,{air:0,d:39.9,x:-1.6,aim:-1.6,v:30})
+  shoved.race.step()
+  assert.ok(shoved.a.rocket>0)
+})
 test('a car that rushes into the wall bounces between both walls without rolling or spinning',()=>{
   const {race,a}=rusher()
   race.pads=[{d:115,x:-1.6}]

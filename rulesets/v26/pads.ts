@@ -6,7 +6,7 @@ import {teamOf} from './chaosSetup.ts'
 type Car=Race['cars'][number]
 // Forced acceleration. A car that touches a pad rushes on for `seconds` without steering or brakes, so it
 // either rams someone or slides into the wall of the next bend at `slide` m/s. Speeds in m/s.
-export const padRules={seconds:1.5,speed:56,accel:80,slide:9,halfWidth:1.7,
+export const padRules={seconds:1.5,speed:56,accel:80,slide:9,halfWidth:1.7,halfLength:3,
   // What the rusher keeps of its speed after hitting a car or the wall, and how hard that throws it.
   // Off the wall it shoots across the road at `wallSpeed` and back, like a pinball.
   hitKeep:.6,hitToss:9,wallKeep:.45,wallToss:20,wallSpeed:24,
@@ -18,15 +18,19 @@ export type Pad=Readonly<{d:number,x:number}>
 // landings never reaches back over the line.
 export const forestPads:readonly Pad[]=[{d:100,x:1.6},{d:262,x:-1.6},{d:345,x:1.6}]
 
+// Anywhere on a pad counts, also for a car that was knocked or shoved onto it.
 export function touchPads(c:Car,race:Race){
-  if(c.air||c.pit||c.knock||c.rocket)return
-  const length=race.trackLength
+  if(c.air||c.pit||c.rocket)return
   for(const pad of race.pads){
-    const next=pad.d+Math.ceil((c.oldD-pad.d)/length)*length
-    if(next>=c.d || Math.abs(c.x-pad.x)>=padRules.halfWidth)continue
+    const past=race.gap(c.d-pad.d)
+    if(Math.abs(past)>padRules.halfLength || Math.abs(c.x-pad.x)>=padRules.halfWidth)continue
+    // Once per pass, or a car stopped on the pad would keep setting it off.
+    const pass=Math.round(c.d-past)
+    if(c.padPass===pass)return
+    c.padPass=pass
     c.rocket=Math.round(padRules.seconds*hz)
-    c.drifting=c.skidding=false
-    c.slip=c.spin=c.recovery=c.kick=c.vx=c.sideSpeed=0
+    c.drifting=c.skidding=c.spinNext=c.ricochet=false
+    c.knock=c.slip=c.spin=c.recovery=c.kick=c.vx=c.sideSpeed=0
     race.events.emit('OnRush',race.tick,{carId:c.id})
     return
   }

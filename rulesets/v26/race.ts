@@ -93,7 +93,8 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     // (1 or -1), and for how many ticks.
     toss:0,tossSide:1,knockTicks:0,
     // Chaos only: the car that hit this one last, and ticks left of a rush from a pad.
-    hitBy:-1,rocket:0,
+    // padPass is where the last pad it used lies, in metres since the start.
+    hitBy:-1,rocket:0,padPass:-1,
     // Chaos only: bouncing between the walls after a crash of its own, so it stays on its wheels.
     ricochet:false,
     // Chaos only, in ticks: sliding out of control, safe from another spin, safe from another knock, airborne.

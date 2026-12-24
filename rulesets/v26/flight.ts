@@ -23,6 +23,8 @@ export function launch(c:Car,race:Race,short=false){
   c.airFromX=c.x
   c.airToX=lanes[Math.floor(rng()*lanes.length)]
   c.drifting=c.skidding=c.spinNext=false
+  // It may cross the same pad again on its way back up.
+  c.padPass=-1
   c.rocket=c.slip=c.spin=c.recovery=c.knock=c.kick=c.vx=c.sideSpeed=c.impact=0
   if(!short)race.events.emit('OnLaunch',race.tick,{carId:c.id,...c.hitBy<0?{}:{byId:c.hitBy}})
 }
