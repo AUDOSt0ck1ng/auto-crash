@@ -20,7 +20,7 @@ test('preview matches mounted parts for players and opponents',()=>{
     for(const car of cfg.cars)car.skill='dash'
     const race=new Race(JSON.parse(JSON.stringify(cfg)))
     for(const c of race.cars){
-      const p=rollPart(c.part,equipmentSeed(seed,c.id))
+      const p=rollPart(c.part,equipmentSeed(seed,c.id),c.model)
       assert.deepEqual(c.spec.equipment,p)
       const stat=parts[c.part].stat
       assert.equal(c.spec[stat],({top:39,turn:22,accel:12,boost:1})[stat]*(1+p.bonus/100))
@@ -29,17 +29,17 @@ test('preview matches mounted parts for players and opponents',()=>{
   }
 })
 test('all integer bonuses and independent banana tradeoffs are reachable',()=>{
-  const ranges=[[9,17],[11,17],[80,115],[20,30],[50,80]]
+  const ranges=[[10,18],[9,14],[90,125],[20,30],[40,65]]
   ranges.forEach(([min,max],index)=>{
     const values=new Set()
     for(let seed=0;seed<20000;seed++){
       const p=rollPart(index,seed)
       assert.ok(p.bonus>=min && p.bonus<=max)
-      if(index===3)assert.ok(p.penalty>=8 && p.penalty<=14)
-      if(index===0)assert.equal(p.grade,[11,14,15,17,18].findIndex(v=>p.bonus<v))
+      if(index===3)assert.ok(p.penalty>=7 && p.penalty<=11)
+      if(index===0)assert.equal(p.grade,[12,15,16,18,19].findIndex(v=>p.bonus<v))
       values.add(p.bonus+'/'+p.penalty)
     }
-    assert.equal(values.size,(max-min+1)*(index===3?7:1))
+    assert.equal(values.size,(max-min+1)*(index===3?5:1))
   })
 })
 test('seeded drafts and replay after JSON transport',()=>{
@@ -69,7 +69,7 @@ test('legacy parts retain their finish times and periodic turbo',()=>{
   })
   assert.equal(new Set(times).size,5)
 })
-test('turbo boosts power and top speed for 2.5 seconds after exiting a bend',()=>{
+test('turbo boosts power and top speed for 3.5 seconds after exiting a bend',()=>{
   const r=new Race(solo(11,4,2)),c=r.cars[0]
   let ticks=0
   while(!r.done){
@@ -83,7 +83,7 @@ test('turbo boosts power and top speed for 2.5 seconds after exiting a bend',()=
     if(c.boost)ticks++
     else if(ticks)break
   }
-  assert.equal(ticks,2.5*hz)
+  assert.equal(ticks,3.5*hz)
 })
 // Hand-placed scenarios start every car together, ignoring the lane stagger.
 function staged(config){
@@ -630,7 +630,7 @@ test('drift choice respects actual corner speed, tire reserve, traffic and repla
     race.step()
     return {race,car}
   }
-  for(const options of [{model:'agile'},{part:1},{tire:30},{blocked:true},{legacy:true},{v:20}]){
+  for(const options of [{model:'agile'},{part:1},{tire:9},{blocked:true},{legacy:true},{v:20}]){
     assert.equal(enter(options).car.drifting,false,JSON.stringify(options))
   }
   const last={d:length*laps-half+straight+.1,tire:8,v:19}

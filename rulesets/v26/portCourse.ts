@@ -1,6 +1,6 @@
 import {industrialLoop as map,bridgeProfile} from './industrialLoop.ts'
 import {plateauProfile} from './industrialTerrain.ts'
-import type {Course} from './course.ts'
+import type {Bend,Course} from './course.ts'
 
 const r=map.roads
 const grid=30
@@ -83,15 +83,37 @@ const upper=makeProfile(1),middle=makeProfile(-1)
 export function portProfile(d:number,x:number){
   return (x<0?middle:upper)[Math.floor(lapDistance(d))]
 }
+function listBends(table:ReturnType<typeof makeProfile>):Bend[]{
+  const bends:Bend[]=[]
+  for(let start=0;start<table.length;start++){
+    if(table[start].runway)continue
+    let end=start,turn=0,metres=0,split=false
+    for(;end<table.length&&!table[end].runway;end++){
+      const {curvature,scale}=table[end]
+      turn+=curvature/scale
+      metres+=1/scale
+      split||=splitAt(end)
+    }
+    bends.push({start,metres:end-start,angle:Math.abs(turn),radius:metres/Math.abs(turn),
+      outward:-Math.sign(turn),split:split||splitAt(end),last:false})
+    start=end
+  }
+  return bends.map((bend,i)=>({...bend,last:i===bends.length-1}))
+}
+const upperBends=listBends(upper),middleBends=listBends(middle)
 function radiusAt(curvature:number,offset:number){
   return Math.max(6,1/Math.abs(curvature||.001)-Math.sign(curvature)*offset)
 }
 export const portCourse:Course={
-  id:'industrial-a',length:portLength,drift:false,pose,
+  id:'industrial-a',length:portLength,pose,
   bends:[...upper,...middle].filter(p=>!p.runway).length/(upper.length+middle.length),
   pit:{entry:pitEntry,exit:pitExit,metres:r.pit.length,lane:4.8,join:0,drive:-1.8,box:2,boxes:[222,214,206,198].map(boxAt)},
   gap:d=>d-Math.round(d/portLength)*portLength,
   split:splitAt,
+  bend(d,x){
+    const local=lapDistance(d),bends=x<0?middleBends:upperBends
+    return bends.find(b=>local<b.start+b.metres)??bends[0]
+  },
   runway:(d,x)=>portProfile(d,x).runway,
   turnRadius(d,x){const p=portProfile(d,x);return radiusAt(p.curvature,x-p.shift)},
   entryRadius(d,x){const p=portProfile(d,x);return radiusAt(p.bend,x-p.shift)},

@@ -18,6 +18,7 @@ export function liveStatus(c:Car,race:Race){
   }
   if(c.pit)add(c.pit==='stop'?'補胎中 '+seconds(c.pitLeft):c.pit==='in'?'進站':'出站','gain')
   else if(c.pitting)add('準備進站','gain')
+  for(const part of c.pitParts??[])add('加裝 '+part.name+' · '+part.effect,'model')
   add(c.curve?'過彎':'直線')
   if(Math.abs(c.vx)>.5)add(c.vx<0?'往內線':'往外線')
   if(c.model==='growth')add('成長 '+percent(c.growth),'model')

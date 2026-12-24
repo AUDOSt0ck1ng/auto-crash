@@ -110,6 +110,28 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
     return {sprite,origin:new V(),born:-Infinity,side:1,opacity:0}
   })
   let last=-Infinity, next=0
+  const inverse=new T.Quaternion(),turn=new T.Euler(0,0,0,'YXZ')
+  // Follow the real road back from the car, since its bends vary in radius, direction and slope.
+  function portMarks(c:Race['cars'][number]){
+    root.updateMatrixWorld()
+    inverse.copy(root.quaternion).invert()
+    marks.count=0
+    const bend=course.bend(c.d,c.x),distance=c.curve?c.d%course.length-bend.start:12
+    const drift=c.drifting?bend.outward*.03:c.sideSpeed/Math.max(10,c.v)
+    for(let j=1;j<=16&&j<=distance;j++){
+      let x=c.x-drift*j
+      if(x*c.x<0&&course.split(c.d))x=c.x
+      const p=pose(c.d-j*course.progress(c.d,c.x),x)
+      stamp.quaternion.setFromEuler(turn.set(-p.pitch,p.yaw,0)).premultiply(inverse)
+      root.worldToLocal(p.pos)
+      for(const side of [-1,1]){
+        stamp.position.set(side,.08,0).applyQuaternion(stamp.quaternion).add(p.pos)
+        stamp.updateMatrix()
+        marks.setMatrixAt(marks.count++,stamp.matrix)
+      }
+    }
+    marks.instanceMatrix.needsUpdate=true
+  }
   return (c:Race['cars'][number]|null,tick:number)=>{
     marks.visible=!!c && (c.drifting || c.skidding)
     if(!c || tick<last){
@@ -146,7 +168,8 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
     }
     if(!marks.visible)return
     marks.count=0
-    const distance=port?0:c.curve?-runway(c.d):12
+    if(port){portMarks(c);return}
+    const distance=c.curve?-runway(c.d):12
     for(const side of [-1,1]){
       for(let j=0;j<16 && j<distance;j++){
         const a=c.curve?(j+1)/radius:0
@@ -472,8 +495,10 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     root.position.copy(pos)
     root.rotation.set(-pitch,yaw,0,'YXZ')
     const chassis=cars[i].chassis
-    const yawOffset=c.skidding ? -.55*c.slip+.06*Math.sin(time*24)
-      : c.drifting ? -.38 : Math.atan2(c.vx,Math.max(20,c.v))
+    // Lean and slide away from the bend the car is in, whichever way it turns.
+    const outward=c.curve&&course.outward(c.d,c.x)||1
+    const yawOffset=c.skidding ? -.55*c.slip*outward+.06*Math.sin(time*24)
+      : c.drifting ? -.38*outward : Math.atan2(c.vx,Math.max(20,c.v))
     chassis.rotation.y=c.spin ? Math.PI*2*c.spin/hz : T.MathUtils.damp(chassis.rotation.y,yawOffset,12,dt)
     cars[i].trail(c,race.tick)
     const motion=vehicleDynamics[modelLooks[c.model].body]
@@ -481,7 +506,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
       +motion.wallLift*Math.max(0,1-(race.tick-c.wallTick)/motion.wallTicks)
       +motion.impactLift*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
     cars[i].shadow.lift(body.position.y)
-    body.rotation.z=T.MathUtils.damp(body.rotation.z,(port?c.curve:isBend(c.d))?motion.roll:0,motion.rollDamping,dt)
+    body.rotation.z=T.MathUtils.damp(body.rotation.z,(port?c.curve:isBend(c.d))?motion.roll*outward:0,motion.rollDamping,dt)
     const dash=c.dashLeft && !race.done && !Number.isFinite(c.time)
       ? T.MathUtils.smoothstep(Math.min(race.dashDuration-c.dashLeft,c.dashLeft)/hz,0,.18):0
     cars[i].dash.draw(dash,time)

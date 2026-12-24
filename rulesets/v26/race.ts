@@ -3,6 +3,7 @@ import type {Course} from './course.ts'
 import {gravity} from './gravity.ts'
 import {plainSpec} from './skillBalance.ts'
 import {pitRules,pitLine,shouldPit,stopSeconds} from './pit.ts'
+import {drawPart,fitPart,startGear,type PitPart} from './pitParts.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
@@ -55,7 +56,7 @@ const boxes:Record<CarConfig['model'],Readonly<{width:number,length:number}>>={
   standard:standardBox,duck:standardBox,agile:agileBox,jeep:jeepBox,growth:growthRules.box,motorcycle:Object.freeze({width:1.2,length:3.1})
 }
 function vehicle(config:CarConfig,id:number,slot:number,distance:number){
-  const base=plainSpec(resolveCar(config),config,distance)
+  const stock=resolveCar(config),base=plainSpec(stock,config,distance)
   const stages=config.model==='growth'?Array.from({length:101},(_,percent)=>{
     const growth=percent/100
     const loss=1-growthRules.lossReduction*growth
@@ -71,7 +72,7 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number){
     get box():typeof box{return shrinking?duckBoxes.get(this.size)!:box},
     get edge():number{return forest.edge-(this.box.width-standardBox.width)/2},
     growth:stages?.[0].growth??0,spec:stages?.[0].spec??base,stages,
-    model:config.model,part:config.part,id,d:0,v:0,time:Infinity,boost:false,boostLeft:0,target:0,acceleration:0,curve:false,drifting:false,drifts:0,slideStart:0,
+    model:config.model,part:config.part,id,d:0,v:0,time:Infinity,boost:false,boostLeft:0,target:0,acceleration:0,curve:false,drifting:false,drifts:0,slideStart:0,slideFrom:0,
     skidding:false,slip:0,sideSpeed:0,spin:0,recovery:0,wallTick:-hz,slips:0,slipTicks:0,spins:0,walls:0,emptyLap:0,
     demand:0,capacity:0,braking:false,earlyBrake:false,
     startTick:startTicks[slot],rearImpact:false,...freshTires(),
@@ -80,6 +81,7 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number){
     warp:config.skill==='warp',charge:0,warpHits:0,warpUses:0,warpBonus:0,jumpCount:0,nextWarpLap:2,jumpTick:-1,jumpSeconds:0,entryD:0,entryX:0,exitD:0,exitX:0,
     // pit: on the way in, stopped, on the way out. pitNext is the progress of the next entry.
     pit:'' as ''|'in'|'stop'|'out',pitting:false,pitDecided:false,pitNext:0,pitFrom:0,pitBox:0,pitLeft:0,pits:0,serviceD:0,airHits:0,
+    gear:startGear(config,stock.equipment),pitParts:[] as PitPart[],
     branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
 type Car=ReturnType<typeof vehicle>
@@ -265,31 +267,36 @@ function updateGrip(c:Car,race:Race,grip:number,braking:boolean,lateral:number){
 }
 function chooseDrift(c:Car,field:Car[],race:Race){
   if(c.spec.awd)return false
-  const finalBend=isFinalBend(c.d,race.laps)
-  if(c.impact || (!finalBend && c.tire<35) || c.x+slide>c.edge || Math.abs(c.aim-c.x)>.35)return false
+  const bend=race.course.bend(c.d,c.x),lastLap=c.d>=race.trackLength*(race.laps-1)
+  if(bend.split)return false
+  const finalBend=lastLap && bend.last,out=bend.outward*c.x
+  // Nearly bare tires only slide for the finish.
+  if(c.impact || (!finalBend && c.tire<10) || out+slide>c.edge || Math.abs(c.aim-c.x)>.35)return false
   if(c.skidding || c.recovery)return false
-  const load=c.v**2/(radius+c.x)/gripCapacity(c,tireFactors(c.tire,c.temperature).grip)
-  if(load>1.12+risk(c,race)*.55)return false
+  const load=c.v**2/race.course.entryRadius(c.d,c.x)/gripCapacity(c,tireFactors(c.tire,c.temperature).grip)
+  if(load>1.6+risk(c,race)*.55)return false
   const turn=finalBend?tireFactors(c.tire,c.temperature).turn:1
   const grip=c.spec.turn*turn, speed=Math.min(c.v,slideSpeed(c)*turn)
   if(speed<=grip)return false
-  const saved=Math.PI*((radius+c.x)/grip-(radius+c.x+slide/2)/speed)
-  const chasing=c.d>=length*(race.laps-1) && field.some(o=>o.d>c.d)
-  const reserve=finalBend ? 0 : (chasing?.04:.1)+Math.max(0,80-c.tire)*.007
+  const saved=bend.angle*((bend.radius+out)/grip-(bend.radius+out+slide/2)/speed)
+  const chasing=lastLap && field.some(o=>o.d>c.d)
+  const reserve=finalBend ? 0 : chasing?.04:.1
   if(saved<=reserve)return false
-  return !field.some(o=>o!==c && !o.pit && o.x>c.x-separation(c,o) && o.x<c.x+slide+separation(c,o) &&
-    Math.abs(gap(o.d-c.d))<9+Math.abs(o.v-c.v)*.6)
+  return !field.some(o=>o!==c && !o.pit && bend.outward*o.x>out-separation(c,o) && bend.outward*o.x<out+slide+separation(c,o) &&
+    Math.abs(race.gap(o.d-c.d))<9+Math.abs(o.v-c.v)*.6)
 }
 function steer(c:Car,field:Car[],race:Race){
   if(c.drifting || c.skidding)return
   if(c.impact>0 || Math.abs(c.x-c.aim)>.35)return
   let best=Infinity
   const inside=race.runway(c)<58
+  // Pull towards the inside of the bend, in proportion to how far it turns.
+  const bend=race.course.bend(c.d,c.x),pull=bend.outward*Math.min(1,bend.angle/Math.PI)
   for(const lane of lanes){
     if(race.course.split(c.d)&&lane*c.x<0)continue
     const move=Math.abs(lane-c.x)
     if(move>3.6)continue
-    let cost=move*.32+(inside?lane:Math.abs(lane)*.45)
+    let cost=move*.32+(inside?lane*pull:Math.abs(lane)*.45)
     if(c.pitting)cost+=6*Math.abs(lane-race.course.pit!.lane)
     for(const other of field){
       if(other===c || Math.abs(other.x-lane)>=Math.min(slide-1e-7,separation(c,other)+.35))continue
@@ -465,7 +472,8 @@ function planPit(c:Car,race:Race){
   c.pitDecided=true
   const driven=c.d-c.serviceD
   if(driven<200)return
-  c.pitting=shouldPit(c.tire,(100-c.tire)/driven,race.trackLength*race.laps-c.pitNext,race.course,stopSeconds(c.model))
+  c.pitting=shouldPit(c.tire,(100-c.tire)/driven,race.trackLength*race.laps-c.pitNext,race.course,stopSeconds(c.model),
+    c.model==='duck'?controlFactor(c.size,race.leakStep):1)
 }
 // Called once a car has passed the entry. A spinning, sliding or charging car misses it.
 function passPit(c:Car,race:Race){
@@ -507,6 +515,9 @@ function drivePit(c:Car,race:Race){
       Object.assign(c,freshTires())
       c.airHits=c.hits
       c.serviceD=c.d
+      const {index,part}=drawPart(race.seed,c.id,c.pits,c.model)
+      fitPart(c,index,part)
+      race.events.emit('OnPitPart',race.tick,{carId:c.id,part:part.name})
       c.pits++
       // The stop also refills the skill: a full dash, or one jump on top of the regular ones.
       if(c.dash)c.energy=dashRules.cap
@@ -625,12 +636,16 @@ export class Race {
       if(c.pit)continue
       const bend=this.runway(c)<=0
       if(!bend || c.impact)c.drifting=false
-      else if(course.drift && !c.curve && chooseDrift(c,field,this)){
+      else if(!c.curve && chooseDrift(c,field,this)){
         c.drifting=true
         c.drifts++
         c.slideStart=c.x
+        c.slideFrom=c.d
       }
-      if(c.drifting)c.aim=c.slideStart-slide*runway(c.d)/(Math.PI*radius)
+      if(c.drifting){
+        const {outward,metres}=course.bend(c.d,c.x)
+        c.aim=c.slideStart+outward*slide*Math.min(1,(c.d-c.slideFrom)/metres)
+      }
     }
     if(this.tick%30===0){
       // Cars still waiting on the staggered grid occupy their lanes too.
@@ -680,7 +695,7 @@ export class Race {
         c.boost=c.boostLeft>0
         if(c.boost)c.boostLeft--
       }
-      const turboTop=1+turbo.topPct/100
+      const turboTop=1+c.gear.turboTop/100
       const turboPower=c.boost?base.boost:1
       const drive=c.dashLeft?1:1-base.lanePenalty*Math.abs(c.vx)/lateral
       // Deflation limits sustainable speed independently of collision penalties.
@@ -691,7 +706,7 @@ export class Race {
       // change in net push. Cars with little power for their weight feel it most. Bends are limited by grip instead.
       const climb=Math.sqrt(Math.max(.25,1+pull/acceleration)),step=gravity.settle/hz
       c.climb+=Math.max(-step,Math.min(step,climb-c.climb))
-      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top*c.climb)*control*(c.boost?turboTop:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)*(c.charge?1-warpRules.slow:1)
+      c.target=(c.curve?(c.drifting?slideSpeed(c):base.turn)*tire.turn:base.top*c.climb)*control*(c.boost&&!c.curve?turboTop:1)*drive*(1+wake.speed*c.draft)*(c.dashLeft?this.dashSpeed:1)*(c.charge?1-warpRules.slow:1)
       c.earlyBrake=!c.dashLeft && c.v>approach
       if(!c.dashLeft)c.target=Math.min(c.target,approach)
       updateGrip(c,this,tire.grip,c.v-c.target>=stopping/hz,lateral)

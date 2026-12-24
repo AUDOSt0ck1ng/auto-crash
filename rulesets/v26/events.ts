@@ -12,6 +12,8 @@ type Payloads = {
   OnEnterSlipstream: {carId:number}
   OnFinalLap: {carId:number}
   OnPitEnter: {carId:number}
+  // The part drawn at this stop, by name.
+  OnPitPart: {carId:number,part:string}
   OnPitExit: {carId:number}
 }
 export type RaceEventName = keyof Payloads

@@ -4,6 +4,9 @@ import {Race,solo,hz} from '../src/game/race.ts'
 import {forestCourse} from '../rulesets/v26/course.ts'
 import {portCourse} from '../rulesets/v26/portCourse.ts'
 import {pitRules,shouldPit,pitLine} from '../rulesets/v26/pit.ts'
+import {drawPart,fitPart,gearLimits,gearFloor} from '../rulesets/v26/pitParts.ts'
+import {controlFactor} from '../rulesets/v26/race.ts'
+import {parts,rollPart} from '../rulesets/v26/vehicles.ts'
 
 // One lap in, just before the lane, with the given tire.
 function approach({track,tire=10,laps=20,count=1}={}){
@@ -111,4 +114,65 @@ test('a stop refills the skill without using up the regular jumps',()=>{
     assert.equal(c.warpBonus,0)
     assert.equal(c.nextWarpLap,11)
   }
+})
+test('a leaking duck stops for air once the lost speed costs more than the stop',()=>{
+  const lap=portCourse.length,wear=20/lap,stop=pitRules.duckSeconds
+  const flat=controlFactor(.4)
+  assert.equal(shouldPit(95,wear,6*lap,portCourse,stop),false)
+  assert.equal(shouldPit(95,wear,6*lap,portCourse,stop,controlFactor(1)),false)
+  assert.equal(shouldPit(95,wear,6*lap,portCourse,stop,flat),true)
+  assert.equal(shouldPit(95,wear,100,portCourse,stop,flat),false)
+  // The same healthy tires: only the leaking duck turns in.
+  for(const [model,size,stops] of [['duck',.4,1],['duck',1,0],['standard',1,0]]){
+    const config=solo(3,0,1,20)
+    config.cars[0].model=model
+    const race=new Race(config),[c]=race.cars,next=race.course.pit.entry+race.trackLength
+    Object.assign(c,{startTick:0,d:next-100,pitNext:next,serviceD:next-1000,v:20,tire:98,x:4.8,aim:4.8,size,hits:size<1?14:0})
+    while(c.d<next+race.trackLength/2)race.step()
+    assert.equal(c.pits,stops,model+' '+size)
+  }
+})
+test('every stop fits one random part at half strength, the same one on each replay',()=>{
+  const run=()=>{
+    const race=approach({track:'industrial-a'}),[c]=race.cars,before=c.spec,drawn=[]
+    race.events.on('OnPitPart',e=>drawn.push(e))
+    while(!c.pits)race.step()
+    return {c,before,drawn}
+  }
+  const a=run(),b=run()
+  assert.equal(a.drawn.length,1)
+  assert.deepEqual(a.drawn,b.drawn)
+  assert.deepEqual(a.c.pitParts,b.c.pitParts)
+  const {index,part}=drawPart(3,0,0)
+  assert.equal(a.drawn[0].part,part.name)
+  assert.equal(a.c.pitParts[0].name,part.name)
+  const stat=parts[index].stat,key={accel:'power'}[stat]??stat
+  assert.ok(a.c.spec[key]>a.before[key])
+  // The part chosen in the garage stays on the car.
+  assert.equal(a.c.spec.equipment.name,a.before.equipment.name)
+})
+test('parts are drawn evenly and stack up to a limit, side effects included',()=>{
+  const count=parts.map(()=>0)
+  for(let seed=0;seed<4000;seed++)count[drawPart(seed,seed%4,seed%3).index]++
+  for(const n of count)assert.ok(Math.abs(n/4000-.2)<.03,String(count))
+  for(const [index,p] of parts.entries()){
+    const config=solo(3,index,1,20)
+    const race=new Race(config),[c]=race.cars
+    const best=rollPart(index,1)
+    // The motor's small top speed bonus is the slowest to fill up.
+    for(let i=0;i<40;i++)fitPart(c,index,{...best,bonus:p.max})
+    assert.equal(c.gear[p.stat],gearLimits[p.stat])
+    for(const key of Object.keys(gearLimits))assert.ok(c.gear[key]<=gearLimits[key]&&c.gear[key]>=gearFloor.wear,key)
+    assert.equal(c.pitParts.at(-1).effect,'已達上限')
+    // A limit below the best single part would cut parts chosen in the garage.
+    assert.ok(gearLimits[p.stat]>=p.max)
+  }
+})
+test('a growing car keeps its extra parts through later stages',()=>{
+  const config=solo(3,0,1,10)
+  config.cars[0].model='growth'
+  const race=new Race(config),[c]=race.cars,last=c.stages.at(-1).spec.top
+  fitPart(c,0,{...rollPart(0,1),bonus:10})
+  assert.ok(c.stages.at(-1).spec.top>last)
+  assert.equal(c.spec,c.stages[0].spec)
 })
