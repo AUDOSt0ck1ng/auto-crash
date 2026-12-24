@@ -7,7 +7,7 @@ import {drawPart,fitPart,startGear,type PitPart} from './pitParts.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {checkChaos,teamOf,finishWindow} from './chaosSetup.ts'
-import {bumperRules,bumpRear,bumpSide,coast,coasting} from './bumper.ts'
+import {bumperRules,bumpRear,bumpSide,calm,coast,coasting} from './bumper.ts'
 import {forestSprings,touchSprings,type Spring} from './springs.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
@@ -318,7 +318,7 @@ function steer(c:Car,field:Car[],race:Race){
       if(race.separated(c,other))continue
       const ahead=race.gap(other.d-c.d)
       const clearance=longitudinalGap(c,other)
-      if(race.chaos && teamOf(c.id)!==teamOf(other.id) && ahead>0 && ahead<bumperRules.reach){cost-=bumperRules.hunt;continue}
+      if(race.chaos && !calm(race) && teamOf(c.id)!==teamOf(other.id) && ahead>0 && ahead<bumperRules.reach){cost-=bumperRules.hunt;continue}
       // Ram a rival charging a portal while it can still be reached before the jump.
       // Hitting a charging car costs the rammer nothing.
       if(other.charge && !c.charge && ahead>-clearance &&
@@ -402,9 +402,10 @@ function contact(a:Car,b:Car,race:Race){
   }
   if(race.contacts[pair]===2)return false
   // Chaos counts one hit per contact until the cars part, so a thrown car can hit the next one at once.
-  const fresh=!race.contacts[pair] && (race.chaos || (!a.impact && !b.impact) || !!a.charge || !!b.charge)
+  // Cars touching when the calm start ends have to part before they can hit each other.
+  const fresh=!race.contacts[pair] && !calm(race) && (race.chaos || (!a.impact && !b.impact) || !!a.charge || !!b.charge)
   const rearImpact=Math.abs(race.gap(b.oldD-a.oldD))>=clearance-1e-6
-  if(fresh && race.chaos)race.contacts[pair]=1
+  if(race.chaos)race.contacts[pair]=1
   const passThrough=rearImpact && (distance>0?b:a).charge>0
   if(duck && fresh){
     const sequence=++race.encounters[pair]

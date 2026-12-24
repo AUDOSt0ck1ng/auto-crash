@@ -40,6 +40,21 @@ test('the back row sets off one second after the front row',()=>{
   const {cars}=new Race(setup())
   for(let i=0;i<4;i++)assert.equal(cars[i+4].startTick-cars[i].startTick,hz)
 })
+test('nobody is hit in the first three seconds, then the bumping starts',()=>{
+  let later=0
+  for(let seed=1;seed<=30;seed++){
+    const config=chaosConfig(seed*7919,2,{model:modelIds[seed%6],part:seed%5})
+    config.grid=drawGrid(config.seed,8).grid
+    const race=new Race(config)
+    while(race.tick<3*hz){
+      race.step()
+      assert.ok(race.cars.every(c=>!c.hits && !c.knock),`seed ${seed} at ${race.tick/hz}`)
+    }
+    while(race.tick<10*hz)race.step()
+    later+=race.cars.reduce((sum,c)=>sum+c.hits,0)
+  }
+  assert.ok(later>30)
+})
 test('invalid chaos settings are refused',()=>{
   const bad=change=>{const c=setup();change(c);return ()=>new Race(c)}
   assert.throws(bad(c=>{c.cars.length=4;c.grid=[0,1,2,3]}),RangeError)
@@ -67,7 +82,8 @@ function pair({rear='standard',front='standard',rearState={},frontState={}}={}){
   config.cars[0].model=rear
   config.cars[4].model=front
   const race=new Race(config),[a]=race.cars,b=race.cars[4]
-  // Bumps only: no spring may launch a car mid-test.
+  // Bumps only: past the calm start, and no spring may launch a car mid-test.
+  race.tick=3*hz
   race.springs=[]
   race.cars.forEach((c,i)=>Object.assign(c,{startTick:0,temperature:80,d:260+12*i,v:0}))
   Object.assign(b,{d:44.05,v:25,x:-1.6,aim:-1.6,...frontState})
@@ -150,6 +166,7 @@ test('a thrown car bounces off the wall and stays on the road',()=>{
 // Car 0 about to cross the first spring, everyone else parked far down the road.
 function jumper(seed=1){
   const race=new Race(setup(seed,6)),[a,...rest]=race.cars
+  race.tick=3*hz
   for(const c of race.cars)Object.assign(c,{startTick:0,temperature:80})
   rest.forEach((c,i)=>Object.assign(c,{d:260+12*i,v:0}))
   Object.assign(a,{d:59.9,v:30,x:-1.6,aim:-1.6})
