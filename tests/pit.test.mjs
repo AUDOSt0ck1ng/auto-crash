@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Race,solo,hz} from '../src/game/race.ts'
 import {forestCourse} from '../rulesets/v26/course.ts'
 import {portCourse} from '../rulesets/v26/portCourse.ts'
+import {nightMarketCourse} from '../rulesets/v26/nightMarketCourse.ts'
 import {pitRules,shouldPit,pitLine} from '../rulesets/v26/pit.ts'
 import {drawPart,fitPart,gearLimits,gearFloor} from '../rulesets/v26/pitParts.ts'
 import {controlFactor} from '../rulesets/v26/race.ts'
@@ -17,8 +18,8 @@ function approach({track,tire=10,laps=20,count=1}={}){
   })
   return race
 }
-test('both circuits have a continuous lane with a box for every car',()=>{
-  for(const c of [forestCourse,portCourse]){
+test('every circuit has a continuous lane with a box for every car',()=>{
+  for(const c of [forestCourse,portCourse,nightMarketCourse]){
     const {pit}=c
     assert.ok(pit.exit>pit.entry&&pit.boxes.length===4)
     for(const [d,x] of [[pit.entry,pit.lane],[pit.exit-1e-6,pit.lane]]){
@@ -33,7 +34,7 @@ test('both circuits have a continuous lane with a box for every car',()=>{
   }
 })
 test('a worn car stops for exactly three seconds and leaves on new cold tires',()=>{
-  for(const track of [undefined,'industrial-a']){
+  for(const track of [undefined,'industrial-a','night-market-c']){
     const race=approach({track}),[c]=race.cars
     const log=[]
     race.events.on('OnPitEnter',()=>log.push('in'))
@@ -52,6 +53,22 @@ test('a worn car stops for exactly three seconds and leaves on new cold tires',(
     assert.ok(c.temperature<80)
     assert.equal(c.pits,1)
     assert.ok(c.d<c.pitNext&&c.pit==='')
+  }
+})
+test('worn cars take the ring in district C, on the side of the pit lane',()=>{
+  const c=nightMarketCourse
+  let fork=0
+  while(!c.split(fork))fork++
+  for(const x of [-4.8,-1.6,1.6,4.8]){
+    const race=approach({track:'night-market-c'}),[car]=race.cars
+    const next=car.pitNext
+    Object.assign(car,{d:next-c.pit.decide-20,x,aim:x})
+    while(!car.pit&&car.d<next+5){
+      race.step()
+      if(c.split(car.d))assert.ok(car.x>0,`from ${x} at ${car.d}`)
+    }
+    assert.equal(car.pit,'in')
+    assert.ok(car.pitFrom>3,String(car.pitFrom))
   }
 })
 test('drivers skip a stop they do not need or cannot repay',()=>{

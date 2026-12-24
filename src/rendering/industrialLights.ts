@@ -1,5 +1,5 @@
 import {bridgeProfile,rampLength,industrialLoop as map} from '../game/industrialLoop.ts'
-import {pairOffset} from '../../rulesets/v26/portCourse.ts'
+import {pairOffset} from '../../rulesets/v26/cityCourse.ts'
 import type {Road} from './road.ts'
 
 export type Lamp={x:number,z:number,yaw:number,height?:number}

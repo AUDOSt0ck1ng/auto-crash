@@ -1,8 +1,9 @@
 import {forestCourse} from './course.ts'
 import {portCourse} from './portCourse.ts'
+import {nightMarketCourse} from './nightMarketCourse.ts'
 
 // Circuits a race config can name. Without a name it runs on the forest oval, as older records do.
-const courses={'industrial-a':portCourse}
+const courses={'industrial-a':portCourse,'night-market-c':nightMarketCourse}
 export const trackIds=Object.keys(courses) as TrackId[]
 export type TrackId=keyof typeof courses
 export function courseOf(track?:TrackId){

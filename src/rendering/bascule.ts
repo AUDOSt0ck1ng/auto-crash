@@ -117,6 +117,7 @@ export function batchClosedBridge(group:T.Group){
   group.traverse(node=>{
     if(!(node instanceof T.Mesh))return
     if(node.material instanceof T.MeshBasicMaterial){
+      node.matrixWorld.decompose(node.position,node.quaternion,node.scale)
       signals.push(node)
       return
     }

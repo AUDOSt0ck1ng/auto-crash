@@ -1,11 +1,11 @@
-import {portLength} from '../../rulesets/v26/portCourse'
+import {cityIds,cityTracks,type TrackId} from '../game/cityTracks'
 import {currentTrack} from '../game/track'
 import {Race,draw,solo,equipmentSeed,hz,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
 import {duckDashRegen} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
 import {changedTuning,chaosCars,chaosConfig,chaosLaps,chaosLapSeconds,rollCount} from '../game/chaos'
 import {loadTuning,settingsPanel} from './chaosSettings.ts'
-import {colors,applyPaint,loadPort} from '../rendering/scene'
+import {colors,applyPaint,loadTrack} from '../rendering/scene'
 import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 import {modelIds} from '../game/modelIds'
 import {formatLoss,modelCatalog,skinsFor} from './looks'
@@ -30,12 +30,12 @@ const icons=[
 'M22 35A15 15 0 1 1 35 20V33H28V21A8 8 0 1 0 20 29ZM19 17a3 3 0 1 0 1 6a3 3 0 1 0-1-6']
 const carModels:CarConfig['model'][]=['standard','standard','duck','standard']
 let carCount=maxCars,lapCount=defaultLaps
-let port=false
+let track:TrackId|undefined
 // Chaos mode keeps its own lap count and only runs in the forest; racing gets its circuit back.
-let chaos=false,racePort=false
+let chaos=false,raceTrack:TrackId|undefined
 const lapsOf={race:defaultLaps,chaos:chaosLaps}
 let tuning=loadTuning()
-export let portPreview=false
+export let trackPreview:TrackId|undefined
 const skills:CarConfig['skill'][]=['warp']
 const choices=[undefined,'warp','dash'] as const
 function configured(seed:number,part:number){
@@ -45,7 +45,7 @@ function configured(seed:number,part:number){
     return config
   }
   const config=solo(seed,part,carCount,lapCount)
-  if(port)config.track='industrial-a'
+  if(track)config.track=track
   config.cars.forEach((car,i)=>{
     car.model=carModels[i]
     car.skill=skills[i]
@@ -153,9 +153,11 @@ function showChaos(){
   main.querySelector<HTMLElement>('.lapHint')!.hidden=!chaos||lapCount>=chaosLaps||rolls>=3
   for(const button of main.querySelectorAll<HTMLButtonElement>('[data-mode]'))
     button.setAttribute('aria-pressed',String(chaos===(button.dataset.mode==='chaos')))
-  const harbor=main.querySelector<HTMLButtonElement>('[data-track=industrial-a]')!
-  harbor.disabled=chaos
-  harbor.querySelector('small')!.textContent=chaos?'之後開放':`${Math.round(portLength)} m`
+  for(const id of cityIds){
+    const button=main.querySelector<HTMLButtonElement>(`[data-track=${id}]`)!
+    button.disabled=chaos
+    button.querySelector('small')!.textContent=chaos?'之後開放':`${Math.round(cityTracks[id].course.length)} m`
+  }
 }
 // Parts give each model its own numbers, so the offered cards follow the chosen car.
 let updateParts=()=>{}
@@ -174,7 +176,7 @@ export function cruise(dt:number){
   for(const c of race.cars){
     const rate=.65+.09*c.id
     const phase=cruiseTime*rate+phases[c.id]
-    c.d=(portPreview?30:straight)+18*cruiseTime+4*Math.sin(phase)
+    c.d=(trackPreview?cityTracks[trackPreview].cruise:straight)+18*cruiseTime+4*Math.sin(phase)
     c.v=18+4*rate*Math.cos(phase)
     c.vx=.24*Math.cos(phase*.8)
     c.x=c.aim+.3/rate*Math.sin(phase*.8)
@@ -218,10 +220,10 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
       <button data-mode="race">競速</button>
       <button data-mode="chaos">惡搞<small>4v4 碰碰車</small></button>
     </div>
-    <div class="trackChoices" role="group" aria-label="選擇賽道">
+    <div class="trackChoices circuits" role="group" aria-label="選擇賽道">
       <span>${ui.pin}賽道</span>
       <button data-track="forest">${currentTrack.name}<small>${Math.round(currentTrack.length)} m</small></button>
-      <button data-track="industrial-a">A 工業港<small>${Math.round(portLength)} m</small></button>
+      ${cityIds.map(id=>`<button data-track="${id}">${cityTracks[id].name}<small></small></button>`).join('')}
     </div>
     <div class="actions"><button id="team" aria-haspopup="dialog"></button>
     <button class="go" disabled>開始比賽${ui.go}</button></div></section>
@@ -277,20 +279,21 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   const showLaps=()=>{picker.value=String(lapCount)}
   const selectTrack=()=>{
     for(const button of trackButtons){
-      button.setAttribute('aria-pressed',String(port===(button.dataset.track==='industrial-a')))
+      button.setAttribute('aria-pressed',String((track??'forest')===button.dataset.track))
     }
     showLaps()
-    portPreview=false
-    if(port)void loadPort().then(()=>{portPreview=port}).catch(()=>{
-      if(!port||!dialog.isConnected)return
-      port=false
+    trackPreview=undefined
+    const chosen=track
+    if(chosen)void loadTrack(chosen).then(()=>{if(track===chosen)trackPreview=chosen}).catch(()=>{
+      if(track!==chosen||!dialog.isConnected)return
+      track=undefined
       selectTrack()
-      notice('工業港載入失敗，請重新選擇賽道')
+      notice(`${cityTracks[chosen].name}載入失敗，請重新選擇賽道`)
     })
     updateGrid()
   }
   for(const button of trackButtons)button.onclick=()=>{
-    port=button.dataset.track==='industrial-a'
+    track=cityIds.find(id=>id===button.dataset.track)
     selectTrack()
   }
   selectTrack()
@@ -312,8 +315,8 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     const next=button.dataset.mode==='chaos'
     if(next===chaos)return
     chaos=next
-    if(chaos)racePort=port
-    port=!chaos && racePort
+    if(chaos)raceTrack=track
+    track=chaos?undefined:raceTrack
     lapCount=lapsOf[chaos?'chaos':'race']
     selectTrack()
   }

@@ -16,6 +16,8 @@ export type PitLane={
   readonly drive:number
   readonly box:number
   readonly boxes:readonly number[]
+  // Metres before the entry at which drivers decide, if they need longer than usual to line up.
+  readonly decide?:number
 }
 // A whole bend: where it starts, its length and mean radius along the reference line, the angle it
 // turns, and the side facing out of it (1 or -1). Divided bends are too narrow to drift in.

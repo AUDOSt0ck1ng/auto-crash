@@ -3,7 +3,7 @@ import test from 'node:test'
 import {rollPart} from '../src/game/vehicles.ts'
 import {equipmentSeed} from '../src/game/race.ts'
 import assert from 'node:assert/strict'
-import {duckSize,nextLeak,warpSeconds,Race,solo,draw,parts,hz,length,laps,half,straight,isFinalBend,gust,gustTicks,chargeTicks,warpRules} from '../src/game/race.ts'
+import {duckSize,nextLeak,warpSeconds,warpLimit,Race,solo,draw,parts,hz,length,laps,half,straight,isFinalBend,gust,gustTicks,chargeTicks,warpRules} from '../src/game/race.ts'
 import {simulator,supported} from '../rulesets/index.ts'
 
 // Historical behavior belongs to each archived simulator.
@@ -518,6 +518,25 @@ test('warp refills on laps 2, 5, 8 and rolls by successful cast',()=>{
   while(!r.done && r.tick<300*hz)r.step()
   assert.ok(r.done)
   assert.equal(a.jumpCount,3)
+})
+test('warp charges by distance, so long circuits refill as often as the forest',()=>{
+  assert.deepEqual([1,2,3,4,5,8,10].map(warpLimit),[0,1,1,1,2,3,3])
+  for(const track of ['industrial-a','night-market-c']){
+    const cfg={...solo(42,1,2,3),track}
+    cfg.cars[0].skill='warp'
+    const r=new Race(cfg),[a,b]=r.cars
+    for(const [index,metres] of [length,4*length,7*length].entries()){
+      // Straight past any pit stop, so that only the regular charges count.
+      for(const c of r.cars)Object.assign(c,{pitNext:Infinity,tire:100,x:4.8*(c.id?1:-1),aim:4.8*(c.id?1:-1)})
+      a.d=metres-1
+      b.d=a.d+190
+      r.step()
+      assert.equal(a.charge,0)
+      a.d=metres
+      for(let i=0;i<2*hz;i++)r.step()
+      assert.equal(a.jumpCount,index+1,`${track} ${index}`)
+    }
+  }
 })
 test('opening a portal spends the charge even when the car takes the lead',()=>{
   const cfg=solo(9,1,2,9)

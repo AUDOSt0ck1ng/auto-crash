@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {nightMarket as c,bridges,bridgeLength,fairway} from '../src/game/nightMarket.ts'
+import {nightMarketCourse as course} from '../rulesets/v26/nightMarketCourse.ts'
+import {Race,solo,hz} from '../src/game/race.ts'
 import {industrialLoop as a} from '../src/game/industrialLoop.ts'
 
 const turn=(p,q)=>Math.atan2(Math.sin(q-p),Math.cos(q-p))
@@ -66,4 +68,30 @@ test('the feeder keeps to the middle of both opening spans',()=>{
   assert.ok(near(c.roads.harbour)<1)
   assert.ok(near(c.roads.westBridge)<1)
   assert.ok(near(c.roads.eastBridge)>150)
+})
+test('the race follows the drawn roads without jumps, and starts at the line',()=>{
+  const start=course.pose(0,0)
+  assert.ok(Math.abs(start.z-c.finish)<1e-6&&Math.abs(start.x)<1e-6)
+  for(const x of [3.2,-3.2]){
+    let last=course.pose(0,x)
+    for(let d=.5;d<=course.length;d+=.5){
+      const p=course.pose(d,x)
+      assert.ok(Math.hypot(p.x-last.x,p.z-last.z,p.height-last.height)<.7,`${x} at ${d}`)
+      last=p
+    }
+  }
+})
+test('both branches of district C take about the same time',()=>{
+  let fork=0
+  while(!course.split(fork))fork++
+  let merge=fork
+  while(course.split(merge))merge++
+  const [ring,market]=[3.2,-3.2].map(x=>{
+    const race=new Race({...solo(3,0,1,3),track:'night-market-c'}),[car]=race.cars
+    Object.assign(car,{startTick:0,d:race.trackLength+fork-1,x,aim:x,v:20,tire:100,temperature:80,pitNext:Infinity})
+    const from=race.tick
+    while(car.d<race.trackLength+merge+60)race.step()
+    return (race.tick-from)/hz
+  })
+  assert.ok(Math.abs(ring-market)<1,`${ring} ${market}`)
 })

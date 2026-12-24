@@ -15,7 +15,7 @@ import {hz,type Race} from '../game/race'
 import {bodyShell,growthShell,findSkin,type ShellPart,modelLooks,template,type Body} from '../garage/looks'
 import {currentTrack} from '../game/track'
 import {forestCourse,type Course} from '../../rulesets/v26/course'
-import {portCourse} from '../../rulesets/v26/portCourse'
+import {cityTracks,type TrackId} from '../game/cityTracks'
 import {buildMap} from './maps'
 import {chaosScene} from './chaosScene'
 import {airHeight,shake,tumble,stamp} from './hitPose.ts'
@@ -34,12 +34,12 @@ function overview(){
   const left=w>=h ? (panel?.right??0) : 0
   const top=w<h ? (panel?.bottom??0) : 0
   const wide=w-left>=bottom-top
-  const long=port?650:straight+2*(radius+14), short=port?600:2*(radius+14)
+  const long=city?.long??straight+2*(radius+14), short=city?.short??2*(radius+14)
   const unit=Math.max((wide?long:short)/Math.max(1,w-left),(wide?short:long)/Math.max(1,bottom-top))
   overhead.up.set(wide?1:0,0,wide?0:-1)
-  overhead.position.set(port?-140:-radius,port?180:60,port?255:0)
-  overhead.near=port?1:45
-  overhead.far=port?220:70
+  overhead.position.set(city?.x??-radius,city?180:60,city?.z??0)
+  overhead.near=city?1:45
+  overhead.far=city?220:70
   overhead.lookAt(overhead.position.x,0,overhead.position.z)
   overhead.left=-(left+w)*unit/2
   overhead.right=overhead.left+w*unit
@@ -62,23 +62,38 @@ window.addEventListener('resize',resize)
 
 function pose(d:number,x=0,pit=false){
   const p=course.pose(d,x,pit)
-  // The port road is drawn slightly above its ground.
-  return {pos:new V(p.x,p.height+(port?.05:0),p.z),yaw:p.yaw,pitch:p.pitch}
+  // City roads are drawn slightly above their ground.
+  return {pos:new V(p.x,p.height+(city?.05:0),p.z),yaw:p.yaw,pitch:p.pitch}
 }
 const forestScene=new T.Scene()
 const forestGate=await buildMap(forestScene,currentTrack)
-const portScene=new T.Scene()
-portScene.background=new T.Color(0x9dd8ef)
-portScene.fog=new T.Fog(0xaed9ea,250,580)
-scene.add(forestScene,portScene)
-let port=false,course:Course=forestCourse,loading:Promise<void>|undefined
-export function loadPort(){
-  return loading??=import('./industrialA').then(async({buildIndustrialA})=>{
-    await buildIndustrialA(portScene,'race')
-  }).catch(error=>{loading=undefined;throw error})
+scene.add(forestScene)
+// Each city circuit is built the first time it is chosen. The overview is centred on x, z.
+type City={scene:T.Scene,build:(scene:T.Scene)=>Promise<unknown>,loading?:Promise<unknown>,x:number,z:number,long:number,short:number}
+function cityScene(build:City['build'],x:number,z:number,long:number,short:number):City{
+  const scene=new T.Scene()
+  scene.background=new T.Color(0x9dd8ef)
+  scene.fog=new T.Fog(0xaed9ea,250,580)
+  return {scene,build,x,z,long,short}
+}
+const cities:Record<TrackId,City>={
+  'industrial-a':cityScene(async world=>(await import('./industrialA')).buildIndustrialA(world,'race'),-140,255,650,600),
+  'night-market-c':cityScene(async world=>(await import('./nightMarket')).buildNightMarket(world,'race'),-157,729,722,675)
+}
+for(const {scene:world} of Object.values(cities))scene.add(world)
+let city:City|undefined,course:Course=forestCourse
+export async function loadTrack(track?:TrackId){
+  if(!track)return
+  const place=cities[track]
+  place.loading??=place.build(place.scene).catch(error=>{
+    place.loading=undefined
+    place.scene.clear()
+    throw error
+  })
+  await place.loading
 }
 function updateGate(count:number,view:T.Camera){
-  if(!port)forestGate(count,view)
+  if(!city)forestGate(count,view)
 }
 
 const label=document.createElement('canvas')
@@ -114,7 +129,7 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
   let last=-Infinity, next=0
   const inverse=new T.Quaternion(),turn=new T.Euler(0,0,0,'YXZ')
   // Follow the real road back from the car, since its bends vary in radius, direction and slope.
-  function portMarks(c:Race['cars'][number]){
+  function cityMarks(c:Race['cars'][number]){
     root.updateMatrixWorld()
     inverse.copy(root.quaternion).invert()
     marks.count=0
@@ -170,7 +185,7 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
     }
     if(!marks.visible)return
     marks.count=0
-    if(port){portMarks(c);return}
+    if(city){cityMarks(c);return}
     const distance=c.curve?-runway(c.d):12
     for(const side of [-1,1]){
       for(let j=0;j<16 && j<distance;j++){
@@ -448,13 +463,13 @@ export function lookThumbnail(paint:Paint,restore:Paint){
 }
 let smokeRace:Race|undefined
 let angle=0
-export function render(race:Race,mode:number,id:number,zoom:number,dt:number,snap:boolean,orbit:{yaw:number,pitch:number},countdown=0,showBoxes=false,previewPort=false){
+export function render(race:Race,mode:number,id:number,zoom:number,dt:number,snap:boolean,orbit:{yaw:number,pitch:number},countdown=0,showBoxes=false,preview?:TrackId){
   // Rulesets before 26 have no course. They all ran on the forest oval.
-  course=previewPort?portCourse:race.course??forestCourse
-  port=course.id===portCourse.id
-  portScene.visible=port
-  forestScene.visible=!port
-  const environment=port?portScene:forestScene
+  course=preview?cityTracks[preview].course:race.course??forestCourse
+  city=cities[course.id as TrackId]
+  for(const place of Object.values(cities))place.scene.visible=place===city
+  forestScene.visible=!city
+  const environment=city?.scene??forestScene
   ensureCars(race.cars.length)
   scene.background=environment.background
   scene.fog=environment.fog
@@ -521,7 +536,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
       +motion.wallLift*Math.max(0,1-(race.tick-c.wallTick)/motion.wallTicks)
       +motion.impactLift*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
     cars[i].shadow.lift(body.position.y+height)
-    body.rotation.z=T.MathUtils.damp(body.rotation.z,(port?c.curve:isBend(c.d))?motion.roll*outward:0,motion.rollDamping,dt)
+    body.rotation.z=T.MathUtils.damp(body.rotation.z,(city?c.curve:isBend(c.d))?motion.roll*outward:0,motion.rollDamping,dt)
     const dash=c.rocket && !race.done ? Math.min(1,c.rocket/20) : c.dashLeft && !race.done && !Number.isFinite(c.time)
       ? T.MathUtils.smoothstep(Math.min(race.dashDuration-c.dashLeft,c.dashLeft)/hz,0,.18):0
     cars[i].dash.draw(dash,time)
@@ -536,7 +551,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     camera.fov=48
     const scale=Math.max(1,1.36/aspect)
     const center=race.cars.reduce((sum,c)=>sum+c.d,0)/race.cars.length
-    const {pos,yaw}=port?pose(race.cars[id].d,race.cars[id].x,!!race.cars[id].pit):pose(center)
+    const {pos,yaw}=city?pose(race.cars[id].d,race.cars[id].x,!!race.cars[id].pit):pose(center)
     camera.position.set(Math.min(8,8/scale),6,15).multiplyScalar(scale)
       .applyAxisAngle(new V(0,1,0),yaw).add(pos)
     camera.lookAt(pos.x,pos.y-2.6*scale,pos.z)
@@ -566,7 +581,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     camera.position.y+=jolt*Math.abs(Math.sin(beat*53))
   }
   if(countdown>0 && mode===1 && !orbit.yaw && !orbit.pitch){
-    const gridZ=port?30:-straight/2
+    const gridZ=city?course.pose(0,0).z:-straight/2
     camera.position.set(0,5,gridZ-16)
     camera.lookAt(0,2.7,gridZ)
     camera.fov=Math.max(48,2*Math.atan(10/(15*aspect))*180/Math.PI)

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Race,solo,hz} from '../src/game/race.ts'
 import {forestCourse} from '../rulesets/v26/course.ts'
 import {portCourse} from '../rulesets/v26/portCourse.ts'
+import {nightMarketCourse} from '../rulesets/v26/nightMarketCourse.ts'
 import {parts,rollPart,partFits,models,turbo} from '../rulesets/v26/vehicles.ts'
 
 function portBends(){
@@ -19,7 +20,7 @@ function entering(bend,{model='standard',x=0,back=1,v=25,part=0}={}){
   return {race,c}
 }
 test('each course reports the bend a car is in, or else the next one',()=>{
-  for(const course of [forestCourse,portCourse])for(let d=0;d<course.length;d+=.5){
+  for(const course of [forestCourse,portCourse,nightMarketCourse])for(let d=0;d<course.length;d+=.5){
     const bend=course.bend(d,1),runway=course.runway(d,1)
     assert.ok(bend.metres>0&&bend.angle>0&&Math.abs(bend.outward)===1)
     if(runway<=0){
