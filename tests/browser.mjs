@@ -26,7 +26,15 @@ async function chaosFlow(browser,errors){
   const page=await browser.newPage({viewport:{width:1280,height:700}})
   page.setDefaultTimeout(20000)
   page.on('pageerror',error=>errors.push(error.message))
+  await page.clock.install()
   await page.goto(server.resolvedUrls.local[0],{waitUntil:'networkidle'})
+  // The about dialog opens from the menu and links to the repository.
+  await page.click('#menuButton')
+  await page.click('#about')
+  assert.ok(await page.isVisible('dialog.aboutGame[open]'))
+  assert.equal(await page.getAttribute('dialog.aboutGame a','href'),'https://github.com/AUDOSt0ck1ng/auto-crash')
+  await page.click('dialog.aboutGame .go')
+  await page.waitForSelector('dialog.aboutGame',{state:'hidden'})
   const laps=async value=>{
     await page.click('#team')
     if(value){
@@ -37,10 +45,13 @@ async function chaosFlow(browser,errors){
   }
   const race=async()=>{
     await page.locator('.cards button').first().click()
+    // Freeze time so the grid draw cannot close itself before it is clicked.
+    await page.clock.pauseAt(await page.evaluate(()=>Date.now())+1000)
     await page.click('.actions .go')
     await page.waitForSelector('#gridDraw')
     const box=await page.locator('#gridDraw').evaluate(d=>({inside:d.scrollHeight<=d.clientHeight+1,rows:d.querySelectorAll('li').length}))
     await page.click('#gridDraw button')
+    await page.clock.resume()
     await page.waitForSelector('#countdown',{state:'detached'})
     await page.waitForSelector('aside .row')
     return box
