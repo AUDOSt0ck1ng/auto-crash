@@ -122,9 +122,20 @@ async function racing(look,name){
   await host.waitForSelector('.roomCode strong')
   const code=(await text(host,'.roomCode strong')).trim()
   await host.waitForFunction(()=>/1 圈/.test(globalThis.document.querySelector('.raceInfo').textContent))
+  await host.click('.roomCode')
+  await host.waitForFunction(()=>/已複製/.test(globalThis.document.querySelector('.roomCode').textContent))
+  await host.click('#menuButton')
+  assert.deepEqual(await host.evaluate(()=>{
+    const list=globalThis.document.querySelector('#menuList'),outer=list.getBoundingClientRect()
+    return [...list.querySelectorAll('button')].filter(b=>{
+      const {left,right}=b.getBoundingClientRect()
+      return left<outer.left || right>outer.right || b.scrollWidth>b.clientWidth
+    }).map(b=>b.textContent)
+  }),[],'the menu holds its buttons')
+  await host.click('#menuButton')
   await host.click('#invite')
   await host.waitForFunction(()=>/已複製/.test(globalThis.document.querySelector('#invite').textContent))
-  assert.equal(await host.evaluate(()=>navigator.clipboard.readText()),`${url}#${code}`)
+  assert.equal(await host.evaluate(()=>navigator.clipboard.readText()),`${url.replace('//localhost','//friend.localhost')}#${code}`)
 
   // Without a name yet the invitation asks for one.
   await guest.goto(`${url}#${code}`)

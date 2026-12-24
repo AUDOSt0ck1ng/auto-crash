@@ -146,7 +146,7 @@ export class RoomScreen{
     <div class="topbar">
       <header class="brand"><i aria-hidden="true"></i><span class="title">AUTO CRASH</span><small>全自動肇事</small></header>
       <div class="roomBar">
-        <span class="roomCode"><small>房號</small><strong>${this.link.code}</strong></span>
+        <button class="roomCode" title="複製房號"><small>房號</small><strong>${this.link.code}</strong>${ui.copy}</button>
         <button id="invite">${ui.copy}<span>複製邀請連結</span></button>
         <button id="leaveRoom" class="plain">離開房間</button>
         <div class="menu">
@@ -174,6 +174,7 @@ export class RoomScreen{
       main.querySelectorAll('.themes button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
     })
     this.q('#invite').onclick=()=>void this.invite()
+    this.q('.roomCode').onclick=()=>void this.copyCode()
     this.q('#leaveRoom').onclick=this.on.leave
     main.querySelectorAll<HTMLButtonElement>('.ride .carHead button').forEach((button,i)=>button.onclick=()=>{
       const at=modelIds.indexOf(this.car.model)+(i?1:-1)
@@ -186,6 +187,16 @@ export class RoomScreen{
       if(seat)this.personDialog(seat.dataset.id!)
       else if((e.target as Element).closest('#bannedList'))this.bannedDialog()
     }
+  }
+  private async copyCode(){
+    const button=this.q('.roomCode'),label=button.querySelector('small')!
+    try{await navigator.clipboard.writeText(this.link.code)}catch{
+      // It is short enough to copy by hand.
+      getSelection()?.selectAllChildren(button.querySelector('strong')!)
+      return
+    }
+    label.textContent='已複製'
+    setTimeout(()=>{label.textContent='房號'},2000)
   }
   private async invite(){
     const url=inviteLink(this.link.code),label=this.q('#invite span')

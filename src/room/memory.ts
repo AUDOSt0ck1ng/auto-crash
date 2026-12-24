@@ -37,7 +37,12 @@ export const invitedTo=()=>readCode(decodeURIComponentSafe(location.hash.slice(1
 function decodeURIComponentSafe(text:string){
   try{return decodeURIComponent(text)}catch{return ''}
 }
-export const inviteLink=(code:string)=>`${location.origin}${location.pathname}#${code}`
+// A link to localhost only works on this computer. There it opens as somebody else, with a garage and records of their own.
+export function inviteLink(code:string){
+  const url=new URL(location.pathname+'#'+code,location.origin)
+  if(url.hostname==='localhost')url.hostname='friend.localhost'
+  return url.href
+}
 export function showInAddress(code?:string){
   history.replaceState(null,'',location.pathname+location.search+(code?'#'+code:''))
 }

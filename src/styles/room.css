@@ -83,9 +83,11 @@ dialog.offline{width:min(500px,94vw);padding:30px 32px}
 /* The room */
 .room{gap:12px}
 .roomBar{display:flex;align-items:center;gap:8px;pointer-events:auto}
-.roomBar button{min-height:44px;padding:8px 14px;font-size:15px;white-space:nowrap}
+.roomBar>button{min-height:44px;padding:8px 14px;font-size:15px;white-space:nowrap}
 #invite{display:flex;align-items:center;gap:8px}
-.roomCode{display:flex;align-items:center;gap:10px;margin-right:6px}
+.roomBar>.roomCode{display:flex;align-items:center;gap:8px;padding:4px 8px;background:none;border:0;box-shadow:none}
+.roomCode .icon{width:18px;height:18px}
+.roomCode small{min-width:3em;text-align:right}
 .roomCode small{font-size:14px;font-weight:700}
 .roomCode strong{font:700 30px var(--num);letter-spacing:3px}
 .room .brand{flex:none}
