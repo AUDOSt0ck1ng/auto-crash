@@ -4,7 +4,10 @@ import {Race,solo,hz} from '../src/game/race.ts'
 import {bumpSpeeds,knock} from '../rulesets/v26/bumper.ts'
 import {launch} from '../rulesets/v26/springs.ts'
 import {lanes} from '../rulesets/v26/track.ts'
-import {chaosConfig,teamOf,teamScore,finishers,winningTeam,finishWindow} from '../src/game/chaos.ts'
+import {drawGrid} from '../src/garage/gridDraw.ts'
+import {modelIds} from '../src/game/modelIds.ts'
+import {createRecord,parseRecord,checkRecord} from '../src/history/history.ts'
+import {chaosPoints,chaosConfig,teamOf,teamScore,finishers,winningTeam,finishWindow} from '../src/game/chaos.ts'
 
 const setup=(seed=1,laps=2)=>chaosConfig(seed,laps,{model:'duck',part:2})
 
@@ -21,7 +24,7 @@ test('a chaos race has two teams of four and keeps the player car',()=>{
 test('only cars inside the countdown score, and the first finisher breaks a tie',()=>{
   assert.deepEqual(teamScore([0,1,2,3,4,5,6,7]),[29,10])
   assert.deepEqual(teamScore([4,0,5,1,6,2,7,3]),[17,22])
-  const times=[100,120,120.01,Infinity,105]
+  const times=[100,100+finishWindow,100.01+finishWindow,Infinity,105]
   assert.deepEqual(finishers(times.map((time,id)=>({id,time}))),[0,4,1])
   assert.deepEqual(finishers([{id:0,time:Infinity}]),[])
   assert.deepEqual(teamScore([4,0,1,5,2,6]),[18,18])
@@ -225,4 +228,56 @@ test('the race ends when the countdown runs out and late cars score nothing',()=
   assert.equal(race.cars.filter(c=>c.retired).length,7)
   const places=race.order.slice(1).map(c=>c.d)
   assert.deepEqual(places,[...places].sort((a,b)=>b-a))
+})
+
+test('many chaos races finish with sane values',()=>{
+  for(let seed=1;seed<=40;seed++){
+    const config=chaosConfig(seed,3,{model:modelIds[seed%6],part:seed%5})
+    config.grid=drawGrid(seed,8).grid
+    const race=new Race(config)
+    while(!race.done){
+      race.step()
+      if(race.tick%30===0)for(const c of race.cars){
+        assert.ok([c.d,c.v,c.x,c.sideSpeed,c.tire].every(Number.isFinite),`seed ${seed}`)
+        assert.ok(c.pit || Math.abs(c.x)<=c.edge+1e-6,`seed ${seed}: x ${c.x}`)
+        assert.ok(c.v<70,`seed ${seed}: v ${c.v}`)
+      }
+      assert.ok(race.tick<400*hz,`seed ${seed} never ends`)
+    }
+    const ids=finishers(race.cars),[mine,theirs]=teamScore(ids)
+    assert.equal(ids.length,race.cars.filter(c=>!c.retired).length)
+    assert.equal(mine+theirs,chaosPoints.slice(0,ids.length).reduce((a,b)=>a+b))
+  }
+})
+test('seeking back and forth lands on the same state',()=>{
+  const at=(race,tick)=>{
+    while(race.tick<tick)race.step()
+    return race.cars.map(c=>[c.d,c.x,c.v,c.air,c.knock,c.spin,c.hits])
+  }
+  const config=setup(9,3),once=new Race(structuredClone(config))
+  const early=at(once,20*hz),late=at(once,40*hz)
+  assert.deepEqual(at(new Race(structuredClone(config)),20*hz),early)
+  assert.deepEqual(at(new Race(structuredClone(config)),40*hz),late)
+})
+test('a chaos record survives export and import',async()=>{
+  const config=setup(5,2),run=()=>{const race=new Race(structuredClone(config));while(!race.done)race.step();return race}
+  const record=createRecord(config,run())
+  const read=await checkRecord(parseRecord(JSON.parse(JSON.stringify(record))))
+  assert.deepEqual(read.config,record.config)
+  assert.deepEqual(read.results,record.results)
+  assert.deepEqual(createRecord(read.config,run()).results,record.results)
+  const broken=JSON.parse(JSON.stringify(record))
+  broken.config.cars.pop()
+  await assert.rejects(checkRecord(parseRecord(broken)),/比賽設定無效/)
+})
+
+test('a pack bumping on the grid always gets away',()=>{
+  // These starts once locked up: every touch took the wheel again, so nobody ever drove off.
+  for(const n of [12,34,51]){
+    const config=chaosConfig(n*7919,1,{model:modelIds[n%6],part:n%5})
+    config.grid=drawGrid(config.seed,8).grid
+    const race=new Race(config)
+    while(race.tick<15*hz)race.step()
+    for(const c of race.cars)assert.ok(c.d>60,`start ${n}: car ${c.id} is still at ${c.d}`)
+  }
 })

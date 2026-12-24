@@ -89,8 +89,8 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     // pit: on the way in, stopped, on the way out. pitNext is the progress of the next entry.
     pit:'' as ''|'in'|'stop'|'out',pitting:false,pitDecided:false,pitNext:0,pitFrom:0,pitBox:0,pitLeft:0,pits:0,serviceD:0,airHits:0,
     gear:startGear(config,stock.equipment),pitParts:[] as PitPart[],
-    // Chaos only, in ticks: sliding out of control, safe from another spin, airborne.
-    knock:0,spinNext:false,grace:0,air:0,
+    // Chaos only, in ticks: sliding out of control, safe from another spin, safe from another knock, airborne.
+    knock:0,steady:0,spinNext:false,grace:0,air:0,
     airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,retired:false,
     branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
@@ -714,6 +714,7 @@ export class Race {
         continue
       }
       if(c.grace)c.grace--
+      if(c.steady)c.steady--
       if(c.impact)c.impact--
       const base=c.spec
       const tire=tireFactors(c.tire,c.temperature)
