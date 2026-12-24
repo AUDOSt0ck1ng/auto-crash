@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {Race,hz} from '../src/game/race.ts'
 import {drawGrid} from '../src/garage/gridDraw.ts'
 import {modelIds} from '../src/game/modelIds.ts'
+import {fateBanner,odds} from '../src/game/fateText.ts'
+import {timeline} from '../src/game/timeline.ts'
+import * as rules from '../rulesets/v26/rules.ts'
 import {createRecord,parseRecord,checkRecord} from '../src/history/history.ts'
 import {chaosConfig,chaosDefaults,fateIds,fateSeconds,leastInterval,rollCount,changedTuning,fullTuning} from '../src/game/chaos.ts'
 
@@ -173,6 +176,24 @@ test('a green light makes the next stop free, once',()=>{
   assert.equal(c.pits,1)
   assert.ok(stopped<5,`${stopped}`)
   assert.equal(c.freeStop,false)
+})
+test('the banner rolls, names the event and follows the protest',()=>{
+  const race=new Race(setup('back',4)),names=race.cars.map(c=>`car${c.id}`),at=s=>fateBanner(until(race,start+s),names)
+  assert.equal(at(-1),undefined)
+  assert.equal(at(1).rolling,true)
+  const shown=at(1.8)
+  assert.deepEqual([shown.rolling,shown.face,shown.note],[false,race.fate.face+1,'遣返起點'])
+  assert.match(at(3).note,/car\d 被點名/)
+  assert.match(at(5).note,/car\d：我抗議/)
+  assert.match(at(7).note,race.fate.verdict==='denied'?/抗議無效/:/抗議成功/)
+  assert.equal(at(11),undefined)
+  assert.equal(odds(chaosDefaults.dice),'遣返起點 12.5%・時空干涉 25%・道刺危機 25%・彈簧風暴 25%・綠色通道 12.5%')
+})
+test('replays mark what the die brought',()=>{
+  const names=Array.from({length:8},(_,i)=>`car${i}`),marked=[]
+  for(let seed=1;seed<=4;seed++)marked.push(...timeline(rules,setup('back',seed,8),names).moments.flatMap(m=>m.lines))
+  assert.ok(marked.some(line=>/突發事件：遣返起點，car\d 被點名/.test(line)))
+  assert.ok(marked.some(line=>/抗議(成功|無效)/.test(line)))
 })
 test('every event finishes many races, the same way twice and through a record',async()=>{
   for(const [n,id] of [undefined,...fateIds].entries())for(let seed=1;seed<=5;seed++){

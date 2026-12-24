@@ -34,6 +34,10 @@ test('saved settings are restored, and damaged ones dropped',()=>{
   assert.deepEqual(load(null),chaosDefaults)
   assert.deepEqual(load('{'),chaosDefaults)
   assert.deepEqual(load('[1]'),chaosDefaults)
+  // An interval too short for the saved die is stretched, not lost.
+  const slow=load('{"every":5}')
+  assert.deepEqual([slow.every,slow.dice],[20,chaosDefaults.dice])
+  assert.equal(load('{"every":8,"dice":["swap","swap","swap","swap","swap","swap","swap","swap"]}').every,8)
   assert.deepEqual(load('{"calm":5,"force":99,"old":1,"points":[1]}'),{...chaosDefaults,calm:5})
 })
 test('a record keeps its settings through export and import',async()=>{

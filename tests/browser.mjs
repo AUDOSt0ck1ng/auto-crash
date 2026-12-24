@@ -22,6 +22,7 @@ function storedSkin(page,id){
 }
 
 // Switches between racing and chaos mode and starts a race in each.
+const names=['赤焰','海浪','芒果','葡萄','薄荷','櫻花','墨魚','薯條']
 async function chaosFlow(browser,errors){
   const page=await browser.newPage({viewport:{width:1280,height:700}})
   page.setDefaultTimeout(20000)
@@ -75,6 +76,13 @@ async function chaosFlow(browser,errors){
   assert.equal(await page.textContent('.advanced summary small'),'已改 2 項')
   assert.ok(await page.locator('[data-setting=calm].changed').count())
   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('auto-crash.chaos'))),{calm:5,points:[20,8,6,5,4,3,2,1]})
+  // The die: its odds follow the faces, and the interval stays longer than its longest event.
+  await page.locator('.dice select').first().selectOption('none')
+  assert.match(await page.textContent('.odds'),/平安無事 12.5%/)
+  await setting('every').fill('6')
+  assert.equal(await setting('every').inputValue(),'20')
+  assert.ok(await page.isVisible('.everyNote'))
+  assert.match(await page.textContent('.lapTime'),/約擲 6 次骰子/)
   await page.click('.resetSettings')
   assert.equal(await setting('calm').inputValue(),'3')
   assert.equal(await page.evaluate(()=>localStorage.getItem('auto-crash.chaos')),null)
@@ -129,6 +137,31 @@ async function chaosFlow(browser,errors){
   assert.match(await page.textContent('.results strong'),/(我方|敵方)獲勝/)
   assert.equal(await page.locator('.results .row').count(),8)
   assert.equal(await page.locator('#finishCount').count(),0)
+  // Replay a race whose die always sends a car back: the banner, the camera on that car, and back to the player's.
+  const fated=chaosConfig(5,3,{model:'standard',part:0})
+  fated.chaos={dice:Array(8).fill('back')}
+  const sent=new Race(structuredClone(fated))
+  let target
+  sent.events.on('OnFate',e=>{target??=names[e.carId]})
+  while(!sent.done)sent.step()
+  await page.evaluate(record=>localStorage.setItem('auto-crash.history',JSON.stringify([record])),createRecord(fated,sent))
+  await page.reload({waitUntil:'networkidle'})
+  await page.click('#menuButton')
+  await page.click('#records')
+  assert.match(await page.textContent('#history li small'),/自訂設定/)
+  await page.getByRole('button',{name:'重播',exact:true}).click()
+  await page.waitForSelector('#scrub input')
+  await page.click('#pauseRace')
+  const follows=()=>page.locator('footer button').nth(2).textContent()
+  await seek(26)
+  await page.waitForSelector('#fate:not([hidden])')
+  assert.match(await page.textContent('#fate'),/突發事件/)
+  await seek(30)
+  await page.locator('#fate span',{hasText:`${target}：我抗議！`}).waitFor()
+  assert.match(await follows(),new RegExp(target))
+  await seek(40)
+  await page.waitForSelector('#fate',{state:'hidden'})
+  assert.match(await follows(),/赤焰/)
   await page.close()
 }
 // Exercise dist without the local plugins, user data or external commentary services.

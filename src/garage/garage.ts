@@ -3,7 +3,7 @@ import {currentTrack} from '../game/track'
 import {Race,draw,solo,equipmentSeed,hz,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
 import {duckDashRegen} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
-import {changedTuning,chaosCars,chaosConfig,chaosLaps} from '../game/chaos'
+import {changedTuning,chaosCars,chaosConfig,chaosLaps,chaosLapSeconds,rollCount} from '../game/chaos'
 import {loadTuning,settingsPanel} from './chaosSettings.ts'
 import {colors,applyPaint,loadPort} from '../rendering/scene'
 import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
@@ -34,7 +34,6 @@ let port=false
 // Chaos mode keeps its own lap count and only runs in the forest; racing gets its circuit back.
 let chaos=false,racePort=false
 const lapsOf={race:defaultLaps,chaos:chaosLaps}
-const chaosLapSeconds=15
 let tuning=loadTuning()
 export let portPreview=false
 const skills:CarConfig['skill'][]=['warp']
@@ -149,9 +148,9 @@ function updateGrid(){
 function showChaos(){
   for(const selector of ['#gridSize','#shuffleCars','.columns','#skills'])main.querySelector<HTMLElement>(selector)!.hidden=chaos
   for(const selector of ['.chaosNote','.advanced'])main.querySelector<HTMLElement>(selector)!.hidden=!chaos
-  const seconds=lapCount*chaosLapSeconds
-  main.querySelector('.lapTime')!.textContent=chaos?`約 ${Math.floor(seconds/60)?Math.floor(seconds/60)+' 分 ':''}${seconds%60?seconds%60+' 秒':''}`.trim():''
-  main.querySelector<HTMLElement>('.lapHint')!.hidden=!chaos||lapCount>=chaosLaps
+  const seconds=lapCount*chaosLapSeconds,rolls=rollCount(lapCount,tuning.every)
+  main.querySelector('.lapTime')!.textContent=chaos?`約 ${Math.floor(seconds/60)?Math.floor(seconds/60)+' 分 ':''}${seconds%60?seconds%60+' 秒':''}`.trim()+`・約擲 ${rolls} 次骰子`:''
+  main.querySelector<HTMLElement>('.lapHint')!.hidden=!chaos||lapCount>=chaosLaps||rolls>=3
   for(const button of main.querySelectorAll<HTMLButtonElement>('[data-mode]'))
     button.setAttribute('aria-pressed',String(chaos===(button.dataset.mode==='chaos')))
   const harbor=main.querySelector<HTMLButtonElement>('[data-track=industrial-a]')!
