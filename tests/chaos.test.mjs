@@ -36,6 +36,10 @@ test('the grid has two rows that do not overlap',()=>{
   assert.equal(new Set(race.cars.map(c=>`${c.d}/${c.x}`)).size,8)
   assert.deepEqual([...new Set(race.cars.map(c=>c.d))].sort((a,b)=>a-b),[0,12])
 })
+test('the back row sets off one second after the front row',()=>{
+  const {cars}=new Race(setup())
+  for(let i=0;i<4;i++)assert.equal(cars[i+4].startTick-cars[i].startTick,hz)
+})
 test('invalid chaos settings are refused',()=>{
   const bad=change=>{const c=setup();change(c);return ()=>new Race(c)}
   assert.throws(bad(c=>{c.cars.length=4;c.grid=[0,1,2,3]}),RangeError)

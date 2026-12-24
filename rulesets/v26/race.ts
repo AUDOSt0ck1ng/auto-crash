@@ -60,7 +60,7 @@ const boxes:Record<CarConfig['model'],Readonly<{width:number,length:number}>>={
   standard:standardBox,duck:standardBox,agile:agileBox,jeep:jeepBox,growth:growthRules.box,motorcycle:Object.freeze({width:1.2,length:3.1})
 }
 // Chaos races line up in two rows: the back one starts further behind and later.
-const rows={metres:12,ticks:hz/2}
+const rows={metres:12,ticks:hz}
 function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:boolean){
   const stock=resolveCar(config),base=chaos?stock:plainSpec(stock,config,distance)
   const column=slot%lanes.length,back=slot>=lanes.length
