@@ -191,6 +191,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
           ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}
         </div>
+        <button id="about" aria-haspopup="dialog">${ui.info}關於遊戲</button>
       </div>
     </div>
   </div>
@@ -236,7 +237,13 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   <div id="skills" role="group" aria-label="各車款與技能"></div>
   <button id="done" class="go">完成</button></dialog>
   <dialog class="notice" aria-labelledby="noticeText"><strong id="noticeText"></strong>
-  <button class="go">好啦</button></dialog>`
+  <button class="go">好啦</button></dialog>
+  <dialog class="aboutGame" aria-labelledby="aboutTitle">
+  <strong id="aboutTitle">AUTO CRASH 全自動肇事</strong>
+  <p>選好車、裝上零件，接下來就交給 AI 自己開、自己撞，還有 AI 實況幫你轉播。</p>
+  <p><a href="https://github.com/AUDOSt0ck1ng/auto-crash" target="_blank" rel="noopener noreferrer">https://github.com/AUDOSt0ck1ng/auto-crash</a></p>
+  <p>喜歡的話幫忙點個 ⭐ Star！</p>
+  <button class="go">關閉</button></dialog>`
   const go=main.querySelector<HTMLButtonElement>('.actions .go')!
   main.querySelector<HTMLButtonElement>('#paint')!.onclick=()=>openHangar(carModels[0],model=>{
     carModels[0]=model
@@ -303,6 +310,12 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   main.querySelector<HTMLButtonElement>('#records')!.onclick=()=>{
     closeMenu()
     historyDialog(start)
+  }
+  const aboutBox=main.querySelector<HTMLDialogElement>('dialog.aboutGame')!
+  aboutBox.querySelector('button')!.onclick=()=>aboutBox.close()
+  main.querySelector<HTMLButtonElement>('#about')!.onclick=()=>{
+    closeMenu()
+    aboutBox.showModal()
   }
   main.querySelector<HTMLButtonElement>('#menuButton')!.onclick=()=>toggleMenu()
   casterMenu()
