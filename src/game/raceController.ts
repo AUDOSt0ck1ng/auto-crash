@@ -227,7 +227,7 @@ function pitParts(c:Race['cars'][number]){
 function status(c:Race['cars'][number]){
   if(c.retired)return '未完賽'
   if(isFinite(c.time))return c.time.toFixed(3)+' s'
-  if(c.air)return '騰空'
+  if(c.air)return c.hitBy<0?'噴飛':`被${names[c.hitBy]}噴飛`
   if(c.knock)return '彈飛'
   if(c.pit==='stop')return (c.model==='duck'?'補胎補氣 ':'補胎 ')+(c.pitLeft/hz).toFixed(1)+' 秒'
   if(c.pit==='out' && c.pitParts?.length)return '抽到 '+c.pitParts.at(-1)!.name

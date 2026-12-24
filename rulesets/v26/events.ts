@@ -16,7 +16,7 @@ type Payloads = {
   OnPitPart: {carId:number,part:string}
   OnPitExit: {carId:number}
   // Chaos: thrown by a spring, and coming down, on another car if there is one below.
-  OnLaunch: {carId:number}
+  OnLaunch: {carId:number,byId?:number}
   OnLand: {carId:number,otherId?:number}
 }
 export type RaceEventName = keyof Payloads

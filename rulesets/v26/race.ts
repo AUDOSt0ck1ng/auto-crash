@@ -8,7 +8,7 @@ import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {checkChaos,teamOf,finishWindow} from './chaosSetup.ts'
 import {bumperRules,bumpRear,bumpSide,calm,coast,coasting} from './bumper.ts'
-import {forestSprings,touchSprings,type Spring} from './springs.ts'
+import {forestSprings,nearSpring,touchSprings,type Spring} from './springs.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
 import {radius,half,length,forest,lanes,gap,runway,isBend} from './track.ts'
@@ -92,8 +92,8 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     // Chaos only: the speed change of the last hit in m/s, which side it throws the car to
     // (1 or -1), and for how many ticks.
     toss:0,tossSide:1,knockTicks:0,
-    // Chaos only: springs up to this distance have already thrown the car.
-    sprungTo:0,
+    // Chaos only: the car that hit this one last, and ticks left of a hop over a spring.
+    hitBy:-1,hop:0,
     // Chaos only, in ticks: sliding out of control, safe from another spin, safe from another knock, airborne.
     knock:0,steady:0,spinNext:false,grace:0,air:0,
     airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,retired:false,
@@ -318,7 +318,10 @@ function steer(c:Car,field:Car[],race:Race){
       if(race.separated(c,other))continue
       const ahead=race.gap(other.d-c.d)
       const clearance=longitudinalGap(c,other)
-      if(race.chaos && !calm(race) && teamOf(c.id)!==teamOf(other.id) && ahead>0 && ahead<bumperRules.reach){cost-=bumperRules.hunt;continue}
+      if(race.chaos && !calm(race) && teamOf(c.id)!==teamOf(other.id) && ahead>0 && ahead<bumperRules.reach){
+        cost-=bumperRules.hunt+(nearSpring(other,race)?bumperRules.shove:0)
+        continue
+      }
       // Ram a rival charging a portal while it can still be reached before the jump.
       // Hitting a charging car costs the rammer nothing.
       if(other.charge && !c.charge && ahead>-clearance &&
@@ -661,7 +664,7 @@ export class Race {
     for(const c of this.order){
       if(c.time<=limit)continue
       Object.assign(c,{retired:true,time:limit+.001*++place,v:0,target:0,acceleration:0,boost:false,
-        air:0,knock:0,spin:0,chain:0,spinNext:false})
+        air:0,hop:0,knock:0,spin:0,chain:0,spinNext:false})
     }
   }
   get done(){return this.cars.every(c=>isFinite(c.time))}
@@ -842,7 +845,7 @@ export class Race {
         c.draft=c.hold=0
         c.target=c.acceleration=0
         c.boost=false
-        c.air=c.knock=c.chain=0
+        c.air=c.hop=c.knock=c.chain=0
         c.spinNext=false
       }
     }

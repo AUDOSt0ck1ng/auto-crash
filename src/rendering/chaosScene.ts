@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {hz,type Race} from '../game/race'
-import {teamOf} from '../game/chaos'
+import {springRules,teamOf} from '../game/chaos'
 import {names,teamColors} from '../ui/chrome'
 
 // What only chaos races show: the spring boards on the road and a team plate over every car.
@@ -53,7 +53,7 @@ export function chaosScene(scene:T.Scene){
   function createBoard(){
     if(!parts){
       const turns=Array.from({length:41},(_,i)=>new T.Vector3(.42*Math.cos(i*.5*Math.PI/2),i/40,.42*Math.sin(i*.5*Math.PI/2)))
-      parts={board:new T.BoxGeometry(2.6,.12,1.7),base:new T.BoxGeometry(2.4,.06,1.5),
+      parts={board:new T.BoxGeometry(5.2,.12,1.7),base:new T.BoxGeometry(5,.06,1.5),
         coil:new T.TubeGeometry(new T.CatmullRomCurve3(turns),80,.07,5),
         face:new T.MeshLambertMaterial({map:stripes()}),metal:new T.MeshLambertMaterial({color:0xc9d2de}),
         dark:new T.MeshLambertMaterial({color:0x2b303b})}
@@ -79,7 +79,7 @@ export function chaosScene(scene:T.Scene){
         let height=.14
         for(const c of race.cars){
           const age=(c.airTicks-c.air)/hz
-          if(c.air && age<rise && Math.abs(race.gap(c.airFromD-spring.d))<3 && Math.abs(c.airFromX-spring.x)<1.5)
+          if(c.air && age<rise && Math.abs(race.gap(c.airFromD-spring.d))<3 && Math.abs(c.airFromX-spring.x)<springRules.halfWidth)
             height=.14+1.2*Math.sin(Math.PI*age/rise)
         }
         top.position.y=height+.06
@@ -103,15 +103,14 @@ const knocked=(c:Car)=>c.knock?1-c.knock/c.knockTicks:0
 // Metres above the road during a flight or after a hit. Only for show: a car hit on the ground still
 // touches the others.
 export function airHeight(c:Car){
-  if(c.air)return 4*Math.sin(Math.PI*(1-c.air/c.airTicks))
-  if(!c.knock)return 0
+  // A blast goes far higher than the bounces after landing on someone.
+  if(c.air)return (c.chain?4:9)*Math.sin(Math.PI*(1-c.air/c.airTicks))
+  if(!c.knock)return c.hop?.5*Math.sin(Math.PI*c.hop/hz/springRules.hopSeconds):0
   return (c.toss<rollAt?.06*c.toss:1.6+.05*c.toss)*Math.sin(Math.PI*knocked(c))
 }
 // Radians a hit has tipped the car, towards the side it is thrown to.
 export function tumble(c:Car){
-  // A spring that throws the car sideways rolls it that way.
-  if(c.air)return c.airToD<c.airFromD?0:-Math.sign(c.airToX-c.airFromX)*2*Math.PI*(1-c.air/c.airTicks)
-  if(!c.knock)return 0
+  if(!c.knock||c.air)return 0
   return -c.tossSide*(c.toss<rollAt?.035*c.toss*Math.sin(Math.PI*knocked(c)):2*Math.PI*knocked(c))
 }
 // Metres the chase camera shakes by, fading within a third of a second of a hit.

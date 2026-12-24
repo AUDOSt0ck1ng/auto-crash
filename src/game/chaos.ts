@@ -1,5 +1,6 @@
 // The chaos rules the game reads. They stay out of race.ts, whose exports every ruleset shares.
 export * from '../../rulesets/v26/chaosSetup.ts'
+export {springRules} from '../../rulesets/v26/springs.ts'
 import {finishers,teamScore,winningTeam} from '../../rulesets/v26/chaosSetup.ts'
 
 // The outcome of a finished chaos race, from its record.

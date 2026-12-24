@@ -509,10 +509,10 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const yawOffset=c.skidding ? -.55*c.slip*outward+.06*Math.sin(time*24)
       : c.drifting ? -.38*outward : Math.atan2(c.vx,Math.max(20,c.v))
     chassis.rotation.y=c.spin ? Math.PI*2*c.spin/hz : T.MathUtils.damp(chassis.rotation.y,yawOffset,12,dt)
-    // A spring that throws the car back does it in one backflip.
+    // A blast is three backflips, a bounce after it one.
     const height=airHeight(c)
     chassis.position.y=height
-    chassis.rotation.x=c.air&&c.airToD<c.airFromD?Math.PI*2*(1-c.air/c.airTicks):0
+    chassis.rotation.x=c.air?(c.chain?1:3)*Math.PI*2*(1-c.air/c.airTicks):0
     chassis.rotation.z=tumble(c)
     cars[i].trail(c,race.tick)
     const motion=vehicleDynamics[modelLooks[c.model].body]
@@ -556,6 +556,10 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     // Fade out the chase view's forward bias when orbiting toward the front.
     const lead=3*Math.max(0,Math.cos(orbit.yaw))*Math.max(0,1-orbit.pitch)
     camera.lookAt(car.position.clone().add(new V(0,1,lead).applyAxisAngle(axis,angle)))
+    // Rise with a blasted car, so it stays in view.
+    const lift=race.cars[id].air?airHeight(race.cars[id]):0
+    camera.position.y+=.75*lift
+    camera.lookAt(car.position.clone().add(new V(0,1+.85*lift,lead).applyAxisAngle(axis,angle)))
     const jolt=shake(race.cars[id]),beat=race.tick/hz
     camera.position.x+=jolt*Math.sin(beat*71)
     camera.position.y+=jolt*Math.abs(Math.sin(beat*53))

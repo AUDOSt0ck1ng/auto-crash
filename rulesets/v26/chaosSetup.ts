@@ -5,7 +5,7 @@ import {models,parts,type CarConfig} from './vehicles.ts'
 export const chaosCars=8,chaosLaps=10
 export const chaosPoints=[10,8,6,5,4,3,2,1]
 // Seconds the rest of the field has to finish once the first car is home. Later cars score nothing.
-export const finishWindow=20
+export const finishWindow=15
 export type Team=0|1
 
 export function teamOf(id:number):Team{return id<chaosCars/2?0:1}

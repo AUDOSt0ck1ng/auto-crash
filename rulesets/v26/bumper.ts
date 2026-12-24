@@ -18,7 +18,8 @@ export const bumperRules={minRear:14,minSide:10.5,bounce:.85,cap:23,seconds:.7,a
   calm:3,
   grace:1.5,steady:1,drag:3,wallBounce:.7,wallKeep:.95,
   // How much drivers like a lane with a rival up to `reach` metres ahead.
-  hunt:12,reach:25}
+  // `shove` comes on top for one about to cross a spring.
+  hunt:12,reach:25,shove:20}
 
 // Speed A loses and B gains. The lighter car changes more.
 export function bumpSpeeds(closing:number,min:number,massA:number,massB:number):[number,number]{
@@ -54,6 +55,8 @@ export function bumpRear(rear:Car,front:Car,race:Race){
   front.v+=gained
   // Towards the side with more room.
   front.sideSpeed+=front.x>0?-bumperRules.aside:bumperRules.aside
+  rear.hitBy=front.id
+  front.hitBy=rear.id
   knock(rear,false,lost)
   knock(front,closing>=bumperRules.spinAt,gained)
 }
@@ -65,6 +68,8 @@ export function bumpSide(inner:Car,outer:Car,closing:number,race:Race){
   const [left,right]=bumpSpeeds(closing*kick,min,mass(inner,race),mass(outer,race))
   inner.sideSpeed=-left
   outer.sideSpeed=right
+  inner.hitBy=outer.id
+  outer.hitBy=inner.id
   knock(inner,false,left)
   knock(outer,false,right)
 }
