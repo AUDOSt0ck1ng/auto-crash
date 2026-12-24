@@ -7,6 +7,7 @@ import {drawPart,fitPart,startGear,type PitPart} from './pitParts.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {checkChaos} from './chaosSetup.ts'
+import {bumpRear,bumpSide,coast,coasting} from './bumper.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
 import {radius,half,length,forest,lanes,gap,runway,isBend} from './track.ts'
@@ -87,6 +88,8 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     // pit: on the way in, stopped, on the way out. pitNext is the progress of the next entry.
     pit:'' as ''|'in'|'stop'|'out',pitting:false,pitDecided:false,pitNext:0,pitFrom:0,pitBox:0,pitLeft:0,pits:0,serviceD:0,airHits:0,
     gear:startGear(config,stock.equipment),pitParts:[] as PitPart[],
+    // Chaos only, in ticks: sliding out of control, safe from another spin, airborne.
+    knock:0,spinNext:false,grace:0,air:0,
     branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
 type Car=ReturnType<typeof vehicle>
@@ -390,8 +393,10 @@ function contact(a:Car,b:Car,race:Race){
     return false
   }
   if(race.contacts[pair]===2)return false
-  const fresh=!race.contacts[pair] && ((!a.impact && !b.impact) || !!a.charge || !!b.charge)
+  // Chaos counts one hit per contact until the cars part, so a thrown car can hit the next one at once.
+  const fresh=!race.contacts[pair] && (race.chaos || (!a.impact && !b.impact) || !!a.charge || !!b.charge)
   const rearImpact=Math.abs(race.gap(b.oldD-a.oldD))>=clearance-1e-6
+  if(fresh && race.chaos)race.contacts[pair]=1
   const passThrough=rearImpact && (distance>0?b:a).charge>0
   if(duck && fresh){
     const sequence=++race.encounters[pair]
@@ -427,11 +432,16 @@ function contact(a:Car,b:Car,race:Race){
   }else if(rearImpact){
     const [rear,front]=distance>0?[a,b]:[b,a]
     rear.d-=clearance-Math.abs(distance)
-    // A heavier car keeps part of its closing speed and shoves the lighter one ahead.
-    const mr=mass(rear,race), mf=mass(front,race)
-    const shove=Math.max(0,rear.v-front.v)*Math.max(0,(mr-mf)/(mr+mf))
-    if(rear.model!=='duck')rear.v=Math.min(rear.v,front.v+shove)*(fresh ? 1-(1+severity)*rear.spec.rearLoss*(2*mf/(mr+mf))*(rear.dashLeft?dashRules.loss:1) : 1)
-    front.v+=shove
+    if(race.chaos){
+      if(fresh)bumpRear(rear,front,race)
+      else rear.v=Math.min(rear.v,front.v)
+    }else{
+      // A heavier car keeps part of its closing speed and shoves the lighter one ahead.
+      const mr=mass(rear,race), mf=mass(front,race)
+      const shove=Math.max(0,rear.v-front.v)*Math.max(0,(mr-mf)/(mr+mf))
+      if(rear.model!=='duck')rear.v=Math.min(rear.v,front.v+shove)*(fresh ? 1-(1+severity)*rear.spec.rearLoss*(2*mf/(mr+mf))*(rear.dashLeft?dashRules.loss:1) : 1)
+      front.v+=shove
+    }
   }else{
     const [inner,outer]=a.x<b.x?[a,b]:[b,a]
     // The lighter car gives up more of the overlap, and the heavier one bleeds less speed.
@@ -441,13 +451,14 @@ function contact(a:Car,b:Car,race:Race){
     inner.x=Math.max(-inner.edge,Math.min(outer.edge-width,(mi*inner.x+mo*outer.x-mo*width)/(mi+mo)))
     outer.x=inner.x+width
     const lateralClosing=inner.vx+inner.sideSpeed-outer.vx-outer.sideSpeed
-    if(fresh && lateralClosing>4){
+    if(fresh && race.chaos)bumpSide(inner,outer,lateralClosing,race)
+    else if(fresh && lateralClosing>4){
       const impulse=Math.min(8,(lateralClosing-4)*.5)
       if(!outer.charge)sideImpulse(inner,-impulse*sideI)
       if(!inner.charge)sideImpulse(outer,impulse*sideO)
     }
     inner.vx=outer.vx=0
-    if(fresh){
+    if(fresh && !race.chaos){
       if(!outer.charge)inner.v*=1-inner.spec.sideLoss*sideI*(inner.dashLeft?dashRules.loss:1)
       if(!inner.charge)outer.v*=1-outer.spec.sideLoss*sideO*(outer.dashLeft?dashRules.loss:1)
       inner.aim=[...lanes].reverse().find(x=>x<=inner.x+.1)??lanes[0]
@@ -648,7 +659,7 @@ export class Race {
     for(const c of field)updateDraft(c,field,this)
     for(const c of field){
       planPit(c,this)
-      if(c.pit)continue
+      if(c.pit||coasting(c))continue
       const bend=this.runway(c)<=0
       if(!bend || c.impact)c.drifting=false
       else if(!c.curve && chooseDrift(c,field,this)){
@@ -665,7 +676,7 @@ export class Race {
     if(this.tick%30===0){
       // Cars still waiting on the staggered grid occupy their lanes too.
       const traffic=this.cars.filter(c=>!isFinite(c.time))
-      for(const c of field)if(!c.pit)steer(c,traffic,this)
+      for(const c of field)if(!c.pit && !coasting(c))steer(c,traffic,this)
     }
     for(const c of field){
       if(course.split(c.d)&&c.x*c.aim<=0)c.aim=Math.sign(c.x)*1.6
@@ -675,6 +686,12 @@ export class Race {
         drivePit(c,this)
         continue
       }
+      if(coasting(c)){
+        coast(c,this)
+        passPit(c,this)
+        continue
+      }
+      if(c.grace)c.grace--
       if(c.impact)c.impact--
       const base=c.spec
       const tire=tireFactors(c.tire,c.temperature)
