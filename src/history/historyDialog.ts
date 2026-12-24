@@ -11,8 +11,8 @@ import {askCaster,casterStatus} from '../commentary/casterDialog'
 function summary(record:RaceRecord){
   const {config,results}=record
   if(config.mode==='chaos'){
-    const {team,score}=outcome(results)
-    return `惡搞 · ${teamNames[team]}勝 ${score.join(':')} · ${config.laps} 圈 · 冠軍 ${names[results[0].id]} ${results[0].time.toFixed(3)} s`
+    const {team,score}=outcome(results,config)
+    return `惡搞 · ${teamNames[team]}勝 ${score.join(':')} · ${config.laps} 圈${config.chaos?' · 自訂設定':''} · 冠軍 ${names[results[0].id]} ${results[0].time.toFixed(3)} s`
   }
   const winner=results[0],place=results.findIndex(r=>r.id===0)+1
   return `${config.track?'A 工業港 · ':''}${config.cars.length} 台 · ${config.laps} 圈 · 冠軍 ${names[winner.id]} ${winner.time.toFixed(3)} s${place?` · 你第 ${place} 名`:''}`

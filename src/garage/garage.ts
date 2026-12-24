@@ -3,7 +3,8 @@ import {currentTrack} from '../game/track'
 import {Race,draw,solo,equipmentSeed,hz,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
 import {duckDashRegen} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
-import {chaosCars,chaosConfig,chaosLaps} from '../game/chaos'
+import {changedTuning,chaosCars,chaosConfig,chaosLaps} from '../game/chaos'
+import {loadTuning,settingsPanel} from './chaosSettings.ts'
 import {colors,applyPaint,loadPort} from '../rendering/scene'
 import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 import {modelIds} from '../game/modelIds'
@@ -34,11 +35,16 @@ let port=false
 let chaos=false,racePort=false
 const lapsOf={race:defaultLaps,chaos:chaosLaps}
 const chaosLapSeconds=15
+let tuning=loadTuning()
 export let portPreview=false
 const skills:CarConfig['skill'][]=['warp']
 const choices=[undefined,'warp','dash'] as const
 function configured(seed:number,part:number){
-  if(chaos)return chaosConfig(seed,lapCount,{model:carModels[0],part})
+  if(chaos){
+    const config=chaosConfig(seed,lapCount,{model:carModels[0],part}),changed=changedTuning(tuning)
+    if(changed)config.chaos=changed
+    return config
+  }
   const config=solo(seed,part,carCount,lapCount)
   if(port)config.track='industrial-a'
   config.cars.forEach((car,i)=>{
@@ -123,7 +129,7 @@ function updateGrid(){
   const marker=main.querySelector<HTMLElement>('#skills em')
   if(marker)marker.style.background=colors[0]
   race.cars.forEach(c=>{c.model=carModels[c.id]})
-  main.querySelector('#team')!.innerHTML=`<small>比賽設定</small>${chaos?chaosCars:carCount} 台 · ${lapCount} 圈`
+  main.querySelector('#team')!.innerHTML=`<small>比賽設定</small>${chaos?chaosCars:carCount} 台 · ${lapCount} 圈${chaos && changedTuning(tuning)?' · 自訂':''}`
   showChaos()
   const {spec,ratios}=modelCatalog[carModels[0]]
   main.querySelector('#modelName')!.innerHTML=`<em style="background:${colors[0]}"></em><strong>${names[0]}</strong><small>${spec.name}</small>`
@@ -142,7 +148,7 @@ function updateGrid(){
 // Parts of the garage that differ between racing and chaos mode.
 function showChaos(){
   for(const selector of ['#gridSize','#shuffleCars','.columns','#skills'])main.querySelector<HTMLElement>(selector)!.hidden=chaos
-  main.querySelector<HTMLElement>('.chaosNote')!.hidden=!chaos
+  for(const selector of ['.chaosNote','.advanced'])main.querySelector<HTMLElement>(selector)!.hidden=!chaos
   const seconds=lapCount*chaosLapSeconds
   main.querySelector('.lapTime')!.textContent=chaos?`約 ${Math.floor(seconds/60)?Math.floor(seconds/60)+' 分 ':''}${seconds%60?seconds%60+' 秒':''}`.trim():''
   main.querySelector<HTMLElement>('.lapHint')!.hidden=!chaos||lapCount>=chaosLaps
@@ -232,6 +238,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   </label>
   <p class="lapHint" role="status" hidden>圈數多一點才好玩，建議 ${chaosLaps} 圈以上 <button>改成 ${chaosLaps} 圈</button></p>
   <p class="chaosNote" hidden>${chaosCars} 台 · 4v4，隊友與對手隨機</p>
+  <details class="advanced" hidden></details>
   <button id="shuffleCars" title="隨機分配每台車的車款與技能">${ui.refresh}隨機車款與技能</button>
   <div class="columns"><small>車輛</small><small>型號</small><small>奇蹟技能</small></div>
   <div id="skills" role="group" aria-label="各車款與技能"></div>
@@ -263,6 +270,10 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     noticeBox.showModal()
   }
   const picker=dialog.querySelector<HTMLInputElement>('#lapCount')!
+  settingsPanel(dialog.querySelector('.advanced')!,tuning,next=>{
+    tuning=next
+    updateGrid()
+  })
   const trackButtons=main.querySelectorAll<HTMLButtonElement>('[data-track]')
   const showLaps=()=>{picker.value=String(lapCount)}
   const selectTrack=()=>{

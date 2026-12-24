@@ -4,8 +4,9 @@ import {lanes} from './track.ts'
 
 type Car=Race['cars'][number]
 // A car hit by a rushing one is blasted far back down the road. Landing on a car throws that one too and
-// bounces again over `again` metres, at most `chain` times in a row. Distances in metres, times in seconds.
-export const flightRules={seconds:1.6,min:40,max:60,keep:.9,again:[6,12],againSeconds:.9,chain:3} as const
+// bounces again over `again` metres, at most as often in a row as the race allows. The shortest blast is two thirds of the
+// race's longest. Distances in metres, times in seconds.
+export const flightRules={seconds:1.6,keep:.9,again:[6,12],againSeconds:.9} as const
 
 // Seeded by race, car and flight, so a replay lands in the same places.
 function flightRandom(seed:number,id:number,flight:number){
@@ -14,7 +15,7 @@ function flightRandom(seed:number,id:number,flight:number){
 }
 // short is the bounce after landing on a car.
 export function launch(c:Car,race:Race,short=false){
-  const [min,max]=short?flightRules.again:[flightRules.min,flightRules.max]
+  const {flight}=race.tuning,[min,max]=short?flightRules.again:[flight*2/3,flight]
   const rng=flightRandom(race.seed,c.id,c.flights++)
   rng()
   c.air=c.airTicks=Math.round((short?flightRules.againSeconds:flightRules.seconds)*hz)
@@ -44,9 +45,9 @@ export function fly(c:Car,race:Race){
   const hit=under(c,race)
   race.events.emit('OnLand',race.tick,{carId:c.id,...hit?{otherId:hit.id}:{}})
   if(hit){
-    knock(hit,true)
+    knock(hit,true,undefined,race.tuning.daze)
     hit.hitBy=c.id
-    if(c.chain<flightRules.chain){
+    if(c.chain<race.tuning.chain){
       c.chain++
       launch(c,race,true)
       return

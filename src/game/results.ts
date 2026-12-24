@@ -10,7 +10,7 @@ import {favoriteButton} from '../history/historyDialog'
 
 export function showResults(record:RaceRecord,save:boolean,table:string,start:StartRace,garage:()=>void,caster?:Broadcast){
   const saved=save && saveHistory(pushRecord(loadHistory(),record)),replayed=!save
-  const teams=record.config.mode==='chaos'?outcome(record.results):undefined
+  const teams=record.config.mode==='chaos'?outcome(record.results,record.config):undefined
   const title=teams?`${teamNames[teams.team]}獲勝　${teams.score.join(' : ')}`:'最終排名'
   main.innerHTML=`<section class="results${teams?' pack':''}"><strong>${title}</strong>${teams?.tied?'<small>同分，先衝線者勝</small>':''}${table}
     <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replayed?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
