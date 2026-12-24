@@ -37,7 +37,7 @@ async function measureDraws(capture){
         car.miss.visible=false
         car.root.position.set(count===1?0:id%2?3:-3,0,count===1?0:id<2?-4:4)
         stage.add(car.root)
-        const shadow=car.chassis.children.find(node=>node.isMesh&&node.material.transparent&&node.material.map)
+        const shadow=car.ground.children.find(node=>node.isMesh&&node.material.transparent&&node.material.map)
         if(!shadow?.visible||!shadow.material.opacity)throw Error(model+' missing shadow mask')
         shadows.push(shadow)
       }

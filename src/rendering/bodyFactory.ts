@@ -8,6 +8,7 @@ import * as T from 'three'
 import {paintedBody,sharedAsset,type BodySource,type VehicleVisual} from './vehicleVisual'
 import {box,dark,type Color} from './primitives'
 import {carShell} from './carShell'
+import {underside} from './underside'
 import {bodyShell,growthShell,type Body,type ShellPart} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 import {hz,type Race} from '../game/race'
@@ -169,7 +170,13 @@ export function bodyFactory(color:string,id:number,duckHeight:number,makeSpare:(
         const root=carShell(color,entry.source)
         if('spoiler' in entry)addSpoiler(root,color,entry.spoiler)
         root.position.y=vehicleDynamics[model].bodyOffset
-        return {...paintedBody(root),dispose:()=>releaseMeshes(root)}
+        const floor=underside(entry.source)
+        root.add(floor)
+        return {...paintedBody(root),dispose(){
+          // Cars of one model share the floor.
+          floor.removeFromParent()
+          releaseMeshes(root)
+        }}
       }
       case 'assembly':{
         const root=entry.source(color)

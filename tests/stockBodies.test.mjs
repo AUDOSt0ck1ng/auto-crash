@@ -7,11 +7,11 @@ const server=await createServer({configFile:false,server:{middlewareMode:true,ws
 after(()=>server.close())
 const {bodyFactory,stockBodies}=await server.ssrLoadModule('/src/rendering/bodyFactory.ts')
 
-// Captured from d936130, including child order and both initial and repainted buffers.
+// Captured from d936130 plus the undersides, including child order and both initial and repainted buffers.
 const expected={
-  standard:'ff539474aa181e595257392a8ca20734acd72ecc821b8dc948b17563373caf30',
-  agile:'d31d09f4ae45de64e0b5112325376b8cc4247e659eb6da281b38e51044e32f59',
-  jeep:'99d3140b462757af29ad4b915c5fc4e43429ef90684e179f55373bb184f3ad6a'
+  standard:'e293ec6fc9b969994a8ec19751878d6c5e2837305c37b3ffd927c2ee7e83c316',
+  agile:'18f64dc810483499966a4967b54cb0f14cd6deada50308ca362cb344ff7a1d24',
+  jeep:'ed19064990da1b2006778783dca5d075a9a4b7b348baeda921946ecaed969b70'
 }
 for(const model of ['standard','agile','jeep'])test(model+' stock appearance',()=>{
   const factory=bodyFactory('#123456',0,0,()=>({dispose(){}}))
