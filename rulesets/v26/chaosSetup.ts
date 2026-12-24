@@ -5,6 +5,9 @@ import {chaosDefaults,checkTuning} from './chaosTuning.ts'
 // Teams, points and settings of a chaos race. Cars 0-3 are the player's team, 4-7 the rivals.
 export const chaosCars=8,chaosLaps=10
 export type Team=0|1
+// Roughly how often the die is rolled in a race, by the time a lap takes the leader. None is rolled on the last lap.
+export const chaosLapSeconds=15
+export function rollCount(laps:number,every:number){return Math.floor((laps-1)*chaosLapSeconds/every)}
 
 export function teamOf(id:number):Team{return id<chaosCars/2?0:1}
 // Cars that finished inside the window in seconds after the first, first home first. Later cars score nothing.

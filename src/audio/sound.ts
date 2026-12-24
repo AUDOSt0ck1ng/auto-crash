@@ -1,4 +1,5 @@
 import {length,type Race} from '../game/race'
+import {fateAge,fateRules,spikesUp} from '../game/chaos'
 import menuUrl from '../../assets/audio/music/menu.ogg?url'
 
 const clips=import.meta.glob<string>('../../assets/audio/sfx/*.wav',
@@ -179,7 +180,42 @@ let lastPass=0
 let count=4
 // Whole seconds left to finish a chaos race. Undefined right after a jump in a replay.
 let finishing:number|undefined=0
+// Where the event of the die stood last frame. Undefined right after a jump in a replay.
+let fateStage:string|undefined=''
+// Two sour notes, three times: an angry driver on the horn.
+function honk(level:number){
+  if(muted || document.hidden || ctx?.state!=='running')return
+  for(let n=0;n<3;n++)for(const pitch of [349,440]){
+    const horn=ctx.createOscillator(),gain=ctx.createGain(),at=ctx.currentTime+n*.5
+    horn.type='square'
+    horn.frequency.value=pitch
+    gain.gain.setValueAtTime(0,at)
+    gain.gain.linearRampToValueAtTime(.05*level,at+.02)
+    gain.gain.setValueAtTime(.05*level,at+.3)
+    gain.gain.linearRampToValueAtTime(0,at+.35)
+    horn.connect(gain).connect(master)
+    horn.start(at)
+    horn.stop(at+.36)
+  }
+}
+function fateSound(race:Race){
+  const {fate}=race,age=fateAge(race)
+  const stage=!fate?'':age<fateRules.named-.5?`roll${Math.floor(age*6)}`:age<fateRules.named?'face':age<fateRules.acts?'named'
+    :fate.verdict||(spikesUp(race)?'up':'act')
+  if(stage===fateStage)return
+  const before=fateStage
+  fateStage=stage
+  if(before===undefined || !fate)return
+  if(stage.startsWith('roll'))play('ui_click',.35)
+  else if(stage==='named')play('final_lap',.42)
+  else if(stage==='act' && fate.id==='back')honk(1)
+  else if(stage==='act' && fate.id==='swap')play('overtake_whoosh',.7)
+  else if(stage==='denied')play('collision_heavy',.8)
+  else if(stage==='upheld')play('lap_complete',.5)
+  else if(stage==='up')play('collision_light',.6)
+}
 export function beginSound(){
+  fateStage=''
   finishing=0
   inGarage=false
   syncMusic()
@@ -196,6 +232,7 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
   const left=Math.ceil(race.finishLeft??0)
   if(finishing!==undefined && left!==finishing && left>0 && left<=5)play('countdown',.44)
   finishing=left
+  fateSound(race)
   const car=race.cars[id]
   const speed=Math.min(1,car.v/50)
   const level=overview ? .42 : 1
@@ -249,6 +286,7 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
 // take the countdown where it now stands so it does not beep.
 export function seekSound(remaining:number){
   finishing=undefined
+  fateStage=undefined
   previous=[]
   count=remaining
   lastPass=-Infinity

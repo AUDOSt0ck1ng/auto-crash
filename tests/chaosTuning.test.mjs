@@ -5,7 +5,7 @@ import {drawGrid} from '../src/garage/gridDraw.ts'
 import {modelIds} from '../src/game/modelIds.ts'
 import {loadTuning} from '../src/garage/chaosSettings.ts'
 import {createRecord,parseRecord,checkRecord} from '../src/history/history.ts'
-import {chaosConfig,chaosLimits,chaosDefaults,changedTuning,outcome,finishers,teamOf} from '../src/game/chaos.ts'
+import {chaosConfig,chaosLimits,chaosDefaults,changedTuning,leastInterval,outcome,finishers,teamOf} from '../src/game/chaos.ts'
 
 const setup=(chaos,seed=1,laps=2)=>({...chaosConfig(seed,laps,{model:'standard',part:0}),...chaos?{chaos}:{}})
 const finish=(config,limit=600)=>{
@@ -34,6 +34,10 @@ test('saved settings are restored, and damaged ones dropped',()=>{
   assert.deepEqual(load(null),chaosDefaults)
   assert.deepEqual(load('{'),chaosDefaults)
   assert.deepEqual(load('[1]'),chaosDefaults)
+  // An interval too short for the saved die is stretched, not lost.
+  const slow=load('{"every":5}')
+  assert.deepEqual([slow.every,slow.dice],[20,chaosDefaults.dice])
+  assert.equal(load('{"every":8,"dice":["swap","swap","swap","swap","swap","swap","swap","swap"]}').every,8)
   assert.deepEqual(load('{"calm":5,"force":99,"old":1,"points":[1]}'),{...chaosDefaults,calm:5})
 })
 test('a record keeps its settings through export and import',async()=>{
@@ -88,6 +92,7 @@ test('races end with sane values at both ends of every setting',()=>{
   const edge=(pick)=>Object.fromEntries(numbers.map(([key,{min,max}],i)=>[key,pick(i)?max:min]))
   const mixes=[edge(()=>0),edge(()=>1),...Array.from({length:10},(_,n)=>edge(i=>(Math.imul(n*31+i*17+7,0x9e3779b9)>>>28)&1))]
   mixes.forEach((chaos,n)=>{
+    chaos.every=Math.max(chaos.every,leastInterval(chaosDefaults.dice))
     const config=setup({...chaos,blastMates:n%2===1},n+1,3)
     config.cars.forEach((c,i)=>{c.model=modelIds[(n+i)%modelIds.length]})
     config.grid=drawGrid(config.seed,8).grid

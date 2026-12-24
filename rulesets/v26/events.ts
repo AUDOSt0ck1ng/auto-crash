@@ -1,4 +1,5 @@
 import type {CarConfig} from './vehicles'
+import type {FateId} from './chaosTuning'
 
 type Skill = {carId:number, skill:NonNullable<CarConfig['skill']>}
 type Payloads = {
@@ -18,6 +19,13 @@ type Payloads = {
   // Chaos: thrown by a spring, and coming down, on another car if there is one below.
   OnRush: {carId:number}
   OnLaunch: {carId:number,byId?:number}
+  // Chaos: the die is rolled, its event named, and what comes of it.
+  OnDice: {face:number,fate:FateId}
+  OnFate: {fate:FateId,carId?:number}
+  OnVerdict: {carId:number,upheld:boolean}
+  OnSwap: {}
+  OnSpikes: {carId:number}
+  OnSpring: {carId:number}
   OnLand: {carId:number,otherId?:number}
 }
 export type RaceEventName = keyof Payloads

@@ -14,6 +14,7 @@ import {liveStatus} from './telemetry'
 import {type Broadcast,type Redo} from '../commentary/broadcast'
 import {main,names,views,closeMenu,teamNames,teamColors} from '../ui/chrome'
 import {finishers,teamOf,teamScore} from './chaos'
+import {fateBanner} from './fateText'
 import {prepareCast} from '../commentary/casterDialog'
 import {showGarage,switchModel,cruise,portPreview} from '../garage/garage'
 import {showResults} from './results'
@@ -76,10 +77,12 @@ async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:
   applyPaint(0,currentLook)
   active=snap=true
   mode=1
+  watching=undefined
+  unwatched=-1
   // With an opening the cars wait on the grid until it is spoken; the last 3 s are the countdown.
   last=performance.now()+(broadcast?.lead??3)*1000
   beginSound()
-  main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${config.mode==='chaos'?'<div id="finishCount" role="timer" hidden></div>':''}${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
+  main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${config.mode==='chaos'?'<div id="finishCount" role="timer" hidden></div><div id="fate" role="status" hidden></div>':''}${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
     <div id="paused" hidden>暫停中</div>${line?scrubBar(line,-(broadcast?.lead??3)):''}
     <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="abortRace">中斷比賽</button>
     <details id="debug"><summary>Debug　[D]</summary>
@@ -118,7 +121,7 @@ function togglePause(){
 }
 // Seconds since GO on the race clock; negative on the grid.
 const raceSeconds=()=>((pausedAt??performance.now())-last)/1000
-const kindNames={crash:'碰撞',pass:'超車',skill:'技能'}
+const kindNames={crash:'碰撞',pass:'超車',skill:'技能',fate:'突發事件'}
 // Lap starts and highlights sit over the slider where its thumb would be at that time.
 function scrubBar(line:Timeline,start:number){
   const at=(t:number)=>((t-start)/(line.duration-start)).toFixed(4)
@@ -230,6 +233,7 @@ function status(c:Race['cars'][number]){
   if(c.air)return c.hitBy<0?'噴飛':`被${teamOf(c.hitBy)===teamOf(c.id)?'豬隊友':''}${names[c.hitBy]}撞飛`
   if(c.rocket)return c.drifting?'暴衝甩尾':'暴衝'
   if(c.knock)return {'':'彈飛',wall:'撞牆亂彈',mate:'被隊友推開'}[c.flat]
+  if(c.held)return '我抗議！'
   if(c.pit==='stop')return (c.model==='duck'?'補胎補氣 ':'補胎 ')+(c.pitLeft/hz).toFixed(1)+' 秒'
   if(c.pit==='out' && c.pitParts?.length)return '抽到 '+c.pitParts.at(-1)!.name
   if(c.pit)return '進站中'
@@ -237,6 +241,7 @@ function status(c:Race['cars'][number]){
   if(c.spin)return '打轉'
   if(race.tick-c.wallTick<42)return '撞牆'
   if(c.skidding)return '打滑'
+  if(c.leaking)return '輪胎漏氣'
   if(c.earlyBrake)return '提前煞車'
   if(c.drifting)return '甩尾'
   return c.curve?'抓地過彎':c.spec.equipment.name
@@ -264,6 +269,40 @@ function finishCount(){
   const html=`<small>剩餘衝線時間</small>${Math.ceil(left)}`
   if(banner.innerHTML!==html)banner.innerHTML=html
   banner.classList.toggle('last',left<=5)
+}
+// The die, what it brought and what comes of it. Rebuilt only when its words change, not every frame.
+function showFate(){
+  const box=main.querySelector<HTMLElement>('#fate')
+  if(!box)return
+  const banner=fateBanner(race,names)
+  box.hidden=!banner
+  if(!banner)return
+  const {face,rolling,title,note,small}=banner,text=`${title}|${note}`
+  box.classList.toggle('rolling',rolling)
+  box.classList.toggle('small',small)
+  if(box.dataset.text!==text){
+    box.dataset.text=text
+    box.innerHTML=`<b class="die"></b><strong>${title}</strong><span>${note}</span>`
+  }
+  const die=box.querySelector('.die')!
+  if(die.textContent!==String(face))die.textContent=String(face)
+}
+// The camera turns to a car being sent back and returns afterwards. Choosing a view yourself ends that for this event.
+let watching:{index:number,mode:number,id:number}|undefined,unwatched=-1
+function watchFate(){
+  const {fate}=race
+  if(watching && watching.index!==fate?.index){
+    ;({mode,id}=watching)
+    watching=undefined
+    snap=true
+    hud()
+  }
+  if(!fate || fate.carId<0 || watching || unwatched===fate.index)return
+  watching={index:fate.index,mode,id}
+  mode=1
+  id=fate.carId
+  snap=true
+  hud()
 }
 function board(results=false){
   if(race.chaos)return chaosBoard(results)
@@ -321,6 +360,10 @@ function closePreview(){
   snap=true
 }
 function change(key:number){
+  if(watching){
+    unwatched=watching.index
+    watching=undefined
+  }
   if(!active && !mode){
     main.insertAdjacentHTML('beforeend','<div class="preview"><button id="back">‹ 返回選件　Esc</button><footer></footer></div>')
     main.querySelector<HTMLButtonElement>('#back')!.onclick=closePreview
@@ -410,6 +453,10 @@ function frame(now:number){
     if(banner){
       if(clock>last+650)banner.remove()
       else banner.textContent=count>3?'':count?String(count):'GO!'
+    }
+    if(!race.done){
+      watchFate()
+      showFate()
     }
     raceSound(race,id,mode===2,count)
     if(race.done){

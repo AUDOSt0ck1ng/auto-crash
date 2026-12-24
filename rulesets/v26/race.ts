@@ -8,6 +8,7 @@ import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {checkChaos,teamOf} from './chaosSetup.ts'
 import {fullTuning,type ChaosTuning} from './chaosTuning.ts'
+import {dangerCost,hold,tempt,touchDisasters,type Fate} from './disasters.ts'
 import {bumperRules,bumpRear,bumpSide,calm,coast,coasting} from './bumper.ts'
 import {forestPads,padCost,shove,strike,touchPads,type Pad} from './pads.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
@@ -102,6 +103,10 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     // Chaos only, in ticks: sliding out of control, safe from another spin, safe from another knock, airborne.
     knock:0,steady:0,spinNext:false,grace:0,air:0,
     airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,retired:false,
+    // Chaos only: picked to be sent back, standing still in protest, and how often it protested. Tire lost to spikes
+    // since the last stop, whether it still leaks, and the last roll whose spikes it hit. The next stop is free.
+    // The tick a storm last threw it.
+    accused:false,held:false,protests:0,torn:0,leaking:false,spiked:-1,freeStop:false,springTick:-1e6,
     branch:0,climb:1,x,aim:x,vx:0,hits:0,impact:0,oldD:0,oldV:0,draft:0,hold:0,inWake:false}
 }
 type Car=ReturnType<typeof vehicle>
@@ -317,7 +322,7 @@ function steer(c:Car,field:Car[],race:Race){
     const move=Math.abs(lane-c.x)
     if(move>3.6)continue
     let cost=move*.32+(inside?lane*pull:Math.abs(lane)*.45)
-    if(race.chaos)cost+=padCost(c,lane,race)
+    if(race.chaos)cost+=padCost(c,lane,race)+dangerCost(c,lane,race)
     if(c.pitting)cost+=6*Math.abs(lane-race.course.pit!.lane)
     for(const other of field){
       if(other===c || Math.abs(other.x-lane)>=Math.min(slide-1e-7,separation(c,other)+.35))continue
@@ -510,11 +515,19 @@ function contact(a:Car,b:Car,race:Race){
 // Plan the next stop shortly before the lane, once enough road has shown how fast the tires wear.
 function planPit(c:Car,race:Race){
   const {pit}=race.course
-  if(!pit || c.pit || c.pitDecided || c.pitNext-c.d>pitRules.decide)return
+  if(c.accused)c.pitting=c.pitDecided=false
+  if(!pit || c.pit || c.accused || c.pitNext-c.d>pitRules.decide)return
+  // Spikes send a car straight in, also if a knock made it forget. On the last lap new tires no longer pay.
+  if(c.leaking && !c.knock && !c.air && !c.rocket){
+    c.pitDecided=true
+    c.pitting=race.trackLength*race.laps-c.pitNext>=race.trackLength
+    return
+  }
+  if(c.pitDecided)return
   c.pitDecided=true
   const driven=c.d-c.serviceD
   if(driven<200)return
-  c.pitting=shouldPit(c.tire,(100-c.tire)/driven,race.trackLength*race.laps-c.pitNext,race.course,stopSeconds(c.model),
+  c.pitting=shouldPit(c.tire,Math.max(0,100-c.tire-c.torn)/driven,race.trackLength*race.laps-c.pitNext,race.course,c.freeStop?0:stopSeconds(c.model),
     c.model==='duck'?controlFactor(c.size,race.leakStep):1)
 }
 // Called once a car has passed the entry. A spinning, sliding or charging car misses it.
@@ -556,6 +569,8 @@ function drivePit(c:Car,race:Race){
       if(c.model==='duck')c.size=Math.max(c.size,duckSizes[Math.ceil(4*c.pitLeft/(stopSeconds(c.model)*hz))])
       if(c.pitLeft)return
       Object.assign(c,freshTires())
+      c.torn=0
+      c.leaking=false
       c.airHits=c.hits
       c.serviceD=c.d
       const {index,part}=drawPart(race.seed,c.id,c.pits,c.model)
@@ -580,7 +595,8 @@ function drivePit(c:Car,race:Race){
     next=box
     c.v=0
     c.pit='stop'
-    c.pitLeft=Math.round(stopSeconds(c.model)*hz)
+    c.pitLeft=c.freeStop?1:Math.round(stopSeconds(c.model)*hz)
+    c.freeStop=false
   }
   const x=pitLine(Math.min(next,pit.metres),box,c.pitFrom,pit)
   c.vx=(x-c.x)*hz
@@ -607,6 +623,9 @@ export class Race {
   readonly stride:4|8
   readonly pads:readonly Pad[]
   readonly tuning:ChaosTuning
+  // What the die brought last, until it is over, and whether the last roll of the race is done.
+  fate:Fate|undefined
+  diceOver=false
   readonly events=new RaceEvents()
   private leads=new Map<number,number>()
   private overtakes(field:Car[]){
@@ -683,13 +702,14 @@ export class Race {
     for(const c of this.order){
       if(c.time<=limit)continue
       Object.assign(c,{retired:true,time:limit+.001*++place,v:0,target:0,acceleration:0,boost:false,
-        air:0,rocket:0,knock:0,spin:0,chain:0,spinNext:false})
+        air:0,rocket:0,knock:0,spin:0,chain:0,spinNext:false,held:false,accused:false})
     }
   }
   get done(){return this.cars.every(c=>isFinite(c.time))}
   step(){
     const {laps,course,trackLength:length}=this
     if(!this.tick)this.events.emit('OnRaceStart',0,{seed:this.seed})
+    if(this.chaos)tempt(this)
     const field=this.cars.filter(c=>!isFinite(c.time) && this.tick>=c.startTick)
     for(const c of field){
       if(!c.warp || (!c.charge && (c.pit||c.pitting)) || (!c.charge && !c.warpBonus && (c.nextWarpLap>laps || c.d<(c.nextWarpLap-1)*length)))continue
@@ -710,7 +730,7 @@ export class Race {
     for(const c of field)updateDraft(c,field,this)
     for(const c of field){
       planPit(c,this)
-      if(c.pit||coasting(c))continue
+      if(c.pit||c.held||coasting(c))continue
       const bend=this.runway(c)<=0
       if(!bend || c.impact)c.drifting=false
       else if(!c.curve && chooseDrift(c,field,this)){
@@ -727,7 +747,7 @@ export class Race {
     if(this.tick%30===0){
       // Cars still waiting on the staggered grid occupy their lanes too.
       const traffic=this.cars.filter(c=>!isFinite(c.time))
-      for(const c of field)if(!c.pit && !coasting(c))steer(c,traffic,this)
+      for(const c of field)if(!c.pit && !c.held && !coasting(c))steer(c,traffic,this)
     }
     for(const c of field){
       if(course.split(c.d)&&c.x*c.aim<=0)c.aim=Math.sign(c.x)*1.6
@@ -739,6 +759,11 @@ export class Race {
       }
       if(coasting(c)){
         coast(c,this)
+        passPit(c,this)
+        continue
+      }
+      if(c.held){
+        hold(c,this)
         passPit(c,this)
         continue
       }
@@ -818,7 +843,10 @@ export class Race {
       }
       if(!adjusted)break
     }
-    if(this.chaos)for(const c of field)touchPads(c,this)
+    if(this.chaos)for(const c of field){
+      touchPads(c,this)
+      touchDisasters(c,this)
+    }
     for(const c of field){
       if(course.split(c.d)){
         const side=c.branch||Math.sign(c.x)||1
@@ -865,6 +893,7 @@ export class Race {
         c.target=c.acceleration=0
         c.boost=false
         c.air=c.rocket=c.knock=c.chain=0
+        c.held=c.accused=false
         c.spinNext=false
       }
     }

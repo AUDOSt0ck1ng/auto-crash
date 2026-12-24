@@ -21,22 +21,35 @@ export const chaosLimits={
   hunt:{value:1,min:0,max:2,step:.1},
   want:{value:1,min:0,max:2,step:.1},
   // Seconds to finish once the first car is home.
-  window:{value:15,min:5,max:30,step:1}
+  window:{value:15,min:5,max:30,step:1},
+  // Seconds from one roll of the die to the next. It must be longer than the longest event on the die.
+  every:{value:25,min:5,max:120,step:1}
 } as const satisfies Record<string,Limit>
 export type ChaosNumber=keyof typeof chaosLimits
-export type ChaosTuning=Record<ChaosNumber,number>&{blastMates:boolean,points:readonly number[]}
+// What a face of the die may bring, and how long each takes in seconds from the roll until it is over.
+// The green light keeps the 15 seconds its shortcut will be open.
+export const fateSeconds={none:4,swap:7,back:10,springs:14,spikes:17,green:19} as const
+export type FateId=keyof typeof fateSeconds
+export const fateIds=Object.keys(fateSeconds) as FateId[]
+// Sending a car back turns into a storm when nobody can be sent.
+export function leastInterval(dice:readonly FateId[]){
+  return 1+Math.max(...dice.map(id=>Math.max(fateSeconds[id],id==='back'?fateSeconds.springs:0)))
+}
+export type ChaosTuning=Record<ChaosNumber,number>&{blastMates:boolean,points:readonly number[],dice:readonly FateId[]}
 export const mostPoints=20
 const numbers=Object.keys(chaosLimits) as ChaosNumber[]
 export const chaosDefaults:ChaosTuning={
   ...Object.fromEntries(numbers.map(key=>[key,chaosLimits[key].value])) as Record<ChaosNumber,number>,
   // Whether a rush blasts teammates too instead of pushing them aside.
   blastMates:false,
-  points:[10,8,6,5,4,3,2,1]
+  points:[10,8,6,5,4,3,2,1],
+  dice:['back','swap','swap','spikes','spikes','springs','springs','green']
 }
-function valid(key:string,value:unknown){
+export function validSetting(key:string,value:unknown){
   if(key==='blastMates')return typeof value==='boolean'
   if(key==='points')return Array.isArray(value) && value.length===chaosDefaults.points.length &&
     value.every(p=>Number.isInteger(p) && p>=0 && p<=mostPoints)
+  if(key==='dice')return Array.isArray(value) && value.length===chaosDefaults.dice.length && value.every(id=>fateIds.includes(id))
   if(!Object.hasOwn(chaosLimits,key))return false
   const {min,max,step}:Limit=chaosLimits[key as ChaosNumber]
   return typeof value==='number' && value>=min && value<=max && (step<1||Number.isInteger(value))
@@ -44,7 +57,9 @@ function valid(key:string,value:unknown){
 export function checkTuning(tuning:unknown){
   if(tuning===undefined)return
   if(!tuning || typeof tuning!=='object' || Array.isArray(tuning))throw new RangeError('Invalid chaos settings')
-  for(const [key,value] of Object.entries(tuning))if(!valid(key,value))throw new RangeError(`Invalid chaos setting: ${key}`)
+  for(const [key,value] of Object.entries(tuning))if(!validSetting(key,value))throw new RangeError(`Invalid chaos setting: ${key}`)
+  const {dice,every}=fullTuning(tuning)
+  if(every<leastInterval(dice))throw new RangeError('Chaos events would overlap')
 }
 export function fullTuning(tuning?:Partial<ChaosTuning>):ChaosTuning{return {...chaosDefaults,...tuning}}
 // The settings that differ from the defaults, or undefined when none do.
