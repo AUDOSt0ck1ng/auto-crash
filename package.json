@@ -19,6 +19,7 @@
     "test:browser": "node tests/browser.mjs",
     "test:playback": "node tests/playback-browser.mjs",
     "test:players": "node tests/players-browser.mjs",
+    "test:tour": "node tests/tour-browser.mjs",
     "test:room": "node tests/room-server.mjs",
     "test:rooms": "node tests/rooms-browser.mjs",
     "bench:vehicles": "node tools/bench-vehicles.mjs",

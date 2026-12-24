@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
+import {skipTours} from './skipTours.mjs'
 
 const shots=process.argv[2]
 const wide={width:1280,height:800},tall={width:1080,height:1920}
@@ -61,6 +62,7 @@ const all=(page,selector)=>page.locator(selector).allTextContents()
 async function play({theme,size,mode,seat}){
   const name=`${theme}-${size===tall?'tall':'wide'}-${mode}-${seat}`,errors=[]
   const page=await browser.newPage({viewport:size})
+  await skipTours(page)
   page.setDefaultTimeout(30000)
   page.on('pageerror',error=>errors.push(error.message))
   const snap=async step=>{if(shots)writeFileSync(`${shots}/${name}-${step}.jpg`,await page.screenshot({type:'jpeg',quality:85}))}

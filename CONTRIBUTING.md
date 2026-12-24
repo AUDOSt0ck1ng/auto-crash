@@ -27,6 +27,7 @@ npm run test:browser
 ```
 
 - 建置包含型別檢查。瀏覽器測試讀取 `dist/`，修改程式後要先重新建置。測試會經過出賽準備、塗裝、歷史紀錄、開賽和返回。
+- 移動或改名車庫、格納庫的按鈕後執行 `npm run test:tour`，確認操作導覽仍框到正確的位置。步驟在 `src/garage/tours.ts`。
 - 修改連線房間時另外執行 `npm run test:room`（伺服器）與 `npm run test:rooms`（多個瀏覽器走完整流程，六種組合依序執行，約 5 分鐘）。後者可以只跑一種，例如 `node tests/rooms-browser.mjs 截圖資料夾 toybox-tall`。設定 `ROOMS_URL` 可以改在已部署的網站上執行。
 - 測試使用隔離的本機資料或模擬工具，不需要提供 AI 帳號、金鑰或主播卡。
 - [CI](.github/workflows/ci.yml) 在推送和 Pull Request 時執行。Ubuntu 與 Windows 都跑測試和建置，Ubuntu 另外執行 ESLint、Ruff 和 Chromium 測試。

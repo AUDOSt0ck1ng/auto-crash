@@ -3,6 +3,7 @@
 // Give a folder to keep a picture of every step, and themes or theme-size pairs (toybox, toybox-tall) to run only those.
 // ROOMS_URL=https://…/ plays on a deployed game instead of one started here.
 // One combination after the other and at low priority, so the computer stays free for other work.
+import {skipTours} from './skipTours.mjs'
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 import {constants,setPriority} from 'node:os'
@@ -36,6 +37,7 @@ async function person(name,{theme,size}){
     localStorage.setItem('autoCrash.theme',theme)
     if(name && !localStorage.getItem('autoCrash.name'))localStorage.setItem('autoCrash.name',name)
   },[theme,name])
+  await skipTours(page)
   everybody.push(page)
   return Object.assign(page,{errors,who:name})
 }
