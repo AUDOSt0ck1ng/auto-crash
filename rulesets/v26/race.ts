@@ -8,7 +8,7 @@ import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
 import {checkChaos,teamOf,finishWindow} from './chaosSetup.ts'
 import {bumperRules,bumpRear,bumpSide,calm,coast,coasting} from './bumper.ts'
-import {forestPads,padCost,strike,touchPads,type Pad} from './pads.ts'
+import {forestPads,padCost,shove,strike,touchPads,type Pad} from './pads.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
 import {radius,half,length,forest,lanes,gap,runway,isBend} from './track.ts'
@@ -95,8 +95,9 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     // Chaos only: the car that hit this one last, and ticks left of a rush from a pad.
     // padPass is where the last pad it used lies, in metres since the start.
     hitBy:-1,rocket:0,padPass:-1,
-    // Chaos only: bouncing between the walls after a crash of its own, so it stays on its wheels.
-    ricochet:false,
+    // Chaos only: bouncing between the walls after a crash of its own, or pushed aside by a teammate. Either way it stays on
+    // its wheels.
+    flat:'' as ''|'wall'|'mate',
     // Chaos only, in ticks: sliding out of control, safe from another spin, safe from another knock, airborne.
     knock:0,steady:0,spinNext:false,grace:0,air:0,
     airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,retired:false,
@@ -407,9 +408,15 @@ function contact(a:Car,b:Car,race:Race){
   if(race.contacts[pair]===2)return false
   // Chaos counts one hit per contact until the cars part, so a thrown car can hit the next one at once.
   // Cars touching when the calm start ends have to part before they can hit each other.
-  // Teammates only block each other, unless one is rushing. A rush hits even a car already touching.
+  // Teammates only block each other, or push one another aside in a rush. A rush hits even a rival already touching.
   const rushing=a.rocket>0||b.rocket>0
-  const friends=race.chaos && !rushing && teamOf(a.id)===teamOf(b.id)
+  const friends=race.chaos && teamOf(a.id)===teamOf(b.id)
+  if(friends && a.rocket>0!==b.rocket>0){
+    shove(a.rocket?a:b,a.rocket?b:a)
+    // Squeeze past, as after a ram, instead of losing the rush behind it.
+    race.contacts[pair]=2
+    return false
+  }
   const fresh=(!race.contacts[pair]||rushing) && !calm(race) && !friends && (race.chaos || (!a.impact && !b.impact) || !!a.charge || !!b.charge)
   const rearImpact=Math.abs(race.gap(b.oldD-a.oldD))>=clearance-1e-6
   if(race.chaos && !friends)race.contacts[pair]=1

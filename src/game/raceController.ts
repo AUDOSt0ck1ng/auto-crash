@@ -227,9 +227,9 @@ function pitParts(c:Race['cars'][number]){
 function status(c:Race['cars'][number]){
   if(c.retired)return '未完賽'
   if(isFinite(c.time))return c.time.toFixed(3)+' s'
-  if(c.air)return c.hitBy<0?'噴飛':`被${teamOf(c.hitBy)===teamOf(c.id)?'豬隊友':''}${names[c.hitBy]}撞飛`
+  if(c.air)return c.hitBy<0?'噴飛':`被${names[c.hitBy]}撞飛`
   if(c.rocket)return c.drifting?'暴衝甩尾':'暴衝'
-  if(c.knock)return c.ricochet?'撞牆亂彈':'彈飛'
+  if(c.knock)return {'':'彈飛',wall:'撞牆亂彈',mate:'被隊友推開'}[c.flat]
   if(c.pit==='stop')return (c.model==='duck'?'補胎補氣 ':'補胎 ')+(c.pitLeft/hz).toFixed(1)+' 秒'
   if(c.pit==='out' && c.pitParts?.length)return '抽到 '+c.pitParts.at(-1)!.name
   if(c.pit)return '進站中'

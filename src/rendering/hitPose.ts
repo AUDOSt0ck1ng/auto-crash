@@ -10,12 +10,12 @@ const knocked=(c:Car)=>c.knock?1-c.knock/c.knockTicks:0
 export function airHeight(c:Car){
   // A blast goes far higher than the bounces after landing on someone.
   if(c.air)return (c.chain?4:9)*Math.sin(Math.PI*(1-c.air/c.airTicks))
-  if(!c.knock||c.ricochet)return 0
+  if(!c.knock||c.flat)return 0
   return (c.toss<rollAt?.06*c.toss:1.6+.05*c.toss)*Math.sin(Math.PI*knocked(c))
 }
 // Radians a hit has tipped the car, towards the side it is thrown to.
 export function tumble(c:Car){
-  if(!c.knock||c.air||c.ricochet)return 0
+  if(!c.knock||c.air||c.flat)return 0
   return -c.tossSide*(c.toss<rollAt?.035*c.toss*Math.sin(Math.PI*knocked(c)):2*Math.PI*knocked(c))
 }
 // Metres the chase camera shakes by, fading within a third of a second of a hit.

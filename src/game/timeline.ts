@@ -1,6 +1,5 @@
 import type {Simulator} from '../../rulesets/index.ts'
 import type {RaceConfig} from './race.ts'
-import {teamOf} from './chaos.ts'
 
 // The replay seek bar: where each lap starts and which moments are worth jumping to. No DOM here.
 export type Kind='crash'|'pass'|'skill'
@@ -27,7 +26,7 @@ export function timeline(sim:Simulator,config:RaceConfig,names:string[]):Timelin
       ?add(e.tick,'crash',weights.rear,`${names[e.carId]} 追撞 ${names[e.otherId]}`)
       :add(e.tick,'crash',weights.side,`${names[e.carId]} 側撞 ${names[e.otherId]}`))
     on('OnLaunch',e=>add(e.tick,'crash',weights.launch,e.byId===undefined?`${names[e.carId]} 噴飛`
-      :`${names[e.byId]} 暴衝把${teamOf(e.byId)===teamOf(e.carId)?'隊友 ':' '}${names[e.carId]} 撞飛`))
+      :`${names[e.byId]} 暴衝把 ${names[e.carId]} 撞飛`))
     on('OnLand',e=>{if(e.otherId!==undefined)add(e.tick,'crash',weights.land,`${names[e.carId]} 從天而降砸中 ${names[e.otherId]}`)})
     on('OnPitEnter',e=>add(e.tick,'skill',weights.skill,`${names[e.carId]} 進站補胎`))
     on('OnPitPart',e=>add(e.tick,'skill',weights.skill,`${names[e.carId]} 抽到 ${e.part}`))

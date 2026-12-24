@@ -39,7 +39,7 @@ export function knock(c:Car,spin:boolean,toss:number=bumperRules.even){
   const {seconds,even,shortest,longest,hard}=bumperRules
   if(c.steady && !spin && toss<hard)return
   c.toss=toss
-  c.ricochet=false
+  c.flat=''
   c.tossSide=c.sideSpeed<0?-1:1
   c.knock=c.knockTicks=Math.round(seconds*Math.min(longest,Math.max(shortest,toss/even))*hz)
   c.spinNext=spin
@@ -87,7 +87,7 @@ export function coast(c:Car,race:Race){
   if(Math.abs(c.x)>c.edge){
     c.x=Math.sign(c.x)*c.edge
     if(c.sideSpeed*c.x>0){
-      c.sideSpeed*=-(c.ricochet?ricochetBounce:wallBounce)
+      c.sideSpeed*=-(c.flat==='wall'?ricochetBounce:wallBounce)
       c.v*=wallKeep
       c.walls++
       c.wallTick=race.tick

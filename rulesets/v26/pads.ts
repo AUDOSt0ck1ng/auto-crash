@@ -13,6 +13,8 @@ export const padRules={seconds:1.5,speed:56,accel:80,
   // What the rusher keeps of its speed after hitting a car or the wall, and how hard that throws it.
   // Off the wall it shoots across the road at `wallSpeed` and back, like a pinball.
   hitKeep:.6,hitToss:9,wallKeep:.45,wallToss:20,wallSpeed:24,
+  // How a teammate in the way is pushed aside.
+  asideSpeed:10,asideToss:7,
   // How much drivers want a pad, or avoid one, and how far ahead they look for it and for a car to ram.
   want:30,look:30,reach:45} as const
 // d is metres into the lap.
@@ -32,7 +34,8 @@ export function touchPads(c:Car,race:Race){
     if(c.padPass===pass)return
     c.padPass=pass
     c.rocket=Math.round(padRules.seconds*hz)
-    c.drifting=c.skidding=c.spinNext=c.ricochet=false
+    c.drifting=c.skidding=c.spinNext=false
+    c.flat=''
     c.knock=c.slip=c.spin=c.recovery=c.kick=c.vx=c.sideSpeed=0
     race.events.emit('OnRush',race.tick,{carId:c.id})
     return
@@ -61,12 +64,23 @@ export function rush(c:Car,race:Race){
     c.rocket=0
     c.sideSpeed=-Math.sign(c.x)*wallSpeed
     knock(c,false,wallToss)
-    c.ricochet=true
+    c.flat='wall'
   }
   c.d+=c.v/hz*race.course.progress(c.d,c.x)
   if(!c.rocket)c.aim=c.x
 }
-// A rushing car blasts whoever it hits, friend or foe.
+// A rushing car pushes a teammate out of its way and carries on.
+export function shove(c:Car,mate:Car){
+  if(mate.knock)return
+  const {asideSpeed,asideToss}=padRules
+  // Away from the rusher if it is beside, otherwise to the side with more room.
+  const side=Math.abs(mate.x-c.x)>.8?Math.sign(mate.x-c.x):mate.x>0?-1:1
+  mate.sideSpeed=side*asideSpeed
+  mate.steady=0
+  knock(mate,false,asideToss)
+  mate.flat='mate'
+}
+// A rushing car blasts the rival it hits.
 export function strike(c:Car,victim:Car,race:Race){
   c.rocket=0
   c.v*=padRules.hitKeep

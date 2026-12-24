@@ -271,8 +271,8 @@ test('a car that rushes into the wall bounces between both walls without rolling
   while(a.knock>a.knockTicks/2)race.step()
   assert.ok(airHeight(a)>1 && tumble(a)!==0)
 })
-test('a rushing car blasts whoever it hits far back, teammates too',()=>{
-  for(const id of [4,1]){
+test('a rushing car blasts a rival it hits far back',()=>{
+  for(const id of [4,7]){
     const {race,a}=rusher(),other=race.cars[id],launched=[]
     race.events.on('OnLaunch',e=>launched.push([e.carId,e.byId]))
     Object.assign(other,{d:62,x:-1.6,aim:-1.6,v:20})
@@ -285,6 +285,20 @@ test('a rushing car blasts whoever it hits far back, teammates too',()=>{
     while(other.air)race.step()
     assert.ok(Math.abs(other.d-to[0])<1 && Math.abs(other.x-to[1])<.1)
   }
+})
+test('a rushing car shoves a teammate aside and rushes on',()=>{
+  const {race,a}=rusher(),mate=race.cars[1],launched=[]
+  race.events.on('OnLaunch',e=>launched.push(e))
+  Object.assign(mate,{d:62,x:-1.6,aim:-1.6,v:20})
+  let shoved=false
+  for(let i=0;i<hz;i++){
+    race.step()
+    shoved||=mate.flat==='mate'
+    assert.deepEqual([mate.air,mate.spin,airHeight(mate),tumble(mate)],[0,0,0,0])
+  }
+  assert.ok(shoved && Math.abs(mate.x+1.6)>1.5,`${mate.x}`)
+  assert.ok(a.rocket>0 && a.v>50 && a.d>mate.d)
+  assert.deepEqual([launched.length,a.hits,mate.hits],[0,0,0])
 })
 test('teammates only block each other',()=>{
   const {race,a}=pair(),mate=race.cars[1],foe=race.cars[4]
