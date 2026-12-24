@@ -110,7 +110,7 @@ function gallery(options:{useCar:(card:CarCard)=>void}|{useCaster:(card:CasterTe
       }
       more.hidden=!cursor
       draw()
-    }catch(error){if(id===serial)status.textContent=String(error)}
+    }catch(error){if(id===serial)status.textContent=error instanceof Error?error.message:String(error)}
   }
   form.onsubmit=e=>{e.preventDefault();void load()}
   input.oninput=()=>{if(!input.value.includes('://'))draw()}

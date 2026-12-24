@@ -1,5 +1,6 @@
 import type {Page,Post} from './post'
-type Category={name:string,slug:string,id:string}
+import {publicPost,publicPosts,type Category} from './publicPosts'
+import {localServer} from '../ui/localServer'
 type Session={token:string,userId:string,login:string,expires:number,repositoryId:string,categories:Category[]}
 let session:Session|undefined
 
@@ -26,7 +27,7 @@ async function device(code:string,signal:AbortSignal){
 }
 
 export async function community(number?:number,after=''):Promise<{
-  discussions:Page,discussion:Post,discussionCategories:{nodes:Category[]}
+  discussions:Page,discussion:Post|null,discussionCategories:{nodes:Category[]}
 }>{
   const signal=AbortSignal.timeout(20000)
   if(session&&session.expires>Date.now()){
@@ -36,10 +37,18 @@ export async function community(number?:number,after=''):Promise<{
     const query='query('+(number?'$number:Int!':'$after:String')+'){repository(owner:"AUDOSt0ck1ng",name:"auto-crash"){discussionCategories(first:25){nodes{id name slug}} '+selection+'}}'
     return (await graphql(session.token,query,number?{number}:{after:after||null},signal)).repository
   }
-  const res=await fetch('/api/github/community?'+(number?'number='+number:'after='+encodeURIComponent(after)),
-    {headers:{'X-Auto-Crash':'community'},signal})
-  if(!res.ok||!res.headers.get('content-type')?.includes('application/json'))throw Error('請登入 GitHub 或在本機設定 gh')
-  return res.json()
+  // A cursor of digits is a page of the public list, which only the code below hands out.
+  if(!/^\d+$/.test(after)){
+    const res=await fetch('/api/github/community?'+(number?'number='+number:'after='+encodeURIComponent(after)),
+      {headers:{'X-Auto-Crash':'community'},signal}).catch(()=>undefined)
+    if(res?.ok&&res.headers.get('content-type')?.includes('application/json'))return res.json()
+  }
+  // The public site, or no gh on this computer.
+  const none={nodes:[],pageInfo:{hasNextPage:false,endCursor:null}}
+  if(number)return {discussions:none,discussion:await publicPost(number,signal),discussionCategories:{nodes:[]}}
+  const page=Number(after)||1,{posts,categories,more}=await publicPosts(page,signal)
+  return {discussions:{nodes:posts,pageInfo:{hasNextPage:more,endCursor:String(page+1)}},
+    discussion:null,discussionCategories:{nodes:categories}}
 }
 export function directShare(dialog:HTMLDialogElement,title:string,body:string,category:string,options:{cardId:string}|{onLogin:()=>void}){
   const onLogin='onLogin' in options?options.onLogin:undefined
@@ -68,6 +77,9 @@ export function directShare(dialog:HTMLDialogElement,title:string,body:string,ca
     panel.querySelector('.githubAction')!.classList.add('go')
     dialog.querySelector('.shareTools')!.prepend(panel)
   }
+  // Signing in goes through the owner's computer. Elsewhere posts are copied by hand.
+  panel.style.display='none'
+  void localServer().then(here=>{panel.style.display=here?'':'none'})
   const status=panel.querySelector('p')!,link=panel.querySelector('a')!
   const [action,logout]=panel.querySelectorAll('button')
   const controller=new AbortController(),signal=controller.signal

@@ -197,6 +197,8 @@ try{
       if(response.status()>=400 && !url.includes('/api/'))errors.push(url)
       if(response.ok() && /\.(wav|ogg)$/.test(url))audio.add(url)
     })
+    // As on the owner's computer, where signing in to GitHub is possible.
+    await page.route('**/api/github/device',route=>route.fulfill({json:{}}))
     await page.goto(server.resolvedUrls.local[0],{waitUntil:'networkidle'})
     await page.click('#goAlone')
     await page.waitForSelector('#refresh')

@@ -42,7 +42,7 @@ npm run dev
 
 ## 和朋友一起玩
 
-打開 [auto-crash.pages.dev](https://auto-crash.pages.dev) 就能玩，不必安裝或註冊。網站上的車輛卡、最愛與紀錄存在各自的瀏覽器，沒有 AI 主播、GitHub 登入與社群瀏覽。
+打開 [auto-crash.pages.dev](https://auto-crash.pages.dev) 就能玩，不必安裝或註冊。網站上的車輛卡、最愛與紀錄存在各自的瀏覽器，可以瀏覽社群或貼上討論串網址匯入，不必登入。網站沒有 AI 主播，也不能一鍵發布到 GitHub。
 
 想在自己的電腦上試，執行 `npm run dev`，建立房間後按「複製邀請連結」，貼到另一個分頁或視窗，就會以另一位玩家的身分加入。
 

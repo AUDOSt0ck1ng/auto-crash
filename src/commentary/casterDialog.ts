@@ -4,6 +4,7 @@ import {type RaceConfig} from '../game/race'
 import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,saveCard,pickedCard,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
 import {StaffRoom} from './staffRoom'
 import {main,ui} from '../ui/chrome'
+import {localServer} from '../ui/localServer'
 import {names} from '../game/lineup'
 import {cardEditor,face} from './casterEditor'
 
@@ -34,7 +35,12 @@ export function casterMenu(){
   const toggle=main.querySelector<HTMLButtonElement>('#casterToggle')
   if(!toggle)return
   toggle.parentElement!.querySelector('small')!.append(helpHint('等一下是真的會花錢烙人的'))
+  // Without a server there is no caster, so the menu does not offer one.
+  const offer=(yes:boolean)=>{
+    toggle.parentElement!.style.display=main.querySelector<HTMLElement>('#casterOpen')!.style.display=yes?'':'none'
+  }
   const show=()=>{
+    if(casterStatus!==undefined)offer(!!casterStatus)
     const {on}=casterSettings()
     toggle.setAttribute('aria-pressed',String(on))
     toggle.textContent=on?'開':'關'
@@ -49,6 +55,7 @@ export function casterMenu(){
   }
   show()
   if(casterSettings().on)askCaster(show)
+  else void localServer().then(here=>{if(casterStatus===undefined)offer(here)})
   main.querySelector('#menuButton')?.addEventListener('click',()=>askCaster(show))
 }
 // zh-TW reads 中文（台灣）; a code the browser does not know is shown as it is.
