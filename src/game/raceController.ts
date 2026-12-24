@@ -19,6 +19,7 @@ import type {Recording} from '../recording/fields'
 import {playback} from '../recording/playback'
 import {prepareCast} from '../commentary/casterDialog'
 import {raceHint} from '../ui/tour'
+import {raceHintText} from '../garage/tours'
 import {showGarage,switchModel,cruise,trackPreview} from '../garage/garage'
 import type {TrackId} from './cityTracks'
 import {showResults} from './results'
@@ -165,7 +166,7 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   main.querySelector('details')!.ontoggle=telemetry
   hud()
   // Captions would sit in the same place, so then the next race tells.
-  if(!replay && !broadcast)raceHint(12)
+  if(!replay && !broadcast)raceHint(raceHintText,12)
 }
 function togglePause(){
   if(!active || !replaying || race.done)return

@@ -106,13 +106,13 @@ export function playTour(id:TourId,steps:readonly Step[],finish:()=>void=()=>{})
 }
 
 // One line over the camera buttons of the first race. It neither stops the race nor takes clicks.
-export function raceHint(seconds:number){
+export function raceHint(text:string,seconds:number){
   if(seen('race'))return
   markSeen('race')
   const hint=document.createElement('p')
   hint.className='raceHint'
   hint.setAttribute('role','status')
-  hint.textContent='車子會自己開，你負責看戲。按這裡切換鏡頭，按 Tab 換一台車跟拍'
+  hint.textContent=text
   main.querySelector('footer')!.before(hint)
   setTimeout(()=>hint.remove(),seconds*1000)
 }

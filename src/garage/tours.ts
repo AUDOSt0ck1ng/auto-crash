@@ -1,5 +1,7 @@
 import type {Step} from '../ui/tour'
 
+// docs/guide.md repeats these words with pictures: run npm run guide after changing them.
+export const raceHintText='車子會自己開，你負責看戲。按這裡切換鏡頭，按 Tab 換一台車跟拍'
 export const garageTour:readonly Step[]=[
   {target:'#carCard',title:'先挑一台車',text:'按左右箭頭換車款。每台車的極速、彎速和耐撞程度都不同，旁邊看得到數字。'},
   {target:'.tray>.label,.cards',title:'再選一個零件',text:'三選一，選好才能開賽。都不喜歡就按「免費刷新」，刷幾次都不用錢。'},
