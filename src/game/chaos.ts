@@ -1,6 +1,7 @@
 // The chaos rules the game reads. They stay out of race.ts, whose exports every ruleset shares.
 export * from '../../rulesets/v26/chaosSetup.ts'
 export * from '../../rulesets/v26/chaosTuning.ts'
+export {fateAge,fateRules,spikesUp,type Fate} from '../../rulesets/v26/disasters.ts'
 import type {RaceConfig} from './race.ts'
 import {fullTuning} from '../../rulesets/v26/chaosTuning.ts'
 import {finishers,teamScore,winningTeam} from '../../rulesets/v26/chaosSetup.ts'

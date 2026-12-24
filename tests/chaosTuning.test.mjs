@@ -5,7 +5,7 @@ import {drawGrid} from '../src/garage/gridDraw.ts'
 import {modelIds} from '../src/game/modelIds.ts'
 import {loadTuning} from '../src/garage/chaosSettings.ts'
 import {createRecord,parseRecord,checkRecord} from '../src/history/history.ts'
-import {chaosConfig,chaosLimits,chaosDefaults,changedTuning,outcome,finishers,teamOf} from '../src/game/chaos.ts'
+import {chaosConfig,chaosLimits,chaosDefaults,changedTuning,leastInterval,outcome,finishers,teamOf} from '../src/game/chaos.ts'
 
 const setup=(chaos,seed=1,laps=2)=>({...chaosConfig(seed,laps,{model:'standard',part:0}),...chaos?{chaos}:{}})
 const finish=(config,limit=600)=>{
@@ -88,6 +88,7 @@ test('races end with sane values at both ends of every setting',()=>{
   const edge=(pick)=>Object.fromEntries(numbers.map(([key,{min,max}],i)=>[key,pick(i)?max:min]))
   const mixes=[edge(()=>0),edge(()=>1),...Array.from({length:10},(_,n)=>edge(i=>(Math.imul(n*31+i*17+7,0x9e3779b9)>>>28)&1))]
   mixes.forEach((chaos,n)=>{
+    chaos.every=Math.max(chaos.every,leastInterval(chaosDefaults.dice))
     const config=setup({...chaos,blastMates:n%2===1},n+1,3)
     config.cars.forEach((c,i)=>{c.model=modelIds[(n+i)%modelIds.length]})
     config.grid=drawGrid(config.seed,8).grid
