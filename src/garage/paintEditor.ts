@@ -1,4 +1,4 @@
-import {readDriver,readRider,type Driver,type Seat} from './riders'
+import {readDriver,type Driver,type Seat} from './riders'
 import {seatEditor} from './seatEditor'
 import {defaultPaint,labels,parsePaint,zones,type Model,type Paint} from './paint'
 import {applyPaint} from '../rendering/scene'
@@ -40,11 +40,11 @@ export function setPlayerSkin(model:Model,skin:string,driver?:Driver){
   if(!fits(skin,model))throw new RangeError('造型不屬於這個車款')
   try{
     if(driver){
-      const {rider,seat}=driver,key='auto-crash.rider.'+skin,seatKey='auto-crash.seat.'+skin
+      const {rider,...seats}=readDriver(driver),key='auto-crash.rider.'+skin,crewKey='auto-crash.crew.'+skin
       if(rider)localStorage.setItem(key,rider)
       else localStorage.removeItem(key)
-      if(rider&&seat)localStorage.setItem(seatKey,JSON.stringify(seat))
-      else localStorage.removeItem(seatKey)
+      if(rider&&(seats.seat||seats.passengers))localStorage.setItem(crewKey,JSON.stringify(seats))
+      else localStorage.removeItem(crewKey)
     }
     localStorage.setItem(skinKey(model),skin)
     return true
@@ -55,9 +55,8 @@ export function playerLook(model:Model){
   try{
     const id=localStorage.getItem('auto-crash.rider.'+skin)
     if(id){
-      Object.assign(paint,readRider(id))
-      const seat=localStorage.getItem('auto-crash.seat.'+skin)
-      if(seat)Object.assign(paint,readDriver({rider:id,seat:JSON.parse(seat)}))
+      Object.assign(paint,readDriver({rider:id}))
+      Object.assign(paint,readDriver({...JSON.parse(localStorage.getItem('auto-crash.crew.'+skin)??'{}'),rider:id}))
     }
   }catch{ /* A stale preference must not prevent equipping the skin. */ }
   return paint
@@ -125,7 +124,8 @@ export function editPaint(panel:HTMLElement,initial:Paint,back:(paint?:Paint)=>v
     try{
       panel.inert=true
       const saved=await saveVariant(draft,name.value,undefined,seat??null)
-      back({...defaultPaint(model,saved.id),...readRider(saved.rider?initial.rider:undefined)})
+      back({...defaultPaint(model,saved.id),
+        ...readDriver(saved.rider?{rider:initial.rider,passengers:initial.passengers}:{})})
     }catch(error){status.textContent='無法儲存造型。'+String(error)}
     finally{panel.inert=false}
   }

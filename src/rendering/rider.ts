@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {riders,type Rider,type Seat} from '../garage/riders'
+import {riders,type Passenger,type Rider,type Seat} from '../garage/riders'
 
 // Kenney Cube Pets 3.0, CC0, plus our own in the same style from tools/pets. Only load selected animals. Clones share geometry and materials.
 const cache=new Map<Rider,Promise<T.Group>>()
@@ -29,7 +29,7 @@ function pose(root:T.Group,seat:Seat){
   root.traverse(o=>{if(o instanceof T.Mesh)o.castShadow=true})
 }
 
-export function driver(parent:T.Group){
+function driver(parent:T.Group){
   let selected:Rider|undefined,anchor:Seat|undefined,model:T.Group|undefined
   let tail:T.Object3D|undefined,base=0
   function set(seat?:Seat,id?:Rider){
@@ -66,4 +66,19 @@ export function driver(parent:T.Group){
     if(tail)tail.rotation.y=base+.18*Math.sin(distance*1.4)
   }
   return {set,move,get model(){return model}}
+}
+
+// Everyone on one car. Places are only built once somebody has sat in them.
+export function crew(parent:T.Group){
+  const places:ReturnType<typeof driver>[]=[]
+  return {
+    set(members:Partial<Passenger>[]){
+      while(places.length<members.length)places.push(driver(parent))
+      places.forEach((place,i)=>place.set(members[i]?.seat,members[i]?.rider))
+    },
+    move(...pose:Parameters<ReturnType<typeof driver>['move']>){
+      for(const place of places)place.move(...pose)
+    },
+    get models(){return places.flatMap(place=>place.model??[])}
+  }
 }

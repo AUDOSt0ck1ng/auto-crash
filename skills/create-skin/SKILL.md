@@ -65,4 +65,4 @@ node skills/create-skin/scripts/skin.mjs check example/agile/midnight-lime/midni
 
 造型 v1 可加上頂層欄位 `"rider":{"position":[0,1.218,-0.269],"scale":1,"pose":"motorcycle"}`。座位原點在動物身體底部，位置使用車身局部 XYZ，每軸 −4～4，+Z 朝車頭。比例 0.1～4，要坐滿車斗時，寬度約為比例 × 0.755。臉朝車尾加 `"facing":"back"`。騎姿用 `motorcycle`，坐姿用 `seated`。不要把動物做進外殼。可在格納庫改色頁的「駕駛座設定」預覽調整並另存新造型。省略座位時，玩家選了動物會先放在車頂中央。
 
-動物由玩家選擇，車輛卡 v2 的頂層 `rider` 只存動物 ID（如 `"fox"`），無駕駛時省略。玩家自己調整的座位存在車輛卡的 `seat`，優先於造型的座位。座位與動物均不改變性能或碰撞。
+動物由玩家選擇，車輛卡 v2 的頂層 `rider` 只存動物 ID（如 `"fox"`），無駕駛時省略。玩家自己調整的座位存在車輛卡的 `seat`，優先於造型的座位，第 2～4 隻動物存在 `passengers`。座位與動物均不改變性能或碰撞。

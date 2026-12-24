@@ -30,7 +30,8 @@ export function parsePaint(value:unknown,expected?:Model,expectedSkin?:string,de
   if(expected && skin!==expectedSkin)throw Error(skin===undefined?'這是車款塗裝，不是造型配色':'造型不符，請先切換到對應造型')
   const keys=definition?.paintable??zones(model,skin)
   if(!colors || typeof colors!=='object'||Array.isArray(colors)||Object.keys(colors).some(key=>!keys.includes(key as Zone)) ||
-    Object.keys(value).length!==(hasSkin?4:3)+Number(Object.hasOwn(value,'rider'))+Number(Object.hasOwn(value,'seat')))throw Error('塗裝欄位不符')
+    Object.keys(value).length!==(hasSkin?4:3)+Number(Object.hasOwn(value,'rider'))+Number(Object.hasOwn(value,'seat'))+
+      Number(Object.hasOwn(value,'passengers')))throw Error('塗裝欄位不符')
   const paint:Paint=definition?{version,model,skin,colors:{...definition.defaults} as Paint['colors']}:defaultPaint(model,skin)
   for(const key of keys){
     // Older version 1 paints predate the frame and wing light colours.

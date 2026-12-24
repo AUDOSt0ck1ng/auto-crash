@@ -53,6 +53,21 @@ test('a car can move its seat without changing the skin',()=>{
   assert.throws(()=>parsePaint({...carPaint(card),seat:{...own,facing:'up'}}),/駕駛座/)
 })
 
+test('a car carries up to four animals, each in a seat of its own',()=>{
+  const skin=parseSkinCard({...base,id:'crew-seat',rider:seat})
+  installSkin(skin,false)
+  const passenger=rider=>({rider,seat:{position:[0,2,-1],scale:1,pose:'seated'}})
+  const passengers=['cat','fox','fox'].map(passenger)
+  const card=parseCarCard({version:2,model:'agile',name:'滿座',skin,rider:'shiba',passengers})
+  assert.deepEqual(card.passengers,passengers)
+  assert.deepEqual(parsePaint(carPaint(card)),carPaint(card))
+  assert.deepEqual(carPaint(card).passengers,passengers)
+  assert.deepEqual(unpackCar(JSON.parse(JSON.stringify(packCar(card)))).card,card)
+  for(const bad of [[],[...passengers,passenger('cat')],[{rider:'cat'}],[{seat}],[null],'cat',[passenger('../kit')]]){
+    assert.throws(()=>parseCarCard({...card,passengers:bad}))
+  }
+})
+
 test('each selectable pet ships with a body and a local palette',()=>{
   for(const id of Object.keys(riders)){
     const bytes=readFileSync(new URL('../public/pets/'+id+'.glb',import.meta.url))

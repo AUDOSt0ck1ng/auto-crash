@@ -1,6 +1,6 @@
 import {reviewSkin} from './reviewSkin'
-import {populateRiders,readRider} from './riders'
-import {seatEditor} from './seatEditor'
+import {withDriver} from './riders'
+import {crewEditor} from './crewEditor'
 import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
 import {browse} from './community'
@@ -10,7 +10,7 @@ import {collection} from './collection'
 import {carPaint,type CarCard} from './carCard'
 import {hangarMusic,turntableSound} from '../audio/sound'
 import {modelIds as ids} from '../game/modelIds'
-import {applyPaint,previewPaint,roofSeat} from '../rendering/scene'
+import {applyPaint,previewPaint} from '../rendering/scene'
 import {main,closeMenu} from '../ui/chrome'
 import {formatLoss,modelCatalog,starterId,skinsFor,findSkin} from './looks'
 import {defaultPaint,type Paint,type Model} from './paint'
@@ -65,9 +65,8 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
             <button id="importLook">匯入造型</button>
           </div>
           <select id="lookChoice" aria-label="預覽造型"></select>
-          <label for="riderChoice">動物駕駛 · 僅影響外觀</label>
-          <select id="riderChoice"></select>
-          <div id="riderSeat" hidden></div>
+          <div id="crewTitle">動物駕駛 · 僅影響外觀</div>
+          <div id="crew"></div>
           <p></p>
           <a id="lookSource" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>
           <input id="inspectFile" type="file" accept=".json,application/json" hidden>
@@ -195,28 +194,13 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     tab=i
     show()
   })
-  const rider=dialog.querySelector<HTMLSelectElement>('#riderChoice')!
-  populateRiders(rider)
-  rider.onchange=()=>{
-    draft??=baseLook(fleetModel)
-    delete draft.rider
-    Object.assign(draft,readRider(rider.value||undefined))
-    applyPaint(0,draft)
-    showSeat()
-    applyPaint(0,draft)
-  }
-  // The seat belongs to this car. The skin keeps its own.
-  function showSeat(){
-    const target=draft
-    el('#riderSeat').hidden=!target?.rider
-    if(!target?.rider)return
-    const own=findSkin(target.skin!)?.rider,original=own??roofSeat()
-    if(!own)target.seat??=original
-    seatEditor(el('#riderSeat'),target.seat,seat=>{
-      delete target.seat
-      if(seat??!own)target.seat=seat??original
-      applyPaint(0,target)
-    },{original})
+  // Who rides along belongs to this car. The skin keeps its own seat.
+  function showCrew(){
+    const look=paint()
+    crewEditor(el('#crew'),look,findSkin(look.skin!)?.rider,driver=>{
+      draft=withDriver(paint(),driver)
+      applyPaint(0,draft)
+    })
   }
   select.onchange=()=>{
     draft=select.value?defaultPaint(fleetModel,select.value):undefined
@@ -310,8 +294,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     modelSelect.disabled=cards.editing()
     select.replaceChildren(new Option('請選擇造型',''),...list.map(s=>new Option((s.shell?'模型':'塗裝')+' · '+s.name,s.id)))
     select.value=draft?.skin??''
-    rider.value=draft?.rider??''
-    showSeat()
+    showCrew()
     const source=dialog.querySelector<HTMLAnchorElement>('#lookSource')!
     const custom=skin?installed(skin):undefined
     source.hidden=!custom?.sourceUrl

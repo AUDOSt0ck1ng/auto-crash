@@ -2,13 +2,13 @@ import {maxSeatScale,type Seat} from './riders'
 
 type Options={
   // Where the seat starts out, offered as a way back.
-  original?:Seat
+  original?:()=>Seat
   // Offers having no seat at all.
   optional?:boolean
 }
 // Controls for one seat. Reports every change, with undefined for no seat or back to the original.
 export function seatEditor(host:HTMLElement,initial:Seat|undefined,changed:(seat?:Seat)=>void,{original,optional}:Options={}){
-  const seat:Seat=structuredClone(initial??original??{pose:'seated',scale:1,position:[0,1.5,0]})
+  const seat:Seat=structuredClone(initial??{pose:'seated',scale:1,position:[0,1.5,0]})
   host.classList.add('seatEditor')
   host.innerHTML=`
     <div class="seatPair">
@@ -58,8 +58,9 @@ export function seatEditor(host:HTMLElement,initial:Seat|undefined,changed:(seat
     reset.className='seatReset'
     reset.textContent='恢復預設位置'
     reset.onclick=()=>{
-      seatEditor(host,undefined,changed,{original,optional})
+      const start=original()
       changed()
+      seatEditor(host,start,changed,{original,optional})
       host.querySelector<HTMLElement>('.seatReset')!.focus()
     }
     host.append(reset)
