@@ -5,7 +5,7 @@ import type {TrackId} from '../../rulesets/v26/courses.ts'
 import {cleanName} from '../game/names.ts'
 
 // What browsers and the room server say to each other. No DOM and nothing from Cloudflare here.
-export const protocolVersion=1
+export const protocolVersion=2
 export const limits={
   members:8,racers:4,refreshes:3,
   // Bytes. Everything but looks and recordings is tiny.

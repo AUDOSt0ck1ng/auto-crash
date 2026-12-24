@@ -1,0 +1,15 @@
+/* The guided tour: one lit spot, the rest dark. */
+dialog.tour{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;overflow:hidden}
+dialog.tour::backdrop{background:transparent;backdrop-filter:none}
+.tour .spot{position:absolute;border-radius:var(--radius-sm);outline:3px solid var(--accent);box-shadow:0 0 0 200vmax #060812c4;transition:left .3s,top .3s,width .3s,height .3s}
+.tour .tourCard{position:absolute;width:min(340px,calc(100vw - 20px));padding:16px 18px;background:var(--solid);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift);transition:left .3s,top .3s}
+.tourCard strong{display:block;margin-top:2px;font-size:20px}
+.tourCard p{margin:8px 0 14px;font-size:15px;font-weight:500;line-height:1.6}
+.tourButtons{display:flex;gap:8px}
+.tourButtons button{width:auto;padding:8px 14px;font-size:14px}
+.tourButtons .skip{margin-right:auto;background:none;border-color:transparent;box-shadow:none;color:var(--muted)}
+.tourButtons .next{padding-inline:20px 26px}
+.tourButtons .back:disabled{visibility:hidden}
+.raceHint{position:absolute;left:50%;bottom:calc(3% + 78px);transform:translateX(-50%);width:max-content;max-width:min(560px,92vw);margin:0;padding:8px 16px;text-align:center;font-size:15px;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius-sm);box-shadow:var(--lift-sm);pointer-events:none}
+.raceHint+footer{outline:3px solid var(--accent);outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.tour .spot,.tour .tourCard{transition:none}}

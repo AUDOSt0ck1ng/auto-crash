@@ -18,6 +18,8 @@ import {fateBanner} from './fateText'
 import type {Recording} from '../recording/fields'
 import {playback} from '../recording/playback'
 import {prepareCast} from '../commentary/casterDialog'
+import {raceHint} from '../ui/tour'
+import {raceHintText} from '../garage/tours'
 import {showGarage,switchModel,cruise,trackPreview} from '../garage/garage'
 import type {TrackId} from './cityTracks'
 import {showResults} from './results'
@@ -163,6 +165,8 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   }
   main.querySelector('details')!.ontoggle=telemetry
   hud()
+  // Captions would sit in the same place, so then the next race tells.
+  if(!replay && !broadcast)raceHint(raceHintText,12)
 }
 function togglePause(){
   if(!active || !replaying || race.done)return
@@ -290,6 +294,8 @@ function pitParts(c:Race['cars'][number]){
   const effects=c.pitParts.map(p=>p.name+' '+p.effect).join('\n')
   return `<small title="${effects}">加裝 ${c.pitParts.map(p=>p.name).join('、')}</small>`
 }
+// The next pit stop costs no waiting.
+const freePass=(c:Race['cars'][number])=>c.freeStop && !isFinite(c.time)?'<span class="pass" title="下一次進站不用停車">免等</span>':''
 // What a car is up to, for the standings.
 function status(c:Race['cars'][number]){
   if(c.retired)return '未完賽'
@@ -325,7 +331,7 @@ function chaosBoard(results:boolean){
   return race.order.map((c,i)=>{
     const place=home.indexOf(c.id),charge=Math.floor(c.energy/2)*2
     const bar=results||isFinite(c.time)||!race.tuning.charge?'':`<i class="charge${charge>=100?' full':''}" role="img" aria-label="衝鋒充能 ${charge}%" style="--charge:${charge}%"></i>`
-    return `<div class="${rowClass(c.id)}" style="--team:${teamColors[teamOf(c.id)]}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${who(c.id)}<small>${status(c)}${results?` · ${place<0?0:points[place]} 分`:''}</small>${bar}</div>`
+    return `<div class="${rowClass(c.id)}" style="--team:${teamColors[teamOf(c.id)]}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${who(c.id)}${results?'':freePass(c)}<small>${status(c)}${results?` · ${place<0?0:points[place]} 分`:''}</small>${bar}</div>`
   }).join('')
 }
 function finishCount(){

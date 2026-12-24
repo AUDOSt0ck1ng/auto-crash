@@ -1,4 +1,5 @@
 // Plays the same recordings in every installed browser, and in the game itself. Browsers that are not installed are skipped.
+import {skipTours} from './skipTours.mjs'
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 import {chromium,firefox,webkit} from 'playwright-core'
@@ -64,6 +65,7 @@ const stored=createRecord(configs.chaos,(()=>{
 // Replays one stored race in the game, worked out live or shown from a recording, and stops it at several times.
 async function watch(browser,query,shots){
   const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[]
+  await skipTours(page)
   page.setDefaultTimeout(30000)
   page.on('pageerror',error=>errors.push(error.message))
   let workers=0

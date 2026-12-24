@@ -18,7 +18,9 @@ import type {StartRace} from '../game/raceController'
 import {casterMenu,casterDialog} from '../commentary/casterDialog'
 import {historyDialog} from '../history/historyDialog'
 
-import {openHangar} from './hangar'
+import {openHangar,replayHangarTour} from './hangar'
+import {garageTour} from './tours'
+import {playTour,seen} from '../ui/tour'
 import {partCards,partText} from './partCards'
 import {showDraw} from './drawDialog'
 import {playWithFriends} from '../room/session'
@@ -163,6 +165,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
           ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}
         </div>
+        <button id="tour" aria-haspopup="dialog">${ui.eye}導覽</button>
         <button id="about" aria-haspopup="dialog">${ui.info}關於遊戲</button>
       </div>
     </div>
@@ -223,7 +226,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     carModels[0]=model
     carPickers()
     updateGrid()
-  })
+  },true)
   main.querySelector<HTMLSelectElement>('#skin')!.onchange=e=>{
     const value=(e.target as HTMLSelectElement).value
     setPlayerSkin(carModels[0],value)
@@ -296,6 +299,11 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     closeMenu()
     aboutBox.showModal()
   }
+  main.querySelector<HTMLButtonElement>('#tour')!.onclick=()=>{
+    closeMenu()
+    // The hangar borrows this menu.
+    if(!replayHangarTour())playTour('garage',garageTour)
+  }
   main.querySelector<HTMLButtonElement>('#menuButton')!.onclick=()=>toggleMenu()
   casterMenu()
   main.querySelector<HTMLButtonElement>('#casterOpen')!.onclick=()=>{
@@ -364,4 +372,5 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     previewCamera()
   }
   refresh()
+  if(!seen('garage'))playTour('garage',garageTour)
 }

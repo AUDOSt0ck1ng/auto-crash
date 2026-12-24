@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {hz,type Race} from '../game/race'
 import {fateAge,fateRules,fateSeconds,spikesUp} from '../game/chaos'
+import {carSign} from './carSign'
 
 // What the die puts on the road: spikes, spring boards, and a spotlight and a sign over a car being sent back.
 type Pose=(d:number,x:number)=>{pos:T.Vector3,yaw:number}
@@ -22,31 +23,10 @@ function stripes(a:string,b:string){
   map.colorSpace=T.SRGBColorSpace
   return map
 }
-function sign(text:string,color:string,tilt=0){
-  const canvas=document.createElement('canvas')
-  canvas.width=512
-  canvas.height=192
-  const pen=canvas.getContext('2d')!
-  pen.translate(256,96)
-  pen.rotate(tilt)
-  pen.fillStyle='#fff'
-  pen.strokeStyle=color
-  pen.lineWidth=14
-  pen.beginPath()
-  pen.roundRect(-222,-58,444,116,20)
-  pen.fill()
-  pen.stroke()
-  pen.fillStyle=color
-  pen.font='900 84px "Noto Sans TC",sans-serif'
-  pen.textAlign='center'
-  pen.textBaseline='middle'
-  pen.fillText(text,0,5)
-  const map=new T.CanvasTexture(canvas)
-  map.colorSpace=T.SRGBColorSpace
-  const sprite=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthTest:false}))
-  sprite.scale.set(3,1.125,1)
-  sprite.renderOrder=95
-  return sprite
+function sign(text:string,ink:string,tilt=0){
+  const made=carSign()
+  made.draw({text,ink,tilt})
+  return made
 }
 function build(group:T.Group){
   const metal=new T.MeshLambertMaterial({color:0xc9d2de}),dark=new T.MeshLambertMaterial({color:0x2b303b})
@@ -76,7 +56,7 @@ function build(group:T.Group){
   const beam=new T.Mesh(new T.ConeGeometry(3.4,16,24,1,true),
     new T.MeshBasicMaterial({color:0xfff3b0,transparent:true,opacity:.1,side:T.DoubleSide,depthWrite:false}))
   const signs={protest:sign('我抗議！','#e8590c'),denied:sign('抗議無效','#d6202a',-.09),upheld:sign('抗議成功','#15924a',-.09)}
-  group.add(beam,...Object.values(signs))
+  group.add(beam,...Object.values(signs).map(s=>s.sprite))
   return {spikes,board,boards:[] as ReturnType<typeof board>[],beam,signs}
 }
 export function fateScene(scene:T.Scene){
@@ -113,17 +93,17 @@ export function fateScene(scene:T.Scene){
     })
     const target=fate.carId<0?undefined:roots[fate.carId],protest=target && age>=fateRules.acts && !fate.verdict
     beam.visible=!!target && !fate.verdict
-    signs.protest.visible=!!protest
-    signs.denied.visible=fate.verdict==='denied' && age<fateRules.carry
-    signs.upheld.visible=fate.verdict==='upheld'
+    signs.protest.sprite.visible=!!protest
+    signs.denied.sprite.visible=fate.verdict==='denied' && age<fateRules.carry
+    signs.upheld.sprite.visible=fate.verdict==='upheld'
     if(!target)return
     beam.position.copy(target.position).y+=8
-    for(const s of Object.values(signs)){
-      s.position.copy(target.position).y+=race.cars[fate.carId].model==='growth'?4.8:2.7
+    for(const {sprite} of Object.values(signs)){
+      sprite.position.copy(target.position).y+=race.cars[fate.carId].model==='growth'?4.8:2.7
     }
-    signs.protest.position.y+=.25*Math.abs(Math.sin(race.tick/hz*11))
+    signs.protest.sprite.position.y+=.25*Math.abs(Math.sin(race.tick/hz*11))
     // A stamp lands: large first, then its size.
     const slam=1+2*Math.max(0,1-(age-fateRules.verdict)*6)
-    for(const s of [signs.denied,signs.upheld])s.scale.set(3*slam,1.125*slam,1)
+    for(const s of [signs.denied,signs.upheld])s.size(slam)
   }
 }

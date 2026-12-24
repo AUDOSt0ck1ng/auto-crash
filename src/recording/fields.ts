@@ -20,7 +20,7 @@ export const countdown=['boostLeft','spin','recovery','impact','charge','dashLef
 export const exact=['time','growth','size','boost','curve','drifting','skidding','braking','earlyBrake','rearImpact','hits','walls','wallTick','airHits',
   'misses','missTick','leakTick','leaking','dashCount','warpHits','warpUses','warpBonus','jumpCount','nextWarpLap','jumpTick','jumpSeconds',
   'entryD','entryX','exitD','exitX','pit','pitting','pits','pitParts','toss','tossSide','knockTicks','hitBy','wild','lunge','prey','flat',
-  'airTicks','chain','held','retired'] as const satisfies readonly Field[]
+  'airTicks','chain','held','retired','freeStop'] as const satisfies readonly Field[]
 export const steps:readonly Field[]=[...countdown,...exact]
 // Settled by the config. A part from the pits also changes spec, but the screens read only what stays the same.
 export const fixed=['box','edge','stages','model','part','id','dash','duckDash','dashRegen','warp','startTick','spec','gear'] as const satisfies readonly Field[]

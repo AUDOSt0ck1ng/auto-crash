@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
 import {preview} from 'vite'
+import {skipTours} from './skipTours.mjs'
 import {modelLooks,modelCatalog} from '../src/garage/looks.ts'
 import {Race} from '../src/game/race.ts'
 import {chaosConfig} from '../src/game/chaos.ts'
@@ -25,6 +26,7 @@ function storedSkin(page,id){
 const names=['赤焰','海浪','芒果','葡萄','薄荷','櫻花','墨魚','薯條']
 async function chaosFlow(browser,errors){
   const page=await browser.newPage({viewport:{width:1280,height:700}})
+  await skipTours(page)
   page.setDefaultTimeout(20000)
   page.on('pageerror',error=>errors.push(error.message))
   await page.clock.install()
@@ -188,6 +190,7 @@ try{
   })
   try{
     const page=await browser.newPage()
+    await skipTours(page)
     page.setDefaultTimeout(9000)
     const errors=[]
     const audio=new Set()
@@ -475,6 +478,7 @@ try{
     }]}
     const publicCar={version:2,name:'Cloud Racer',model:'duck',skin:publicSkin}
     const receiver=await browser.newPage()
+    await skipTours(receiver)
     receiver.setDefaultTimeout(12000)
     await receiver.goto(server.resolvedUrls.local[0],{waitUntil:'networkidle'})
     await receiver.click('#goAlone')

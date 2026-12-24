@@ -12,18 +12,27 @@ import {hangarMusic,turntableSound} from '../audio/sound'
 import {modelIds as ids} from '../game/modelIds'
 import {applyPaint,previewPaint} from '../rendering/scene'
 import {main,closeMenu} from '../ui/chrome'
+import {playTour,seen} from '../ui/tour'
+import {hangarTour} from './tours'
 import {formatLoss,modelCatalog,starterId,skinsFor,findSkin} from './looks'
 import {defaultPaint,type Paint,type Model} from './paint'
 import {editPaint,playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 
 let preview:(()=>void)|undefined
+let showTour:(()=>void)|undefined
+// Whether the hangar is open and took care of it.
+export function replayHangarTour(){
+  showTour?.()
+  return !!showTour
+}
 export function renderEditor(){
   if(!preview)return false
   preview()
   return true
 }
 
-export function openHangar(current:Model,finish:(choice:Model)=>void){
+// tour shows newcomers around. In a room others may be waiting, so there it stays off.
+export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false){
   let model=current,fleetModel=current,choice=current
   let card:CarCard|undefined,draft:Paint|undefined
   const active=()=>card?carPaint(card):playerLook(model)
@@ -374,13 +383,23 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     home.prepend(topbar)
     setSpin(false)
     hangarMusic(false)
-    preview=undefined
+    preview=showTour=undefined
     dialog.remove()
     finish(choice)
   }
   show()
   dialog.showModal()
   hangarMusic(true)
+  showTour=()=>{
+    if(editing||cards.editing()){
+      message.textContent='請先儲存或取消編輯。'
+      return
+    }
+    const before=tab
+    const open=(next:number)=>{if(tab!==next)views[next].click()}
+    playTour('hangar',hangarTour(open),()=>{if(dialog.open)open(before)})
+  }
+  if(tour && !seen('hangar'))showTour()
   preview=()=>{
     const now=performance.now()
     const dt=Math.min(now-lastFrame,100)/1000
