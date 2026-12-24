@@ -1,7 +1,8 @@
 import type {Race,RaceConfig} from '../game/race.ts'
 import {isSupported,simulator} from '../../rulesets/index.ts'
 import {parsePaint,type Paint} from '../garage/paint.ts'
-import {cleanName,type Lineup} from '../game/lineup.ts'
+import {cleanName,lineupOf,teamLabels,type Lineup} from '../game/lineup.ts'
+import {outcome,teamOf} from '../game/chaos.ts'
 
 // The config alone replays a race exactly. Results are kept only to label the list. look is how
 // the player's car looked, so a replay shows it again; it never affects the race. players is only there
@@ -62,6 +63,13 @@ export async function checkRecord(record:RaceRecord){
   const sim=await simulator(record.config.version)
   try{new sim.Race(structuredClone(record.config))}catch(error){throw Error('比賽設定無效：'+(error as Error).message,{cause:error})}
   return record
+}
+
+// Who won a chaos race, with the own team's points first.
+export function teamResult(record:RaceRecord,verb:string,colon:string){
+  const lineup=lineupOf(record),{team,score}=outcome(record.results,record.config)
+  const own=lineup.me>=0 && teamOf(lineup.me)===1?[score[1],score[0]]:score
+  return teamLabels(lineup)[team]+verb+own.join(colon)
 }
 
 // Newest first. Replaying the same config moves it to the top instead of duplicating it.

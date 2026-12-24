@@ -3,7 +3,8 @@ import {helpHint} from '../ui/helpHint'
 import {type RaceConfig} from '../game/race'
 import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,saveCard,pickedCard,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
 import {StaffRoom} from './staffRoom'
-import {main,ui,names} from '../ui/chrome'
+import {main,ui} from '../ui/chrome'
+import {names} from '../game/lineup'
 import {cardEditor,face} from './casterEditor'
 
 // What the dev server offers; null when there is none (static build), undefined before asking.

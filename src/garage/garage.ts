@@ -5,14 +5,15 @@ import {duckDashRegen} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
 import {changedTuning,chaosCars,chaosConfig,chaosLaps,chaosLapSeconds,rollCount} from '../game/chaos'
 import {loadTuning,settingsPanel} from './chaosSettings.ts'
-import {colors,applyPaint,loadTrack} from '../rendering/scene'
+import {colors,stockColors,applyPaint,loadTrack} from '../rendering/scene'
 import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 import {modelIds} from '../game/modelIds'
 import {formatLoss,modelCatalog,skinsFor} from './looks'
 import {parts,rollPart,growthRules} from '../game/vehicles'
 import {soundButton} from '../audio/sound'
 import {themes,theme,setTheme,type Theme} from '../ui/theme'
-import {main,ui,names,closeMenu,toggleMenu} from '../ui/chrome'
+import {main,ui,closeMenu,toggleMenu} from '../ui/chrome'
+import {html,names,soloLineup,type Lineup} from '../game/lineup'
 import type {StartRace} from '../game/raceController'
 import {casterMenu,casterDialog} from '../commentary/casterDialog'
 import {historyDialog} from '../history/historyDialog'
@@ -62,8 +63,10 @@ function die(face:number){
     <rect width="32" height="32" rx="6" fill="#fff"/>
     ${dots.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#161925"/>`).join('')}</svg>`
 }
-function showDraw(config:ReturnType<typeof configured>,start:StartRace){
-  if(config.cars.length===1)return start(config)
+// lineup is who takes part when several people do.
+function showDraw(config:ReturnType<typeof configured>,start:StartRace,lineup?:Lineup){
+  if(config.cars.length===1)return start(config,true,lineup)
+  const {me,names,looks,humans}=lineup??soloLineup()
   const {grid,rolls}=drawGrid(config.seed,config.cars.length)
   config.grid=grid
   const dialog=document.createElement('dialog')
@@ -71,8 +74,8 @@ function showDraw(config:ReturnType<typeof configured>,start:StartRace){
   dialog.classList.toggle('pack',config.mode==='chaos')
   dialog.setAttribute('aria-label','起跑抽籤')
   dialog.innerHTML=`<h2>起跑抽籤</h2><small>點數高的先出發 · 同點加骰 · ${config.mode==='chaos'?'前四位排前排':'由外往內排列'}</small>
-    <ol>${grid.map((slot,id)=>`<li style="--car:${colors[id]}">
-      <strong>${names[id]}${id===0?'（你）':''}</strong>
+    <ol>${grid.map((slot,id)=>`<li style="--car:${lineup?looks[id]?.paint.colors.body??stockColors[id]:colors[id]}">
+      <strong class="who"><span>${html(names[id])}</span><span class="tag">${id===me?'（你）':humans?.[id]===false?'（電腦）':''}</span></strong>
       <span>${rolls[id].map(die).join('')}</span>
       <b>第 ${slot+1} ${config.mode==='chaos'?'位':'道'}</b></li>`).join('')}</ol>
     <button>跳過抽籤</button>`
@@ -90,7 +93,7 @@ function showDraw(config:ReturnType<typeof configured>,start:StartRace){
     clearTimeout(reveal)
     clearTimeout(finish)
     dialog.remove()
-    start(config)
+    start(config,true,lineup)
   }
   dialog.showModal()
 }
@@ -390,7 +393,17 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         cards.querySelector('.selected')?.classList.remove('selected')
         button.classList.add('selected')
         go.disabled=false
-        go.onclick=()=>showDraw(configured(raceSeed,index),start)
+        go.onclick=async()=>{
+          const config=configured(raceSeed,index)
+          // Development only: ?players fills the race with made-up people, to see it as a room would.
+          const seat=import.meta.env.DEV?new URLSearchParams(location.search).get('players'):null
+          if(import.meta.env.DEV && seat!==null){
+            const {fakeRoom}=await import('../dev/fakeRoom')
+            const room=fakeRoom(config,seat)
+            return showDraw(room.config,start,room.lineup)
+          }
+          showDraw(config,start)
+        }
       }
       return button
     }))

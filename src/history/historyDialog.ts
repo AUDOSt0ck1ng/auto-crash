@@ -1,22 +1,22 @@
-import {loadHistory,parseRecord,checkRecord,historyLimit,isFavorite,newFavorite,readFavorite,type RaceRecord,type FavoriteEntry} from './history'
+import {teamResult,loadHistory,parseRecord,checkRecord,historyLimit,isFavorite,newFavorite,readFavorite,type RaceRecord,type FavoriteEntry} from './history'
 import {favorites} from './favorites'
 import {importCommentary,type Redo} from '../commentary/broadcast'
 import {unzip} from './zip'
-import {main,ui,names,teamNames} from '../ui/chrome'
-import {outcome} from '../game/chaos'
+import {main,ui} from '../ui/chrome'
+import {lineupOf} from '../game/lineup'
 import {cityTracks} from '../game/cityTracks'
 import type {StartRace} from '../game/raceController'
 import {exportButton,recordName,recordText,redoDialog} from './exportDialog'
 import {askCaster,casterStatus} from '../commentary/casterDialog'
 
 function summary(record:RaceRecord){
-  const {config,results}=record
+  const {config,results}=record,{me,names,humans}=lineupOf(record)
+  const people=humans?`${humans.filter(Boolean).length} 人 · `:''
   if(config.mode==='chaos'){
-    const {team,score}=outcome(results,config)
-    return `惡搞 · ${teamNames[team]}勝 ${score.join(':')} · ${config.laps} 圈${config.chaos?' · 自訂設定':''} · 冠軍 ${names[results[0].id]} ${results[0].time.toFixed(3)} s`
+    return `${people}惡搞 · ${teamResult(record,'勝 ',':')} · ${config.laps} 圈${config.chaos?' · 自訂設定':''} · 冠軍 ${names[results[0].id]} ${results[0].time.toFixed(3)} s`
   }
-  const winner=results[0],place=results.findIndex(r=>r.id===0)+1
-  return `${config.track?cityTracks[config.track].name+' · ':''}${config.cars.length} 台 · ${config.laps} 圈 · 冠軍 ${names[winner.id]} ${winner.time.toFixed(3)} s${place?` · 你第 ${place} 名`:''}`
+  const winner=results[0],place=results.findIndex(r=>r.id===me)+1
+  return `${people}${config.track?cityTracks[config.track].name+' · ':''}${config.cars.length} 台 · ${config.laps} 圈 · 冠軍 ${names[winner.id]} ${winner.time.toFixed(3)} s${place?` · 你第 ${place} 名`:''}`
 }
 function when(savedAt:string){
   return new Date(savedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})
@@ -93,12 +93,14 @@ export function historyDialog(start:StartRace){
   const tabs=[...dialog.querySelectorAll<HTMLButtonElement>('.tabs button')]
   const report=(message:string)=>{status.textContent=message}
   // Only races from the recent list go back into it; loaded files and favourites replay without saving.
-  const replay=(record:RaceRecord,save:boolean,redo?:Redo)=>{dialog.close();start(record.config,save,record.look,true,{redo})}
+  const replay=(record:RaceRecord,save:boolean,redo?:Redo)=>{dialog.close();start(record.config,save,lineupOf(record),true,{redo})}
   // 重做實況 needs the dev server: the rows drop it once the page knows there is none.
   const redoButton=(name:string,record:()=>Promise<RaceRecord|undefined>,go:(redo:Redo)=>void)=>{
     const button=action('重做實況',async()=>{
       // A favourite's race is only read here.
-      if((await record())?.config.mode==='chaos')return report('惡搞模式還沒有實況轉播')
+      const race=await record()
+      if(race?.config.mode==='chaos')return report('惡搞模式還沒有實況轉播')
+      if(race?.players)return report('多人比賽沒有實況轉播')
       redoDialog(name,record,go)
     })
     button.className='redo'
@@ -198,7 +200,7 @@ export function historyDialog(start:StartRace){
       const records=loadHistory()
       if(records.length)return list.replaceChildren(...records.map(record=>row(when(record.savedAt),summary(record),
         [favoriteButton(record,known??[],report,count),action('重播',()=>replay(record,true)),
-          ...record.config.mode==='chaos'?[]:[redoButton(recordName(record),async()=>record,redo=>replay(record,true,redo))],exportButton(recordName(record),recordText(record))])))
+          ...record.config.mode==='chaos'||record.players?[]:[redoButton(recordName(record),async()=>record,redo=>replay(record,true,redo))],exportButton(recordName(record),recordText(record))])))
     }else{
       if(known?.length)return showFavorites(known)
       empty=known?'還沒有我的最愛，在紀錄旁點星號加入':'我的最愛資料無法讀取'
@@ -230,7 +232,7 @@ export function historyDialog(start:StartRace){
         return
       }
       dialog.close()
-      start(record.config,false,record.look,true,{cast:true})
+      start(record.config,false,lineupOf(record),true,{cast:true})
     }
     catch(error){report(error instanceof SyntaxError?'JSON 格式錯誤':(error as Error).message)}
   }

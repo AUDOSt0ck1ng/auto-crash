@@ -12,7 +12,7 @@ import {active as rules} from '../../rulesets/index.ts'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {createVehicleChassis,createJeepSpare,createComparisonWheels,vehicleDynamics,treadStep} from './vehicleChassis'
 import {hz,type Race} from '../game/race'
-import {bodyShell,growthShell,findSkin,type ShellPart,modelLooks,template,type Body} from '../garage/looks'
+import {bodyShell,growthShell,findSkin,type ShellPart,type Skin,modelLooks,template,type Body} from '../garage/looks'
 import {currentTrack} from '../game/track'
 import {forestCourse,type Course} from '../../rulesets/v26/course'
 import {cityTracks,type TrackId} from '../game/cityTracks'
@@ -22,7 +22,9 @@ import {airHeight,shake,tumble,stamp} from './hitPose.ts'
 import {demoClock,flipPose} from './flipPose.ts'
 import {chaseFeel,surge,windStreaks} from './speedFeel.ts'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
-export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
+export const stockColors:readonly string[]=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
+// The body colour each car wears now.
+export const colors=[...stockColors]
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,antialias:true})
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(54,1,.08,600)
 const drawSpeedLines=speedLines(scene),drawWind=windStreaks(scene)
@@ -236,6 +238,7 @@ function drawOutline(line:ReturnType<typeof collisionOutline>,c:Race['cars'][num
 }
 
 const chaos=chaosScene(scene)
+export const setSigns=chaos.setSigns
 function createCar(color:string,id:number){
   const root=new T.Group(), body=new T.Group()
   scene.add(root)
@@ -293,6 +296,8 @@ function createCar(color:string,id:number){
     if(visual.root&&visual.root.parent!==body)body.add(visual.root)
     return bounds
   }
+  // The next frame dresses it again as a stock car.
+  function undress(){dressed=undefined}
   function showModel(model:Body,distance=0,dt=0,reset=false){
     const stock=bodyShell[model]
     if(dressed!==model){
@@ -313,7 +318,7 @@ function createCar(color:string,id:number){
     gear.update(model,replaced,distance,dt,reset)
     shadow.fit(visual.pending?'duck-loading':shadowParts??model,visual.root,wheels)
   }
-  return {ground,shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,get visual(){return visual},trail:driftTrail(root,wheels),dash,chassis,root,body,miss,wheels,entry,exit}
+  return {ground,shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,undress,get visual(){return visual},trail:driftTrail(root,wheels),dash,chassis,root,body,miss,wheels,entry,exit}
 }
 const cars=colors.slice(0,4).map(createCar)
 // Only chaos races need more than four cars, so the rest are built when one starts.
@@ -322,15 +327,25 @@ export function ensureCars(count:number){
 }
 // The body each painted car wears, so a skin with a body of its own is drawn in the race.
 const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
-export function applyPaint(id:number,{model:kind,skin,rider,seat:own,passengers=[],colors:palette}:Paint,seat?:Seat|null){
-  const car=cars[id], model=template(kind,skin).body
+// card is a skin this browser has not collected, worn by another player.
+export function applyPaint(id:number,{model:kind,skin,rider,seat:own,passengers=[],colors:palette}:Paint,seat?:Seat|null,card?:Skin){
+  ensureCars(id+1)
+  const found=card??(skin?findSkin(skin):undefined),look=found?.model===kind?found:undefined
+  const car=cars[id], model=(look??modelLooks[kind]).body
   worn[id]={model:kind,body:model}
   colors[id]=palette.body
-  const look=skin?findSkin(skin):undefined
-  const first=seat===undefined?own??(look?.model===kind?look.rider:undefined):seat??undefined
+  const first=seat===undefined?own??look?.rider:seat??undefined
   car.rider.set([{rider,seat:first},...passengers])
-  const shell=(look?.model===kind?look.shell:undefined)??bodyShell[model]
+  const shell=look?.shell??bodyShell[model]
   car.dash.fit(car.dressBody(model,shell,palette),vehicleDynamics[model].tracks.length===1)
+}
+// Back to the stock look, so nothing of an earlier race stays on the car.
+export function resetPaint(id:number){
+  if(!cars[id])return
+  worn[id]=undefined
+  colors[id]=stockColors[id]
+  cars[id].rider.set([])
+  cars[id].undress()
 }
 // A free seat on top of the car in the hangar, clear of the seats already taken.
 const roofSpots=[[0,0],[0,-.9],[0,.9],[0,-1.8],[.8,-.45],[-.8,-.45],[0,1.8]]
