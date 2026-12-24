@@ -33,6 +33,18 @@ v26 起，`race.ts` 只透過 `course.ts` 的 `Course` 介面讀取賽道，不�
 
 沒帶技能的車有極速、加速與彎速加成，總里程（單圈長度 × 圈數）越短加成越大，磨胎固定少 15%。數值在 `skillBalance.ts`。
 
+## 惡搞模式
+
+比賽設定帶 `mode:'chaos'` 就是惡搞模式：8 台車、兩隊各 4 台，目前只在森林。省略 `mode` 是競速型。設計見 [惡搞模式](../docs/superpowers/specs/2026-12-24-chaos-mode-design.md)。
+
+- `chaosSetup.ts`：隊伍、名次積分、終點倒數秒數，以及設定的產生與檢查。
+- `bumper.ts`：碰撞彈飛、失控滑行與打轉。
+- `springs.ts`：彈簧板位置、飛行與落地。
+
+這三個檔案的匯出走 `src/game/chaos.ts`，不可加進 `race.ts` 或 `rules.ts`，因為所有版本的匯出必須相同。
+
+車輛配對編號使用 `race.stride`，競速型固定為 4。編號也決定橡皮鴨閃避的亂數，改掉會讓競速型結果不同。`tests/raceBaseline.test.mjs` 逐項比對競速型結果，有意調整 v26 競速型規則時，才以 `UPDATE_BASELINE=1 node --test tests/raceBaseline.test.mjs` 重新產生基準。
+
 ## 改規則的流程
 
 若最新版已凍結，改物理、數值、賽道、AI 或隨機數前先開新開發版。

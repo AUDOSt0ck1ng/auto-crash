@@ -42,7 +42,7 @@ function plate(id:number){
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   const sprite=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false}))
-  sprite.scale.set(2.4,.9,1)
+  sprite.scale.set(1.6,.6,1)
   return sprite
 }
 export function chaosScene(scene:T.Scene){
@@ -67,8 +67,9 @@ export function chaosScene(scene:T.Scene){
     return {root,top,coil}
   }
   return {
-    // Rulesets before chaos mode have neither springs nor teams.
-    update(race:Race,pose:Pose){
+    // Rulesets before chaos mode have neither springs nor teams. The followed car needs no plate:
+    // it would hide the road ahead.
+    update(race:Race,pose:Pose,roots:T.Object3D[],followed:number){
       group.visible=!!race.chaos
       if(!race.chaos)return
       race.springs.forEach((spring,i)=>{
@@ -86,10 +87,11 @@ export function chaosScene(scene:T.Scene){
       })
       boards.forEach(({root},i)=>{root.visible=i<race.springs.length})
       race.cars.forEach((c,i)=>{
-        const sign=plates[i]??=plate(i),{pos}=pose(c.d,c.x)
+        const sign=plates[i]??=plate(i)
         if(!sign.parent)group.add(sign)
-        sign.position.copy(pos)
-        sign.position.y+=(c.model==='growth'?6:3.1)+airHeight(c)
+        sign.visible=i!==followed
+        sign.position.copy(roots[i].position)
+        sign.position.y+=(c.model==='growth'?5.4:c.model==='duck'?3.3:2.7)+airHeight(c)
       })
     }
   }

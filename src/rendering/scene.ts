@@ -455,7 +455,6 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
   forestScene.visible=!port
   const environment=port?portScene:forestScene
   ensureCars(race.cars.length)
-  chaos.update(race,pose)
   scene.background=environment.background
   scene.fog=environment.fog
   const newRace=smokeRace!==race
@@ -528,6 +527,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     body.rotation.x=-Math.max(c.boost?motion.boostPitch:0,motion.dashPitch*dash)
     cars[i].rider.move(distance,body.rotation.z,-body.rotation.x,worn[i]?.model===c.model)
   })
+  chaos.update(race,pose,cars.map(car=>car.root),mode===1 && !countdown?id:-1)
   drawSpeedLines(chaseDash,race.tick/hz)
   const car=cars[id].root, aspect=camera.aspect
   if(mode===0){
