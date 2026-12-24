@@ -2,12 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Race,solo,hz} from '../src/game/race.ts'
 import {bumperRules,bumpSpeeds,knock} from '../rulesets/v26/bumper.ts'
-import {launch} from '../rulesets/v26/springs.ts'
+import {launch} from '../rulesets/v26/flight.ts'
+import {airHeight,tumble} from '../src/rendering/hitPose.ts'
 import {lanes} from '../rulesets/v26/track.ts'
 import {drawGrid} from '../src/garage/gridDraw.ts'
 import {modelIds} from '../src/game/modelIds.ts'
 import {createRecord,parseRecord,checkRecord} from '../src/history/history.ts'
-import {chaosPoints,chaosConfig,teamOf,teamScore,finishers,winningTeam,finishWindow} from '../src/game/chaos.ts'
+import {chaosConfig,teamOf,teamScore,finishers,winningTeam,chaosDefaults} from '../src/game/chaos.ts'
 
 const setup=(seed=1,laps=2)=>chaosConfig(seed,laps,{model:'duck',part:2})
 
@@ -24,7 +25,7 @@ test('a chaos race has two teams of four and keeps the player car',()=>{
 test('only cars inside the countdown score, and the first finisher breaks a tie',()=>{
   assert.deepEqual(teamScore([0,1,2,3,4,5,6,7]),[29,10])
   assert.deepEqual(teamScore([4,0,5,1,6,2,7,3]),[17,22])
-  const times=[100,100+finishWindow,100.01+finishWindow,Infinity,105]
+  const times=[100,100+chaosDefaults.window,100.01+chaosDefaults.window,Infinity,105]
   assert.deepEqual(finishers(times.map((time,id)=>({id,time}))),[0,4,1])
   assert.deepEqual(finishers([{id:0,time:Infinity}]),[])
   assert.deepEqual(teamScore([4,0,1,5,2,6]),[18,18])
@@ -82,9 +83,9 @@ function pair({rear='standard',front='standard',rearState={},frontState={}}={}){
   config.cars[0].model=rear
   config.cars[4].model=front
   const race=new Race(config),[a]=race.cars,b=race.cars[4]
-  // Bumps only: past the calm start, and no spring may launch a car mid-test.
+  // Bumps only: past the calm start, and no pad may send a car off mid-test.
   race.tick=3*hz
-  race.springs=[]
+  race.pads=[]
   race.cars.forEach((c,i)=>Object.assign(c,{startTick:0,temperature:80,d:260+12*i,v:0}))
   Object.assign(b,{d:44.05,v:25,x:-1.6,aim:-1.6,...frontState})
   Object.assign(a,{d:44.05-(a.box.length+b.box.length)/2-.05,v:35,x:-1.6,aim:-1.6,...rearState})
@@ -145,7 +146,7 @@ test('a side hit moves both cars about one lane apart',()=>{
   assert.ok(b.x-1.1>2 && -1.4-a.x>2)
 })
 test('a thrown car can hit a third car within half a second',()=>{
-  const {race,b}=pair(),third=race.cars[5]
+  const {race,b}=pair(),third=race.cars[1]
   Object.assign(third,{d:b.d+6,v:25,x:-1.6,aim:-1.6})
   for(let i=0;i<60 && !third.hits;i++)race.step()
   assert.ok(third.hits>=1 && third.knock>0)
@@ -163,45 +164,148 @@ test('a thrown car bounces off the wall and stays on the road',()=>{
   assert.ok(b.walls>=1 && b.sideSpeed<0)
 })
 
-// Car 0 about to cross a spring, thrown by car 4 unless hit is false. Everyone else is parked far ahead.
-function jumper(seed=1,hit=true){
-  const race=new Race(setup(seed,6)),[a,...rest]=race.cars
+// Car 0 just blasted by car 4 unless hit is false. Everyone else is parked far ahead.
+function jumper(seed=1,hit=true,model='duck'){
+  const race=new Race(chaosConfig(seed,6,{model,part:2})),[a,...rest]=race.cars
   race.tick=3*hz
+  race.pads=[]
   for(const c of race.cars)Object.assign(c,{startTick:0,temperature:80})
   rest.forEach((c,i)=>Object.assign(c,{d:260+12*i,v:0}))
-  Object.assign(a,{d:199.9,v:30,x:-1.6,aim:-1.6})
-  race.springs=[{d:200,x:-1.6}]
-  if(hit){knock(a,false);a.hitBy=4}
+  Object.assign(a,{d:200,v:30,x:-1.6,aim:-1.6})
+  if(hit){a.hitBy=4;launch(a,race)}
   return {race,a,rest}
 }
-test('a car driving over a spring only hops and loses nothing',()=>{
-  const {race,a}=jumper(1,false),plain=jumper(1,false)
-  plain.race.springs=[]
+// Car 0 about to cross a pad at 40 m. Everyone else is parked far ahead.
+function rusher(state={}){
+  const {race,a,rest}=jumper(1,false)
+  race.pads=[{d:40,x:-1.6}]
+  Object.assign(a,{d:39.9,...state})
+  return {race,a,rest}
+}
+test('a pad makes a car rush straight on, much faster than it can drive',()=>{
+  const {race,a}=rusher()
+  let top=0
   race.step()
-  plain.race.step()
-  assert.ok(a.hop>0)
-  assert.equal(a.air,0)
-  for(let i=0;i<hz;i++){race.step();plain.race.step()}
-  assert.equal(a.hop,0)
-  assert.deepEqual([a.d,a.v,a.x],[plain.a.d,plain.a.v,plain.a.x])
-})
-test('a spring blasts a car that was just hit far back, and names who did it',()=>{
-  const flights=new Set()
-  for(let seed=1;seed<=20;seed++){
-    const {race,a}=jumper(seed),again=jumper(seed),launched=[]
-    race.events.on('OnLaunch',e=>launched.push([e.carId,e.byId]))
+  assert.ok(a.rocket>0)
+  const {x}=a
+  while(a.rocket){
     race.step()
-    again.race.step()
-    assert.ok(a.air>0)
-    assert.deepEqual(launched,[[0,4]])
-    assert.deepEqual([a.airToD,a.airToX],[again.a.airToD,again.a.airToX])
-    const back=a.airFromD-a.airToD
-    assert.ok(back>=40 && back<=60 && lanes.includes(a.airToX))
-    flights.add(back)
-    while(a.air)race.step()
-    assert.ok(Math.abs(a.d-a.airToD)<1e-6 && a.x===a.airToX)
+    top=Math.max(top,a.v)
+    assert.equal(a.x,x)
   }
-  assert.equal(flights.size,20)
+  assert.ok(top>50 && top<=chaosDefaults.speed/3.6)
+  const lane=rusher({x:1.6,aim:1.6})
+  lane.race.step()
+  assert.equal(lane.a.rocket,0)
+})
+test('a car knocked or shoved onto a pad rushes too, once per pass',()=>{
+  // Thrown over it from behind.
+  const thrown=rusher()
+  knock(thrown.a,true,20)
+  thrown.race.step()
+  assert.ok(thrown.a.rocket>0)
+  assert.deepEqual([thrown.a.knock,thrown.a.spinNext],[0,false])
+  // Shoved in from the side, already past the middle of the pad.
+  const shoved=rusher({d:41,x:1.6,aim:1.6,v:10,sideSpeed:-14})
+  knock(shoved.a,false,14)
+  for(let i=0;i<20 && !shoved.a.rocket;i++)shoved.race.step()
+  assert.ok(shoved.a.rocket>0)
+  // Stopped on the pad: the same pass does not set it off again.
+  Object.assign(shoved.a,{rocket:0,d:41,v:5})
+  shoved.race.step()
+  assert.equal(shoved.a.rocket,0)
+  // Blasted back behind it, it can.
+  launch(shoved.a,shoved.race)
+  Object.assign(shoved.a,{air:0,d:39.9,x:-1.6,aim:-1.6,v:30})
+  shoved.race.step()
+  assert.ok(shoved.a.rocket>0)
+})
+// Car 0 rushing towards the bend from the pad 32 m before it. Tells whether it got through.
+function slider(seed,model='standard',tire=100){
+  const {race,a}=jumper(seed,false,model)
+  race.pads=[{d:100,x:1.6}]
+  Object.assign(a,{d:97.1,x:1.6,aim:1.6,v:33,tire})
+  let drifted=false
+  race.step()
+  assert.ok(a.rocket>0)
+  while(a.rocket){
+    race.step()
+    drifted||=a.drifting
+  }
+  return {race,a,drifted,made:!a.walls}
+}
+const through=(model,tire)=>Array.from({length:120},(_,seed)=>slider(seed+1,model,tire)).filter(run=>run.made).length/120
+test('a car rushing into a bend drifts, and sometimes makes it',()=>{
+  const {a,drifted}=slider(1)
+  assert.ok(drifted)
+  assert.deepEqual([slider(1).a.x,slider(1).a.v],[a.x,a.v])
+  const share=through('standard')
+  assert.ok(share>.3 && share<.7,`${share}`)
+})
+test('nimble cars and fresh tires make the drift more often',()=>{
+  assert.ok(through('agile')>through('growth'))
+  assert.ok(through('standard',100)>through('standard',20))
+})
+test('a car that rushes into the wall bounces between both walls without rolling or spinning',()=>{
+  let seed=1
+  while(slider(seed).made)seed++
+  const {race,a}=slider(seed)
+  assert.equal(a.walls,1)
+  assert.equal(a.rocket,0)
+  assert.equal(a.drifting,false)
+  assert.ok(a.knock>0 && a.v<35)
+  const sides=new Set([Math.sign(a.x)])
+  while(a.knock){
+    assert.deepEqual([airHeight(a),tumble(a)],[0,0])
+    const {walls}=a
+    race.step()
+    if(a.walls>walls)sides.add(Math.sign(a.x))
+  }
+  assert.equal(sides.size,2)
+  assert.ok(a.walls>=3)
+  assert.equal(a.spin,0)
+  // The next hit by a rival rolls it as usual.
+  Object.assign(a,{steady:0,grace:0})
+  knock(a,false,20)
+  while(a.knock>a.knockTicks/2)race.step()
+  assert.ok(airHeight(a)>1 && tumble(a)!==0)
+})
+test('a rushing car blasts a rival it hits far back',()=>{
+  for(const id of [4,7]){
+    const {race,a}=rusher(),other=race.cars[id],launched=[]
+    race.events.on('OnLaunch',e=>launched.push([e.carId,e.byId]))
+    Object.assign(other,{d:62,x:-1.6,aim:-1.6,v:20})
+    for(let i=0;i<hz && !launched.length;i++)race.step()
+    assert.deepEqual(launched,[[id,0]])
+    const back=other.airFromD-other.airToD
+    assert.ok(other.air>0 && back>=40 && back<=60 && lanes.includes(other.airToX))
+    assert.equal(a.rocket,0)
+    const to=[other.airToD,other.airToX]
+    while(other.air)race.step()
+    assert.ok(Math.abs(other.d-to[0])<1 && Math.abs(other.x-to[1])<.1)
+  }
+})
+test('a rushing car shoves a teammate aside and rushes on',()=>{
+  const {race,a}=rusher(),mate=race.cars[1],launched=[]
+  race.events.on('OnLaunch',e=>launched.push(e))
+  Object.assign(mate,{d:62,x:-1.6,aim:-1.6,v:20})
+  let shoved=false
+  for(let i=0;i<hz;i++){
+    race.step()
+    shoved||=mate.flat==='mate'
+    assert.deepEqual([mate.air,mate.spin,airHeight(mate),tumble(mate)],[0,0,0,0])
+  }
+  assert.ok(shoved && Math.abs(mate.x+1.6)>1.5,`${mate.x}`)
+  assert.ok(a.rocket>0 && a.v>50 && a.d>mate.d)
+  assert.deepEqual([launched.length,a.hits,mate.hits],[0,0,0])
+})
+test('teammates only block each other',()=>{
+  const {race,a}=pair(),mate=race.cars[1],foe=race.cars[4]
+  Object.assign(mate,{d:foe.d,v:25,x:-1.6,aim:-1.6})
+  Object.assign(foe,{d:300})
+  for(let i=0;i<30;i++)race.step()
+  assert.deepEqual([a.hits,mate.hits,a.knock,mate.knock],[0,0,0,0])
+  assert.ok(a.d<mate.d)
 })
 test('bumps remember who hit whom',()=>{
   const {race,a,b}=pair()
@@ -223,12 +327,6 @@ test('cars caught in the air or mid-hit when time runs out end up on the road',(
     assert.ok(c.retired)
     assert.deepEqual([c.air,c.knock,c.spin,c.spinNext],[0,0,0,false])
   }
-})
-test('a car in another lane misses the spring',()=>{
-  const {race,a}=jumper()
-  a.x=a.aim=1.6
-  race.step()
-  assert.equal(a.air,0)
 })
 test('an airborne car passes over traffic',()=>{
   const {race,a,rest:[other]}=jumper()
@@ -264,17 +362,49 @@ test('a car never chains more than three landings',()=>{
   assert.equal(maxChain,3)
   assert.ok(landed.length>=4)
 })
-test('a few wide springs, clear of the pit exit, and no flight reaches back over the line',()=>{
-  const {springs}=new Race(setup())
-  assert.equal(springs.length,4)
-  for(const {d} of springs)assert.ok(d>96 && Math.abs(d-126)>10,`${d}`)
+test('pads leave room for a full chain of landings before the line',()=>{
+  const {pads}=new Race(setup())
+  assert.equal(pads.length,3)
+  for(const {d,x} of pads)assert.ok(d>=100 && lanes.includes(x))
 })
-test('racing has no springs',()=>{assert.deepEqual(new Race(solo(1,0)).springs,[])})
+test('racing has no pads',()=>{assert.deepEqual(new Race(solo(1,0)).pads,[])})
+test('drivers want a pad that is faster or aims at a rival, and avoid ramming a teammate',()=>{
+  // The pad is one lane to the right of where the driver would stay, d metres into the lap.
+  const takes=(d,{foe,mate,lead,model}={})=>{
+    const {race,a,rest}=jumper(1,false,model)
+    Object.assign(a,{d:d-15})
+    if(lead)rest.forEach((c,i)=>{c.d=2+4*i})
+    race.pads=[{d,x:1.6}]
+    if(foe)Object.assign(race.cars[4],{d:d+20,x:1.6,aim:1.6,v:28})
+    if(mate)Object.assign(race.cars[1],{d:d+10,x:1.6,aim:1.6,v:28})
+    race.step()
+    return a.aim===1.6
+  }
+  // The rush ends well before the bend at 132 m.
+  assert.ok(takes(40))
+  assert.ok(!takes(40,{mate:true}))
+  assert.ok(!takes(40,{foe:true,mate:true}))
+  // This one leads into a drift that fails half the time: worth it for a nimble enough car that is behind.
+  assert.ok(takes(100))
+  assert.ok(!takes(100,{lead:true}))
+  assert.ok(!takes(100,{model:'growth'}))
+  assert.ok(takes(100,{model:'growth',foe:true}))
+})
+test('a pad before a bend does not change where the leader goes',()=>{
+  const aim=(x,pads)=>{
+    const {race,a,rest}=rusher({d:85,x,aim:x})
+    rest.forEach((c,i)=>{c.d=2+4*i})
+    race.pads=pads
+    race.step()
+    return a.aim
+  }
+  for(const x of lanes)for(const pad of lanes)assert.equal(aim(x,[{d:100,x:pad}]),aim(x,[]))
+})
 
 test('drivers steer into rivals and around teammates',()=>{
   const aimWith=id=>{
     const {race,a}=jumper(1,false),other=race.cars[id]
-    race.springs=[]
+    race.pads=[]
     Object.assign(a,{d:40,v:32})
     Object.assign(other,{d:48,v:28,x:1.6,aim:1.6})
     race.step()
@@ -288,7 +418,7 @@ test('crossing the line in the air or while thrown is a normal finish',()=>{
     const race=new Race(setup(1,1)),[c,...rest]=race.cars
     rest.forEach((o,i)=>Object.assign(o,{startTick:0,d:20+12*i}))
     Object.assign(c,{startTick:0,d:race.trackLength-5,v:30})
-    // Springs throw cars back, so put the landing spot past the line by hand.
+    // Flights go back, so put the landing spot past the line by hand.
     if(state==='air'){launch(c,race);c.airToD=c.d+20}
     else knock(c,true)
     for(let i=0;i<hz;i++)race.step()
@@ -306,10 +436,10 @@ test('the race ends when the countdown runs out and late cars score nothing',()=
   while(!race.done && race.tick<60*hz){
     for(const c of rest)if(!isFinite(c.time))c.v=0
     race.step()
-    if(isFinite(winner.time) && !race.done)assert.ok(race.finishLeft>0 && race.finishLeft<=finishWindow)
+    if(isFinite(winner.time) && !race.done)assert.ok(race.finishLeft>0 && race.finishLeft<=chaosDefaults.window)
   }
   assert.ok(race.done)
-  assert.equal(race.tick,Math.ceil((winner.time+finishWindow)*hz))
+  assert.equal(race.tick,Math.ceil((winner.time+chaosDefaults.window)*hz))
   assert.equal(race.finishLeft,undefined)
   assert.deepEqual(finishers(race.cars),[winner.id])
   assert.ok(race.cars.every(c=>Number.isFinite(c.time)))
@@ -334,7 +464,7 @@ test('many chaos races finish with sane values',()=>{
     }
     const ids=finishers(race.cars),[mine,theirs]=teamScore(ids)
     assert.equal(ids.length,race.cars.filter(c=>!c.retired).length)
-    assert.equal(mine+theirs,chaosPoints.slice(0,ids.length).reduce((a,b)=>a+b))
+    assert.equal(mine+theirs,chaosDefaults.points.slice(0,ids.length).reduce((a,b)=>a+b))
   }
 })
 test('seeking back and forth lands on the same state',()=>{

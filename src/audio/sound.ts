@@ -174,7 +174,7 @@ function mix(name:string,level:number,rate=1){
   track.node.playbackRate.setTargetAtTime(rate,ctx.currentTime,.09)
 }
 
-let previous:Pick<Race['cars'][number],'d'|'size'|'hits'|'walls'|'boost'|'time'|'growth'>[]=[]
+let previous:Pick<Race['cars'][number],'d'|'size'|'hits'|'walls'|'boost'|'time'|'growth'|'rocket'>[]=[]
 let lastPass=0
 let count=4
 // Whole seconds left to finish a chaos race. Undefined right after a jump in a replay.
@@ -222,6 +222,7 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
     }
     if(car.walls>old.walls)play('collision_heavy',.65*level)
     if(car.hits>old.hits)play(car.rearImpact||race.chaos?'collision_heavy':'collision_light',(race.chaos?Math.min(.95,.4+.025*car.toss):.55)*level)
+    if(car.rocket>old.rocket)play('turbo_boost',.7*level)
     if(car.boost&&!old.boost)play('turbo_boost',.42*level)
     const passed=race.cars.some(c=>c!==car && (old.d-previous[c.id].d)*(car.d-c.d)<0)
     if(passed && race.tick-lastPass>90){
@@ -241,7 +242,7 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
       hiss.node.stop(ctx.currentTime+.46)
     }
   }
-  previous=race.cars.map(({d,size,hits,walls,boost,time,growth})=>({d,size,hits,walls,boost,time,growth}))
+  previous=race.cars.map(({d,size,hits,walls,boost,time,growth,rocket})=>({d,size,hits,walls,boost,time,growth,rocket}))
   if(race.done)stopRaceSound()
 }
 // The replay jumped: forget the last frame so the jump itself is not heard as crashes and passes, and

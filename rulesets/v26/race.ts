@@ -6,9 +6,10 @@ import {pitRules,pitLine,shouldPit,stopSeconds} from './pit.ts'
 import {drawPart,fitPart,startGear,type PitPart} from './pitParts.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
-import {checkChaos,teamOf,finishWindow} from './chaosSetup.ts'
+import {checkChaos,teamOf} from './chaosSetup.ts'
+import {fullTuning,type ChaosTuning} from './chaosTuning.ts'
 import {bumperRules,bumpRear,bumpSide,calm,coast,coasting} from './bumper.ts'
-import {forestSprings,nearSpring,touchSprings,type Spring} from './springs.ts'
+import {forestPads,padCost,shove,strike,touchPads,type Pad} from './pads.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
 import {radius,half,length,forest,lanes,gap,runway,isBend} from './track.ts'
@@ -17,7 +18,7 @@ export const hz = 120, laps = forest.defaultLaps, maxLaps = 30
 const wake={range:32, width:2.8, speed:.10, acceleration:.20, hold:1.4, fade:1}
 export const ruleset=26
 // mode is left out for racing, so records from before chaos mode need no change.
-export type RaceConfig = {mode?:'chaos',track?:TrackId,version:13|14|15|16|17|18|19|20|21|22|23|24|25|typeof ruleset, grid?:number[], laps:number, seed:number, cars:CarConfig[]}
+export type RaceConfig = {mode?:'chaos',chaos?:Partial<ChaosTuning>,track?:TrackId,version:13|14|15|16|17|18|19|20|21|22|23|24|25|typeof ruleset, grid?:number[], laps:number, seed:number, cars:CarConfig[]}
 export function random(seed:number){
   return () => ((seed = (Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
@@ -92,8 +93,12 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     // Chaos only: the speed change of the last hit in m/s, which side it throws the car to
     // (1 or -1), and for how many ticks.
     toss:0,tossSide:1,knockTicks:0,
-    // Chaos only: the car that hit this one last, and ticks left of a hop over a spring.
-    hitBy:-1,hop:0,
+    // Chaos only: the car that hit this one last, and ticks left of a rush from a pad.
+    // padPass is where the last pad it used lies, in metres since the start.
+    hitBy:-1,rocket:0,padPass:-1,
+    // Chaos only: bouncing between the walls after a crash of its own, or pushed aside by a teammate. Either way it stays on
+    // its wheels.
+    flat:'' as ''|'wall'|'mate',
     // Chaos only, in ticks: sliding out of control, safe from another spin, safe from another knock, airborne.
     knock:0,steady:0,spinNext:false,grace:0,air:0,
     airTicks:0,airFromD:0,airToD:0,airFromX:0,airToX:0,flights:0,chain:0,retired:false,
@@ -312,16 +317,14 @@ function steer(c:Car,field:Car[],race:Race){
     const move=Math.abs(lane-c.x)
     if(move>3.6)continue
     let cost=move*.32+(inside?lane*pull:Math.abs(lane)*.45)
+    if(race.chaos)cost+=padCost(c,lane,race)
     if(c.pitting)cost+=6*Math.abs(lane-race.course.pit!.lane)
     for(const other of field){
       if(other===c || Math.abs(other.x-lane)>=Math.min(slide-1e-7,separation(c,other)+.35))continue
       if(race.separated(c,other))continue
       const ahead=race.gap(other.d-c.d)
       const clearance=longitudinalGap(c,other)
-      if(race.chaos && !calm(race) && teamOf(c.id)!==teamOf(other.id) && ahead>0 && ahead<bumperRules.reach){
-        cost-=bumperRules.hunt+(nearSpring(other,race)?bumperRules.shove:0)
-        continue
-      }
+      if(race.chaos && !calm(race) && teamOf(c.id)!==teamOf(other.id) && ahead>0 && ahead<bumperRules.reach){cost-=bumperRules.hunt*race.tuning.hunt;continue}
       // Ram a rival charging a portal while it can still be reached before the jump.
       // Hitting a charging car costs the rammer nothing.
       if(other.charge && !c.charge && ahead>-clearance &&
@@ -406,9 +409,18 @@ function contact(a:Car,b:Car,race:Race){
   if(race.contacts[pair]===2)return false
   // Chaos counts one hit per contact until the cars part, so a thrown car can hit the next one at once.
   // Cars touching when the calm start ends have to part before they can hit each other.
-  const fresh=!race.contacts[pair] && !calm(race) && (race.chaos || (!a.impact && !b.impact) || !!a.charge || !!b.charge)
+  // Teammates only block each other, or push one another aside in a rush. A rush hits even a rival already touching.
+  const rushing=a.rocket>0||b.rocket>0
+  const friends=race.chaos && teamOf(a.id)===teamOf(b.id) && !(rushing && race.tuning.blastMates)
+  if(friends && a.rocket>0!==b.rocket>0){
+    shove(a.rocket?a:b,a.rocket?b:a)
+    // Squeeze past, as after a ram, instead of losing the rush behind it.
+    race.contacts[pair]=2
+    return false
+  }
+  const fresh=(!race.contacts[pair]||rushing) && !calm(race) && !friends && (race.chaos || (!a.impact && !b.impact) || !!a.charge || !!b.charge)
   const rearImpact=Math.abs(race.gap(b.oldD-a.oldD))>=clearance-1e-6
-  if(race.chaos)race.contacts[pair]=1
+  if(race.chaos && !friends)race.contacts[pair]=1
   const passThrough=rearImpact && (distance>0?b:a).charge>0
   if(duck && fresh){
     const sequence=++race.encounters[pair]
@@ -445,7 +457,8 @@ function contact(a:Car,b:Car,race:Race){
     const [rear,front]=distance>0?[a,b]:[b,a]
     rear.d-=clearance-Math.abs(distance)
     if(race.chaos){
-      if(fresh)bumpRear(rear,front,race)
+      if(fresh && rushing)strike(rear.rocket?rear:front,rear.rocket?front:rear,race)
+      else if(fresh)bumpRear(rear,front,race)
       else rear.v=Math.min(rear.v,front.v)
     }else{
       // A heavier car keeps part of its closing speed and shoves the lighter one ahead.
@@ -463,8 +476,9 @@ function contact(a:Car,b:Car,race:Race){
     inner.x=Math.max(-inner.edge,Math.min(outer.edge-width,(mi*inner.x+mo*outer.x-mo*width)/(mi+mo)))
     outer.x=inner.x+width
     const lateralClosing=inner.vx+inner.sideSpeed-outer.vx-outer.sideSpeed
-    if(fresh && race.chaos)bumpSide(inner,outer,lateralClosing,race)
-    else if(fresh && lateralClosing>4){
+    if(fresh && rushing)strike(inner.rocket?inner:outer,inner.rocket?outer:inner,race)
+    else if(fresh && race.chaos)bumpSide(inner,outer,lateralClosing,race)
+    else if(fresh && !race.chaos && lateralClosing>4){
       const impulse=Math.min(8,(lateralClosing-4)*.5)
       if(!outer.charge)sideImpulse(inner,-impulse*sideI)
       if(!inner.charge)sideImpulse(outer,impulse*sideO)
@@ -591,7 +605,8 @@ export class Race {
   readonly chaos:boolean
   // Cars per row of the pair tables. Racing keeps 4: pair numbers also seed the duck's dodges.
   readonly stride:4|8
-  readonly springs:readonly Spring[]
+  readonly pads:readonly Pad[]
+  readonly tuning:ChaosTuning
   readonly events=new RaceEvents()
   private leads=new Map<number,number>()
   private overtakes(field:Car[]){
@@ -633,9 +648,13 @@ export class Race {
     if(config.mode!==undefined && config.mode!=='chaos')throw new RangeError('Unknown race mode')
     this.chaos=config.mode==='chaos'
     this.stride=this.chaos?8:4
-    this.springs=this.chaos?forestSprings:[]
     if(this.chaos)checkChaos(config)
-    else checkCount(config.cars.length)
+    else{
+      checkCount(config.cars.length)
+      if(config.chaos!==undefined)throw new RangeError('Only chaos races have chaos settings')
+    }
+    this.tuning=fullTuning(config.chaos)
+    this.pads=this.chaos?forestPads.slice(0,this.tuning.pads):[]
     this.contacts=new Uint8Array(this.stride**2)
     this.encounters=new Uint32Array(this.stride**2)
     this.seed=config.seed
@@ -653,18 +672,18 @@ export class Race {
   get finishLeft():number|undefined{
     if(!this.chaos || this.done)return
     const first=Math.min(...this.cars.map(c=>c.time))
-    if(isFinite(first))return Math.max(0,first+finishWindow-this.tick/hz)
+    if(isFinite(first))return Math.max(0,first+this.tuning.window-this.tick/hz)
   }
   // Time is up. Late cars keep their order behind the finishers, with a time past the limit:
   // it must stay finite, because records are saved as JSON.
   private closeRace(){
-    const limit=Math.min(...this.cars.map(c=>c.time))+finishWindow
+    const limit=Math.min(...this.cars.map(c=>c.time))+this.tuning.window
     if(!isFinite(limit) || this.tick<Math.ceil(limit*hz))return
     let place=0
     for(const c of this.order){
       if(c.time<=limit)continue
       Object.assign(c,{retired:true,time:limit+.001*++place,v:0,target:0,acceleration:0,boost:false,
-        air:0,hop:0,knock:0,spin:0,chain:0,spinNext:false})
+        air:0,rocket:0,knock:0,spin:0,chain:0,spinNext:false})
     }
   }
   get done(){return this.cars.every(c=>isFinite(c.time))}
@@ -799,7 +818,7 @@ export class Race {
       }
       if(!adjusted)break
     }
-    if(this.chaos)for(const c of field)touchSprings(c,this)
+    if(this.chaos)for(const c of field)touchPads(c,this)
     for(const c of field){
       if(course.split(c.d)){
         const side=c.branch||Math.sign(c.x)||1
@@ -845,7 +864,7 @@ export class Race {
         c.draft=c.hold=0
         c.target=c.acceleration=0
         c.boost=false
-        c.air=c.hop=c.knock=c.chain=0
+        c.air=c.rocket=c.knock=c.chain=0
         c.spinNext=false
       }
     }
