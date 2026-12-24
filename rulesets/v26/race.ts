@@ -51,8 +51,11 @@ function separation(a:Car,b:Car){return (a.box.width+b.box.width)/2}
 export const chargeTicks=2*hz, warpHitLimit=2
 // From ruleset 17, opening a portal drains speed: the target drops by this share while charging.
 export const warpRules={slow:.15}
+// Portals charge by distance, counted in laps of the forest oval on every circuit: ready after one,
+// then every third. nextWarpLap is the count of the next one, starting from 1 at the line.
 export const warpInterval=3
-export function warpLimit(laps:number){return Math.round(laps/warpInterval)}
+const warpLap=length
+export function warpLimit(laps:number){return Math.max(0,Math.ceil((laps-1)/warpInterval-1e-6))}
 // Inner lanes cover less ground in the bends, so each lane inward waits a little longer.
 const startTicks=[0,14,29,39] as const
 export const dashRules={cap:100,regen:6,light:10,heavy:20,cooldown:hz,duration:2.5*hz,
@@ -166,7 +169,7 @@ function jump(c:Car,race:Race,tick:number){
       c.entryX=c.x
       // One ready charge at a time. A jump crossing a refill point cannot chain.
       c.jumpCount++
-      while((c.nextWarpLap-1)*length<=d)c.nextWarpLap+=warpInterval
+      while((c.nextWarpLap-1)*warpLap<=d)c.nextWarpLap+=warpInterval
       resetSlide(c)
       c.jumpTick=tick
       c.jumpSeconds=seconds
@@ -516,7 +519,7 @@ function contact(a:Car,b:Car,race:Race){
 function planPit(c:Car,race:Race){
   const {pit}=race.course
   if(c.accused)c.pitting=c.pitDecided=false
-  if(!pit || c.pit || c.accused || c.pitNext-c.d>pitRules.decide)return
+  if(!pit || c.pit || c.accused || c.pitNext-c.d>(pit.decide??pitRules.decide))return
   // Spikes send a car straight in, also if a knock made it forget. On the last lap new tires no longer pay.
   if(c.leaking && !c.knock && !c.air && !c.rocket){
     c.pitDecided=true
@@ -712,7 +715,7 @@ export class Race {
     if(this.chaos)tempt(this)
     const field=this.cars.filter(c=>!isFinite(c.time) && this.tick>=c.startTick)
     for(const c of field){
-      if(!c.warp || (!c.charge && (c.pit||c.pitting)) || (!c.charge && !c.warpBonus && (c.nextWarpLap>laps || c.d<(c.nextWarpLap-1)*length)))continue
+      if(!c.warp || (!c.charge && (c.pit||c.pitting)) || (!c.charge && !c.warpBonus && ((c.nextWarpLap-1)*warpLap>=length*laps || c.d<(c.nextWarpLap-1)*warpLap)))continue
       if(this.order[0]===c){
         if(c.charge)this.events.emit('OnSkillEnd',this.tick,{carId:c.id,skill:'warp',reason:'cancelled'})
         c.charge=0
@@ -720,7 +723,7 @@ export class Race {
         // Opening the portal spends the charge, regardless of how the windup ends.
         c.warpUses++
         // The regular charge goes first. One from the pits waits until it is needed.
-        if(c.nextWarpLap<=laps && c.d>=(c.nextWarpLap-1)*length)while((c.nextWarpLap-1)*length<=c.d)c.nextWarpLap+=warpInterval
+        if((c.nextWarpLap-1)*warpLap<length*laps && c.d>=(c.nextWarpLap-1)*warpLap)while((c.nextWarpLap-1)*warpLap<=c.d)c.nextWarpLap+=warpInterval
         else c.warpBonus=0
         c.warpHits=0
         c.charge=chargeTicks

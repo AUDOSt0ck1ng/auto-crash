@@ -2,8 +2,8 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {bridgeProfile,bridgeRise} from '../game/industrialLoop'
 import {nightMarket as map,bridges,fairway,freightLane,freightTurn} from '../game/nightMarket'
-import {pairOffset} from '../../rulesets/v26/portCourse'
-import {buildBridge} from './bascule'
+import {pairOffset} from '../../rulesets/v26/cityCourse'
+import {batchClosedBridge,buildBridge} from './bascule'
 import {instanceFixtures,loadModels} from './cityKit'
 import {blockBatch,buildFeeder} from './feeder'
 import {decalSheet,finishLine,jumpArrows,paveRoads} from './industrialSurface'
@@ -35,7 +35,7 @@ const centres=allRoads.filter(road=>!bridges.some(bridge=>bridge===road)).map(ro
 function offRoad(z:number,y:number,margin:number){
   return centres.every(({half,points})=>points.every(p=>Math.hypot(p.z-z,-p.x-y)>half+margin))
 }
-export async function buildNightMarket(scene:T.Scene){
+export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   const world=new T.Group()
   scene.add(world)
   world.add(buildGround())
@@ -171,7 +171,7 @@ export async function buildNightMarket(scene:T.Scene){
     stall(z+1,kerb-15.5,north)
   }
   for(const y of [345,362,380])pools.push([-y,763,17,0])
-  for(const y of [306,313,320])stall(763,y,y===313?south:north)
+  for(const [y,face] of [[306,north],[311,south],[343,north],[369,south]])stall(763,y,face)
   // Shoppers keep to the pavements.
   for(let i=0,placed=0;placed<150&&i<1500;i++){
     const z=692+noise(i)*142,y=277+noise(i+2000)*102
@@ -447,7 +447,9 @@ export async function buildNightMarket(scene:T.Scene){
     for(let i=-3;i<=3;i++)put('construction-cone',z+across,-x+i*2.2,10,0,plateauHeight(z,x+i*2.2))
   }
 
-  const deck=buildDecks(world)
+  const crossings=new T.Group()
+  world.add(crossings)
+  const deck=buildDecks(world,crossings)
   const ship=buildShip(world,place)
   world.updateMatrixWorld(true)
   const lampPosts=lampsAlong({
@@ -477,7 +479,7 @@ export async function buildNightMarket(scene:T.Scene){
   })
   world.add(solid,bulbs,paper)
   boards.finish(world)
-  const cars=['Red','Green','Orange','White'].map(color=>{
+  const cars=(mode==='race'?[]:['Red','Green','Orange','White']).map(color=>{
     const car=models.get('raceCar'+color)!.clone(),box=new T.Box3().setFromObject(car),group=new T.Group()
     car.position.sub(box.getCenter(new T.Vector3()))
     car.position.y=-box.min.y
@@ -487,7 +489,17 @@ export async function buildNightMarket(scene:T.Scene){
     world.add(group)
     return group
   })
-  return {cars,windows,driveTrucks:buildTraffic(world),pools:lightPools(world,pools),lanterns:paper,...animateShip(ship.vessel,deck)}
+  const driveTrucks=buildTraffic(world),discs=lightPools(world,pools)
+  const {animateHarbour,anchor}=animateShip(ship.vessel,deck)
+  if(mode==='race'){
+    // Both bridges stay down for the race, with the ship between them in the basin.
+    anchor()
+    batchClosedBridge(crossings)
+    driveTrucks(20)
+    discs.visible=false
+    paper.material.color.setHex(0xe2402c)
+  }
+  return {cars,windows,driveTrucks,pools:discs,lanterns:paper,animateHarbour}
 }
 
 // Trucks shuttle between the city and the fish market on a fixed timetable.
@@ -568,7 +580,7 @@ function lightPools(world:T.Group,spots:[number,number,number,number][]){
   return discs
 }
 
-function buildDecks(world:T.Group){
+function buildDecks(world:T.Group,crossings:T.Group){
   // The bridge is modelled at the A–C crossing. Move and turn it for the harbour.
   const west=new T.Group(),turned=new T.Group(),harbour=new T.Group()
   const middle=roads.westBridge.sample(roads.westBridge.length/2)
@@ -580,7 +592,7 @@ function buildDecks(world:T.Group){
   // The builder hangs its spans from the group's own origin, so offset a parent instead.
   const span=new T.Group()
   harbour.add(span)
-  world.add(west,turned)
+  crossings.add(west,turned)
   buildViaduct(world)
   const lifts=[buildBridge(span),buildBridge(west)]
   return lifts
@@ -685,7 +697,13 @@ export function bridgeHeld(index:number,time:number){
 
 function animateShip(vessel:T.Group,decks:ReturnType<typeof buildDecks>){
   const smooth=T.MathUtils.smoothstep
-  return {animateHarbour(time:number){
+  function anchor(){
+    const p=fairway.sample((crossings[0]+crossings[1])/2)
+    vessel.position.set(p.x,0,p.z)
+    vessel.rotation.y=p.yaw
+    for(const pose of decks)pose(0,0,false,0)
+  }
+  return {anchor,animateHarbour(time:number){
     const phase=time%shipCycle,inbound=phase<passage+berth
     const run=Math.min(phase-(inbound?0:passage+berth),passage)*knots
     const p=fairway.sample(inbound?run:fairway.length-run)

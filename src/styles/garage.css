@@ -74,6 +74,7 @@ footer #sound .icon{width:16px;height:16px}
 [data-grade="4"]{--quality:var(--q4)}
 
 .trackChoices{display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:8px;margin:0 0 12px}
+.trackChoices.circuits{grid-template-columns:auto 1.25fr 1fr 1fr}
 .trackChoices span,.trackChoices button{display:flex;align-items:center;justify-content:center;gap:7px;font-size:14px}
 .trackChoices button{padding:7px 4px;box-shadow:none}
 .trackChoices button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
@@ -81,6 +82,7 @@ footer #sound .icon{width:16px;height:16px}
 .trackChoices button:disabled{opacity:.5;cursor:default}
 @media(max-width:620px),(max-height:500px){
   .trackChoices{grid-template-columns:1fr 1fr;margin-bottom:6px}
+  .trackChoices.circuits{grid-template-columns:1fr 1fr 1fr}
   .trackChoices span{display:none}
   .trackChoices button{flex-wrap:wrap;font-size:13px;gap:3px}
 }

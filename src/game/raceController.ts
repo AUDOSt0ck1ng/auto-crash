@@ -3,7 +3,7 @@ import {Race,solo,hz} from './race'
 import {type RaceConfig} from './race'
 import {createRecord} from '../history/history'
 import {simulator,use,newest,active as rules} from '../../rulesets/index.ts'
-import {render,colors,applyPaint,loadPort} from '../rendering/scene'
+import {render,colors,applyPaint,loadTrack} from '../rendering/scene'
 import {playerLook} from '../garage/paintEditor'
 import {renderEditor} from '../garage/hangar'
 import type {Paint} from '../garage/paint'
@@ -16,7 +16,7 @@ import {main,names,views,closeMenu,teamNames,teamColors} from '../ui/chrome'
 import {finishers,teamOf,teamScore} from './chaos'
 import {fateBanner} from './fateText'
 import {prepareCast} from '../commentary/casterDialog'
-import {showGarage,switchModel,cruise,portPreview} from '../garage/garage'
+import {showGarage,switchModel,cruise,trackPreview} from '../garage/garage'
 import {showResults} from './results'
 
 let race=new Race(solo(0,0)), mode=0,id=0,zoom=1,snap=true,last=0,active=false
@@ -59,7 +59,7 @@ async function start(config:RaceConfig,save=true,look?:Paint,replay=false,cast:C
 }
 async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:boolean,{cast=false,redo}:Cast){
   const sim=await simulator(config.version)
-  if(config.track==='industrial-a')await loadPort()
+  await loadTrack(config.track)
   broadcast?.stop()
   const forced=cast || !!redo
   // Chaos races have no commentary yet.
@@ -207,18 +207,20 @@ function skillStatus(c:Race['cars'][number]){
     const fraction=c.energy/rules.dashRules.cap
     return meter(`${Math.floor(fraction*100)}% · 約 ${seconds(remaining/c.dashRegen)}`,fraction)
   }
-  if(race.laps===1)return meter('單圈不觸發')
+  // Portals charge by distance, in laps of the forest oval. Older rulesets only ran there.
+  const total=(race.trackLength??rules.length)*race.laps,ready=(c.nextWarpLap-1)*rules.length
+  if(total<=rules.length)return meter('賽程太短不觸發')
   if(race.cars.length===1)return meter('單車不觸發')
-  if(finished)return meter(`已用 ${c.warpUses}/${rules.warpLimit(race.laps)+(c.pits??0)} · 成功 ${c.jumpCount} 次`)
+  if(finished)return meter(`已用 ${c.warpUses}/${rules.warpLimit(total/rules.length)+(c.pits??0)} · 成功 ${c.jumpCount} 次`)
   if(c.charge)return meter(`蓄力 ${seconds(c.charge/hz)} · 撞 ${c.warpHits}/${rules.warpHitLimit}`,1-c.charge/rules.chargeTicks)
   if(c.jumpCount && race.tick-c.jumpTick<2*hz)return meter(`跳躍 ${c.jumpSeconds} 秒 · ${Math.round(c.exitD-c.entryD)} m`)
   const interrupted=c.warpHits>=rules.warpHitLimit?'打斷 · ':''
   if(c.warpBonus && !c.pit)return meter('維修站補充 · 等落後',1)
-  if(c.nextWarpLap>race.laps)return meter(interrupted+'本場已用完')
-  const distance=(c.nextWarpLap-1)*(race.trackLength??rules.length)-c.d
+  if(ready>=total)return meter(interrupted+'本場已用完')
+  const distance=ready-c.d
   if(distance<=0)return meter('就緒 · 等落後',1)
-  const interval=(c.nextWarpLap===2?1:rules.warpInterval)*(race.trackLength??rules.length)
-  return meter(`${interrupted}第 ${c.nextWarpLap} 圈 · ${Math.ceil(distance)} m`,1-distance/interval)
+  const interval=(c.nextWarpLap===2?1:rules.warpInterval)*rules.length
+  return meter(`${interrupted}充能 · 還有 ${Math.ceil(distance)} m`,1-distance/interval)
 }
 // Parts drawn in the pits. Older rulesets have none.
 function pitParts(c:Race['cars'][number]){
@@ -478,7 +480,7 @@ function frame(now:number){
       caption.hidden=!text
     }
   }
-  render(race,mode,id,zoom,pausedAt===undefined?(now-previous)/1000:0,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'),!active&&!race.done&&portPreview)
+  render(race,mode,id,zoom,pausedAt===undefined?(now-previous)/1000:0,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'),!active&&!race.done?trackPreview:undefined)
   snap=false
   previous=now
   requestAnimationFrame(frame)

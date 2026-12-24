@@ -4,6 +4,7 @@ import {importCommentary,type Redo} from '../commentary/broadcast'
 import {unzip} from './zip'
 import {main,ui,names,teamNames} from '../ui/chrome'
 import {outcome} from '../game/chaos'
+import {cityTracks} from '../game/cityTracks'
 import type {StartRace} from '../game/raceController'
 import {exportButton,recordName,recordText,redoDialog} from './exportDialog'
 import {askCaster,casterStatus} from '../commentary/casterDialog'
@@ -15,7 +16,7 @@ function summary(record:RaceRecord){
     return `惡搞 · ${teamNames[team]}勝 ${score.join(':')} · ${config.laps} 圈${config.chaos?' · 自訂設定':''} · 冠軍 ${names[results[0].id]} ${results[0].time.toFixed(3)} s`
   }
   const winner=results[0],place=results.findIndex(r=>r.id===0)+1
-  return `${config.track?'A 工業港 · ':''}${config.cars.length} 台 · ${config.laps} 圈 · 冠軍 ${names[winner.id]} ${winner.time.toFixed(3)} s${place?` · 你第 ${place} 名`:''}`
+  return `${config.track?cityTracks[config.track].name+' · ':''}${config.cars.length} 台 · ${config.laps} 圈 · 冠軍 ${names[winner.id]} ${winner.time.toFixed(3)} s${place?` · 你第 ${place} 名`:''}`
 }
 function when(savedAt:string){
   return new Date(savedAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})

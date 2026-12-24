@@ -266,7 +266,7 @@ if(import.meta.main){
     const o=options(process.argv.slice(2))
     if(o.help){
       console.log(`npm run balance -- [--mode solo] [--laps 3] [--runs 1000] [--seed 42] [--prefer 1 --refresh 2] [--out report.json]
-所有模式可加 --track industrial-a 改跑工業港，預設森林賽道。
+所有模式可加 --track industrial-a 改跑工業港、--track night-market-c 改跑港邊夜市，預設森林賽道。
 solo 可加 --rotate 讓每次抽選輪換四個起跑格。
 solo / grid 可加 --model growth 只統計指定車款。每款車同一批抽選，固定第一格。預設任選一件、不刷新。可指定偏好與最多刷新次數。
 --mode duel --duck-match 可加 --duck-field 2 至 4（全員無技能，對手標準型）及 --leak-step 0 至 5（每階減速百分點）。

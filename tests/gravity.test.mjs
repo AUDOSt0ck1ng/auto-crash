@@ -4,6 +4,7 @@ import {Race,solo,hz} from '../src/game/race.ts'
 import {gravity} from '../rulesets/v26/gravity.ts'
 import {forestCourse} from '../rulesets/v26/course.ts'
 import {portCourse} from '../rulesets/v26/portCourse.ts'
+import {nightMarketCourse} from '../rulesets/v26/nightMarketCourse.ts'
 import {courseOf} from '../rulesets/v26/courses.ts'
 
 // A straight road with one constant slope, to show that any course gets the same physics.
@@ -54,11 +55,10 @@ test('leaving a descent coasts back to flat top speed without hard braking',()=>
   assert.equal(hard,0)
   assert.ok(Math.abs(car.v-car.spec.top)<car.spec.top*.05)
 })
-test('the forest is flat and the port lookup follows its road',()=>{
+test('the forest is flat and city lookups follow their roads',()=>{
   assert.equal(courseOf(),forestCourse)
   assert.throws(()=>courseOf('toString'),/Invalid circuit/)
-  const c=portCourse
-  for(const x of [-3.2,3.2]){
+  for(const c of [portCourse,nightMarketCourse])for(const x of [-3.2,3.2]){
     let climbed=0
     for(let d=0;d<c.length;d++){
       const {height,pitch}=c.pose(d,x)
@@ -72,12 +72,12 @@ test('the forest is flat and the port lookup follows its road',()=>{
   }
   for(let d=0;d<forestCourse.length;d+=10)assert.equal(forestCourse.pose(d,0).height,0)
 })
-test('port races with gravity finish and replay identically',()=>{
-  const run=seed=>{
-    const race=new Race({...solo(seed,0),laps:2,track:'industrial-a'})
+test('city races with gravity finish and replay identically',()=>{
+  const run=(seed,track)=>{
+    const race=new Race({...solo(seed,0),laps:2,track})
     while(!race.done&&race.tick<300*hz)race.step()
     assert.ok(race.done)
     return race.cars.map(c=>[c.time,c.tire,c.hits])
   }
-  for(const seed of [1,2,3])assert.deepEqual(run(seed),run(seed))
+  for(const track of ['industrial-a','night-market-c'])for(const seed of [1,2,3])assert.deepEqual(run(seed,track),run(seed,track))
 })

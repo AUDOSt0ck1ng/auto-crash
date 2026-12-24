@@ -47,7 +47,8 @@ async function chaosFlow(browser,errors){
   const race=async()=>{
     await page.locator('.cards button').first().click()
     // Freeze time so the grid draw cannot close itself before it is clicked.
-    await page.clock.pauseAt(await page.evaluate(()=>Date.now())+1000)
+    // Leave room for a city scene that is still being built.
+    await page.clock.pauseAt(await page.evaluate(()=>Date.now())+8000)
     await page.click('.actions .go')
     await page.waitForSelector('#gridDraw')
     const box=await page.locator('#gridDraw').evaluate(d=>({inside:d.scrollHeight<=d.clientHeight+1,rows:d.querySelectorAll('li').length}))
@@ -109,6 +110,14 @@ async function chaosFlow(browser,errors){
   assert.deepEqual(await race(),{inside:true,rows:4})
   assert.equal(await page.locator('aside .row').count(),4)
   assert.equal(await page.locator('.teamScore').count(),0)
+  // District C can be chosen, builds its scene and starts a race.
+  await page.click('#abortRace')
+  await page.waitForSelector('#paint')
+  await page.click('[data-track=night-market-c]')
+  assert.equal(await page.getAttribute('[data-track=night-market-c]','aria-pressed'),'true')
+  assert.equal(await page.getAttribute('[data-track=forest]','aria-pressed'),'false')
+  assert.deepEqual(await race(),{inside:true,rows:4})
+  assert.equal(await page.locator('aside .row').count(),4)
   // Play a finished one-lap chaos record through to its results.
   await page.click('#abortRace')
   await page.waitForSelector('#paint')

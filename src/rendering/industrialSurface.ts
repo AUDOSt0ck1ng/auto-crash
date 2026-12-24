@@ -2,7 +2,7 @@ import * as T from 'three'
 import type {Road} from './road'
 import {industrialLoop as map} from '../game/industrialLoop'
 import {plateauHeight} from './industrialTerrain'
-import {pairOffset} from '../../rulesets/v26/portCourse'
+import {pairOffset} from '../../rulesets/v26/cityCourse'
 
 export function previewPoint(road:Road,d:number,offset=0){
   const p=road.sample(d,offset)
