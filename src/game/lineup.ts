@@ -1,5 +1,5 @@
 import {teamOf} from './chaos.ts'
-import {parsePaint,type Model,type Paint} from '../garage/paint.ts'
+import {defaultPaint,parsePaint,type Model,type Paint} from '../garage/paint.ts'
 import {isStarter} from '../garage/looks.ts'
 import {parseSkinCard,type SkinCard} from '../garage/skinCard.ts'
 import type {RaceRecord} from '../history/history.ts'
@@ -35,6 +35,14 @@ export function readLook(raw:unknown,model:Model):Look{
   return {paint:parsePaint(paint,model,paint?.skin)}
 }
 
+// Whoever never painted their car gets the colour of their seat, or a room full of new players would be all red.
+export function inSeatColor(look:Look,color:string):Look{
+  const {paint}=look,{model,skin,colors}=paint
+  if(look.card || (skin!==undefined && !isStarter(skin)))return look
+  const stock=defaultPaint(model,skin).colors
+  if(JSON.stringify(Object.entries(colors).sort())!==JSON.stringify(Object.entries(stock).sort()))return look
+  return {paint:{...paint,colors:{...colors,body:color}}}
+}
 export function lineupOf({players,look}:Pick<RaceRecord,'players'|'look'>):Lineup{
   if(!players)return soloLineup(look)
   const {me,names,humans}=players,looks:Lineup['looks']=[]

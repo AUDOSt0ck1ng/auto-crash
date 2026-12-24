@@ -1,13 +1,14 @@
 # 專案架構
 
-[遊戲入口](../src/main.ts) 載入樣式後呼叫 `runGame()`。[比賽控制器](../src/game/raceController.ts) 管理目前的比賽、播放時鐘、暫停、鏡頭與畫面切換。車庫、歷史紀錄和結算畫面透過傳入的 `start` 函式啟動比賽或重播。
+[遊戲入口](../src/main.ts) 載入樣式後呼叫 `runGame()`，先顯示開始畫面。[比賽控制器](../src/game/raceController.ts) 管理目前的比賽、播放時鐘、暫停、鏡頭與畫面切換。出賽準備、歷史紀錄和結算畫面透過傳入的 `start` 函式啟動比賽或重播。
 
 ## 從功能找檔案
 
 | 想改的功能 | 從這裡開始 |
 | --- | --- |
-| 選車、零件、車庫預覽 | [garage.ts](../src/garage/garage.ts) |
+| 選車、零件、出賽準備 | [garage.ts](../src/garage/garage.ts) |
 | 塗裝、造型 | [paintEditor.ts](../src/garage/paintEditor.ts) 和 [looks.ts](../src/garage/looks.ts) |
+| 開始畫面、連線房間 | [room](../src/room/) 中的 session.ts（流程）、roomScreen.ts（畫面）、connection.ts（連線）和 room.ts（規則） |
 | 賽道、車體、攝影機與視覺特效 | [rendering](../src/rendering/) 中的 scene.ts、forest.ts 和各車體模型 |
 | 比賽結算、回放時間軸 | [results.ts](../src/game/results.ts) 和 [timeline.ts](../src/game/timeline.ts) |
 | 紀錄、收藏、匯入匯出 | [history](../src/history/) 中的 historyDialog.ts、favorites.ts 和 exportDialog.ts |
@@ -22,6 +23,7 @@
 ## 執行環境與資料
 
 - [Vite 設定](../vite.config.mjs) 在開發與預覽時掛載 [SQLite 收藏](../server/favoritesDb.mjs) 和 [實況服務](../server/commentary.mjs)。收藏、主播卡與語音快取都放在本機 `data/`。
+- [房間伺服器](../worker/index.ts) 是 Cloudflare Worker。開發與預覽時由 [rooms.mjs](../server/rooms.mjs) 在本機模擬，第一次有人建立或加入房間才啟動，不會連到 Cloudflare。
 - 直接提供 `dist/` 的靜態網站時，收藏使用瀏覽器儲存空間，沒有本機實況服務。最近比賽紀錄在兩種模式下都由瀏覽器保存。
 - [assets](../assets/) 存放程式引用的模型、貼圖與音訊。[public](../public/) 中的圖示與工作人員檔案會原樣複製到建置目錄。原始素材放在不入版控的 `origin/`。
 - [tools](../tools/) 收納平衡模擬、語音和音效工具。[tests](../tests/) 收納自動化測試與替身程式。[forest-review](../forest-review/) 保留賽道檢視工具與舊版重播基準。

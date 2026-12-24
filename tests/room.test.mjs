@@ -132,6 +132,18 @@ test('ready locks the car until it is taken back',()=>{
   g.act(guest,'me',{car:{model:'duck'},name:'鴨'})
   assert.deepEqual([guest.car.model,guest.name,guest.choice],['duck','鴨',0])
 })
+test('the host is ready with a part chosen and never locked',()=>{
+  const g=setup(),[host,guest]=g.crowd(2),shown=()=>view(g.room,guest.id,g.ctx.now).members[0].ready
+  assert.ok(!shown())
+  g.act(host,'choose',{slot:1})
+  assert.ok(shown())
+  // Whoever takes over while ready can change the car again.
+  g.ready(guest)
+  g.act(host,'leave')
+  g.act(guest,'refresh')
+  g.act(guest,'me',{car:{model:'jeep'}})
+  assert.equal(guest.choice,null)
+})
 test('a race starts only when every racer is ready',()=>{
   const g=setup(),all=g.crowd(5),[host,guest]=all
   g.fails('not-host',()=>g.act(guest,'start'))

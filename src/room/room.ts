@@ -231,10 +231,10 @@ export function act(room:Room,id:string,message:ClientMessage,ctx:Context){
   const needHost=()=>{if(room.host!==id)throw new RoomError('not-host')}
   // Between races only.
   const needIdle=()=>{if(room.race)throw new RoomError('busy')}
-  // Ready means settled: take it back first.
+  // Ready means settled: take it back first. The host has no such button and is ready with a part chosen.
   const needOpen=()=>{
     needIdle()
-    if(member.ready)throw new RoomError('locked')
+    if(member.ready && room.host!==id)throw new RoomError('locked')
   }
   switch(message.type){
     case 'me':
@@ -304,7 +304,7 @@ export function act(room:Room,id:string,message:ClientMessage,ctx:Context){
 export function view(room:Room,id:string,now:number):RoomView{
   const {offers,partSeed,choice,refreshes}=find(room,id),{race}=room
   return {type:'state',now,code:room.code,you:id,host:room.host,settings:room.settings,
-    members:[...room.members].sort(byJoin).map(m=>({id:m.id,name:m.name,car:m.car,ready:m.ready,online:m.online,playing:m.playing,team:m.team,look:m.look,
+    members:[...room.members].sort(byJoin).map(m=>({id:m.id,name:m.name,car:m.car,ready:m.id===room.host?m.online && (m.choice!==null || !m.playing):m.ready,online:m.online,playing:m.playing,team:m.team,look:m.look,
       ...m.leftAt!==null && !race?{until:m.leftAt+limits.seat}:{}})),
     mine:{offers,partSeed,choice,refreshes},
     race:race && {id:race.id,config:race.config,seats:race.seats,names:race.names,humans:race.humans,host:race.host,phase:race.phase,received:race.received,

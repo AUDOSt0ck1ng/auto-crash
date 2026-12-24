@@ -540,6 +540,12 @@ export function lookThumbnail(paint:Paint,restore:Paint){
 }
 let smokeRace:Race|undefined
 let angle=0,lagging=0
+// Moves the picture down by some pixels and shows more of it, for screens whose panels leave little free.
+let shift=0,wider=1
+export function shiftView(pixels:number,more=1){
+  shift=Math.round(pixels)
+  wider=more
+}
 export function render(race:Race,mode:number,id:number,zoom:number,dt:number,snap:boolean,orbit:{yaw:number,pitch:number},countdown=0,showBoxes=false,preview?:TrackId){
   // Rulesets before 26 have no course. They all ran on the forest oval.
   course=preview?cityTracks[preview].course:race.course??forestCourse
@@ -632,8 +638,9 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
   })
   const car=cars[id].root, aspect=camera.aspect
   if(mode===0){
-    camera.fov=48
-    const scale=Math.max(1,1.36/aspect)
+    const wanted=Math.max(1,1.36/aspect),scale=Math.min(wanted,1.35)
+    // On upright screens a wider view takes over, or the camera would back into the grandstand.
+    camera.fov=2*Math.atan(Math.tan(24*Math.PI/180)*wanted/scale)*180/Math.PI
     const center=race.cars.reduce((sum,c)=>sum+c.d,0)/race.cars.length
     const {pos,yaw}=city?pose(race.cars[id].d,race.cars[id].x,!!race.cars[id].pit):pose(center)
     camera.position.set(Math.min(8,8/scale),6,15).multiplyScalar(scale)
@@ -673,6 +680,8 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     camera.fov=Math.max(48,2*Math.atan(10/(15*aspect))*180/Math.PI)
   }
   updateGate(countdown,camera)
+  if(shift || wider>1)camera.setViewOffset(innerWidth,innerHeight,innerWidth*(1-wider)/2,innerHeight*(1-wider)/2-shift*wider,innerWidth*wider,innerHeight*wider)
+  else if(camera.view)camera.clearViewOffset()
   camera.updateProjectionMatrix()
   renderer.render(scene,camera)
 }

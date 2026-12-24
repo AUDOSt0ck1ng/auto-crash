@@ -19,6 +19,7 @@ import type {Recording} from '../recording/fields'
 import {playback} from '../recording/playback'
 import {prepareCast} from '../commentary/casterDialog'
 import {showGarage,switchModel,cruise,trackPreview} from '../garage/garage'
+import type {TrackId} from './cityTracks'
 import {showResults} from './results'
 
 let race=new Race(solo(0,0)), mode=0,id=0,zoom=1,snap=true,last=0,active=false
@@ -34,7 +35,7 @@ let line:Timeline|undefined
 // Who takes part in the race on screen, and their names ready for HTML.
 let lineup:Lineup=soloLineup(),names=lineup.names.map(html)
 // The car whose laps count for this screen: the own one, or for a spectator the one the camera follows.
-const home=()=>lineup.me<0?id:lineup.me
+const own=()=>lineup.me<0?id:lineup.me
 // A name for the standings. Long ones are cut, but who it is stays readable.
 function who(car:number){
   const tag=car===lineup.me?'(你)':lineup.humans?.[car]===false?'(電腦)':''
@@ -54,19 +55,42 @@ let recorded:Recording|undefined
 const freshRace=()=>recorded?playback(recorded):new rules.Race(structuredClone(current!))
 // Live commentary of the race on screen, if the switch is on and a caster was found in time.
 let broadcast:Broadcast|undefined
-function garage(){
+// What the scene shows between races: cars of its own, driving along or, with grid, waiting at the start.
+// keys lets the keyboard switch cars and open the preview camera.
+export type Stage={race:Race,step?:(dt:number)=>void,track?:()=>TrackId|undefined,grid?:boolean,keys?:boolean}
+let stage:Stage
+export function setStage(next:Stage){
+  stage=next
+  race=next.race
+  snap=true
+}
+// Leaves whatever was on screen and lets draw fill it again.
+export function show(next:Stage,draw:()=>void){
+  stopRaceSound()
   broadcast?.stop()
   broadcast=undefined
+  if(pausedAt!==undefined)holdSound(false)
+  pausedAt=undefined
   use(newest)
   enterGarage()
-  race=new Race(solo(0,0))
-  // The garage paints car 0 itself. The others go back to stock.
+  // Whoever comes next paints the first car. The others go back to stock.
   for(let i=1;i<8;i++)resetPaint(i)
+  setSigns(soloLineup().names,false)
   active=false
+  resetOrbit()
+  canvas.classList.remove('orbit')
   mode=id=0
   zoom=1
-  showGarage(race,start,()=>change(1))
+  setStage(next)
+  draw()
 }
+export function garage(){
+  const race=new Race(solo(0,0))
+  show({race,step:dt=>cruise(dt,race,trackPreview),track:()=>trackPreview,keys:true},()=>showGarage(race,start,()=>change(1)))
+}
+// Where a race leads back to: the garage, or the room its players came from.
+let home={open:garage,room:false}
+export function setHome(open:()=>void=garage,room=false){home={open,room}}
 export type StartRace=typeof start
 // Every race runs on the simulator of its own ruleset, so a replay matches the race it records.
 // given is who takes part, as a room or a replayed record has it. Without it the player drives car 0 against
@@ -75,14 +99,15 @@ let starting=false
 // cast plays the race's cached commentary even with the switch off: a loaded pack brought its own.
 // redo makes that commentary again before the race, also with the switch off.
 // recording is shown instead of running the race; it has to be one of this config.
-type Cast={cast?:boolean,redo?:Redo,recording?:Recording}
-async function start(config:RaceConfig,save=true,given?:Lineup,replay=false,cast:Cast={}){
+// startsAt is when it goes off on performance.now(), possibly long ago: then it is joined where it is by now.
+type Cast={cast?:boolean,redo?:Redo,recording?:Recording,startsAt?:number}
+export async function start(config:RaceConfig,save=true,given?:Lineup,replay=false,cast:Cast={}){
   // A second click while the first is still loading or finding a caster would start two races.
   if(starting)return
   starting=true
   try{await begin(config,save,given,replay,cast)}finally{starting=false}
 }
-async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,replay:boolean,{cast=false,redo,recording}:Cast){
+async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,replay:boolean,{cast=false,redo,recording,startsAt}:Cast){
   // Development only: ?playback records every race first and then shows the recording.
   if(import.meta.env.DEV && !recording && config.version===newest.ruleset && new URLSearchParams(location.search).has('playback')){
     const [{recordInWorker},{unpack}]=await Promise.all([import('../recording/recordInWorker'),import('../recording/pack')])
@@ -115,11 +140,16 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   watching=undefined
   unwatched=-1
   // With an opening the cars wait on the grid until it is spoken; the last 3 s are the countdown.
-  last=performance.now()+(broadcast?.lead??3)*1000
+  last=startsAt??performance.now()+(broadcast?.lead??3)*1000
   beginSound()
+  if(last<performance.now()){
+    const target=(performance.now()-last)*hz/1000
+    while(!race.done && race.tick<target)race.step()
+    seekSound(0)
+  }
   main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${config.mode==='chaos'?'<div id="finishCount" role="timer" hidden></div><div id="fate" role="status" hidden></div>':''}${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
     <div id="paused" hidden>暫停中</div>${line?scrubBar(line,-(broadcast?.lead??3)):''}
-    <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="abortRace">中斷比賽</button>
+    <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="abortRace">${home.room && !replay?'離開比賽':'中斷比賽'}</button>
     <details id="debug"><summary>Debug　[D]</summary>
       <label><input type="checkbox" id="hitboxes"> 顯示碰撞框</label>
       <table><thead><tr><th>車輛 / 零件</th><th>速度<br>km/h</th><th>目標<br>km/h</th>
@@ -128,11 +158,8 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   main.querySelector<HTMLButtonElement>('#pauseRace')?.addEventListener('click',togglePause)
   wireScrub()
   main.querySelector<HTMLButtonElement>('#abortRace')!.onclick=()=>{
-    if(pausedAt!==undefined)togglePause()
-    stopRaceSound()
-    broadcast?.stop()
     closePreview()
-    garage()
+    home.open()
   }
   main.querySelector('details')!.ontoggle=telemetry
   hud()
@@ -372,7 +399,7 @@ function telemetry(){
 }
 function standings(){
   const {laps}=race
-  const lap=Math.min(laps,1+Math.floor(race.cars[home()].d/(race.trackLength??rules.length)))
+  const lap=Math.min(laps,1+Math.floor(race.cars[own()].d/(race.trackLength??rules.length)))
   const html=`<strong>第 ${lap} / ${laps} 圈</strong>${race.chaos?teamLine():''}${board()}`
   const panel=main.querySelector('aside')!
   panel.classList.toggle('pack',!!race.chaos)
@@ -406,6 +433,7 @@ function change(key:number){
     watching=undefined
   }
   if(!active && !mode){
+    if(!stage.keys)return
     main.insertAdjacentHTML('beforeend','<div class="preview"><button id="back">‹ 返回選件　Esc</button><footer></footer></div>')
     main.querySelector<HTMLButtonElement>('#back')!.onclick=closePreview
   }
@@ -420,7 +448,7 @@ main.addEventListener('click',e=>{
 window.addEventListener('keydown',e=>{
   if(main.querySelector('dialog[open]') || main.querySelector('.casterWait') || e.target instanceof HTMLSelectElement)return
   if(e.key==='Escape' && closeMenu())return
-  if(race.done || e.ctrlKey || e.metaKey || e.altKey)return
+  if(race.done || (!active && !stage.keys) || e.ctrlKey || e.metaKey || e.altKey)return
   if(!active && !mode && (e.key==='ArrowUp'||e.key==='ArrowDown')){
     e.preventDefault()
     if(!e.repeat)switchModel(e.key==='ArrowUp'?-1:1)
@@ -481,7 +509,7 @@ function frame(now:number){
     return
   }
   let count=0
-  if(!active && !race.done)cruise((now-previous)/1000)
+  if(!active && !race.done)stage.step?.((now-previous)/1000)
   // A paused replay keeps drawing, so the camera still moves, but its clock stands still.
   const clock=pausedAt??now
   if(active){
@@ -499,12 +527,12 @@ function frame(now:number){
       watchFate()
       showFate()
     }
-    raceSound(race,id,mode===2,count,home())
+    raceSound(race,id,mode===2,count,own())
     if(race.done){
       canvas.classList.remove('orbit')
       active=false
       const record=createRecord(current!,race,undefined,lineup.looks[lineup.me]?.paint,lineup)
-      showResults(record,saving,board(true),start,garage,broadcast)
+      showResults(record,saving,board(true),start,()=>home.open(),broadcast,home.room)
     }else if(Math.floor(old/6)!==Math.floor(tick/6)){
       standings()
     }
@@ -519,12 +547,13 @@ function frame(now:number){
       caption.hidden=!text
     }
   }
-  render(race,mode,id,zoom,pausedAt===undefined?(now-previous)/1000:0,snap,orbit,count,active && !!main.querySelector('#hitboxes:checked'),!active&&!race.done?trackPreview:undefined)
+  const idle=!active && !race.done,grid=idle && stage.grid
+  render(race,grid?1:mode,id,zoom,pausedAt===undefined?(now-previous)/1000:0,snap,orbit,grid?4:count,active && !!main.querySelector('#hitboxes:checked'),idle?stage.track?.():undefined)
   snap=false
   previous=now
   requestAnimationFrame(frame)
 }
-export function runGame(){
-  garage()
+export function runGame(first=garage){
+  first()
   requestAnimationFrame(frame)
 }

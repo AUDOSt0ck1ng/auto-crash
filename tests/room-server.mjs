@@ -9,6 +9,7 @@ process.env.WRANGLER_SEND_METRICS='false'
 process.env.WRANGLER_LOG??='error'
 const {unstable_startWorker}=await import('wrangler')
 import {Race,ruleset} from '../src/game/race.ts'
+import {Connection} from '../src/room/connection.ts'
 import {limits,protocolVersion} from '../src/room/protocol.ts'
 import {record} from '../src/recording/record.ts'
 import {pack,unpack} from '../src/recording/pack.ts'
@@ -293,8 +294,38 @@ async function restart(){
   guest.send('received',{race:race.id})
   await guest.until(()=>guest.state.race.startsAt)
   const {startsAt}=guest.state.race,{mine}=guest.state
-  await worker.dispose()
-  await boot()
+  // The game's own connection comes back without help. The new server has another port, so the address is changed under it.
+  const base=new URL(address),ended=[]
+  let drops=0,waiting=()=>{}
+  const steady=new Connection(code,{name:'steady',car:{model:'duck'}},undefined,{ended:code=>ended.push(code),refused(){},welcome(){},change(){
+    if(!steady.online)drops++
+    waiting()
+  }},base)
+  const settled=met=>new Promise((resolve,reject)=>{
+    const late=setTimeout(()=>reject(new Error('the connection did not come back')),20000)
+    waiting=()=>{
+      if(!met())return
+      clearTimeout(late)
+      resolve()
+    }
+    waiting()
+  })
+  try{
+    await settled(()=>steady.online && steady.recording)
+    const {you}=steady.view,{recording}=steady
+    await worker.dispose()
+    await settled(()=>!steady.online)
+    assert.ok(steady.lostAt)
+    await boot()
+    base.port=new URL(address).port
+    await settled(()=>steady.online)
+    assert.equal(steady.view.you,you)
+    assert.equal(steady.view.race.startsAt,startsAt)
+    assert.equal(steady.lostAt,undefined)
+    assert.equal(steady.recording,recording,'what it already has is not sent again')
+    assert.ok(drops)
+    assert.deepEqual(ended,[])
+  }finally{steady.close()}
   const back=await Player.join(code,'guest',{token:guest.token})
   assert.deepEqual([back.id,back.state.mine,back.state.settings.laps,back.state.race.startsAt],[guest.id,mine,7,startsAt])
   await back.until(()=>back.packed && back.looks.size===1)

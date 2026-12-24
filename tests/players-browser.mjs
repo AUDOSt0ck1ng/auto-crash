@@ -133,9 +133,10 @@ try{
   // One load first, so the server has everything ready before the pages ask for it at once.
   const first=await browser.newPage()
   await first.goto(url)
-  await first.waitForSelector('.cards button')
+  await first.waitForSelector('#goAlone')
   await first.close()
-  await Promise.all(chosen.map(play))
+  // One after the other, so the computer stays free for other work.
+  for(const one of chosen)await play(one)
   console.log(`Races with several people passed in ${chosen.length} combinations of theme, size and seat.`)
 }finally{
   await browser.close()

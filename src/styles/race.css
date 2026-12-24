@@ -85,6 +85,9 @@ main:has(.preview)>.garage{display:none}
 .tire>span{flex:1;height:4px;background:var(--line);border-radius:4px;overflow:hidden}
 .tire>span>span{display:block;height:100%;background:var(--rubber)}
 aside,.results{max-height:78vh;overflow:auto;pointer-events:auto}
+/* The way on stays in view, however long the list is. */
+.results{max-height:92vh}
+.results>.go{position:sticky;bottom:0;z-index:1}
 .dash{color:var(--warn)}
 .dash progress{accent-color:var(--warn)}
 @media(max-height:500px){aside{max-height:78vh;overflow:auto;pointer-events:auto}}
