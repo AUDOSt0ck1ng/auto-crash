@@ -15,10 +15,14 @@
 
 共用標準車的截面。canopy、nose、lip 控制車頂降低、車頭延伸與下唇外擴。優先套用自己的 finishes，再套用排除 omit 色槽的標準車規則。supports 左右鏡射，wing 只生成一次。slot 對應場景重塗用的網格名稱，缺少 color 時使用車色。
 
+## underside.json
+
+標準車與靈活車的車底：底板、車軸、傳動軸與排氣管。carShell 的車身下方是開口，翻車和格納庫翻轉展示時會看到內部，所以另外補上。parts 兩款共用，agile 只加在靈活車（車頭較長）。at 為中心座標，box 的 size 為寬、高、深，tube 為沿 axis 的圓柱，size 為半徑、長度。整份合併成一個網格，同款車共用。
+
 ## jeep.json 與尾翼零件
 
 at 為中心座標，tilt 為繞 X 軸的弧度。box 和尾翼的 size 依序為寬、高、深、圓角半徑。disc 為沿 Z 軸的圓柱，size 為半徑、深度。吉普依 parts 順序建模，按 finish 分組合併並跨車共享幾何。備胎仍由底盤掛載。
 
 ## 驗證
 
-執行 node --test tests/stockBodies.test.mjs 比對 d936130 的幾何緩衝、變換與材質摘要。升級 Three.js 或刻意修改外觀時，先檢視模型差異再更新摘要。使用 npm run test:vehicles -- --lazy 檢查整車數量與資源生命週期。
+執行 node --test tests/stockBodies.test.mjs 比對既有的幾何緩衝、變換與材質摘要。升級 Three.js 或刻意修改外觀時，先檢視模型差異再更新摘要。使用 npm run test:vehicles -- --lazy 檢查整車數量與資源生命週期。

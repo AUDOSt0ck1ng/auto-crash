@@ -36,6 +36,18 @@ test('stock creation is lazy, per car, and never disposes shared jeep geometry',
   assert.equal(released,2)
 })
 
+test('road cars of one model share an underside that outlives each car',()=>{
+  const a=bodyFactory(red.body,0,0,()=>assert.fail()),b=bodyFactory(blue.body,1,0,()=>assert.fail())
+  for(const model of ['standard','agile']){
+    const [x,y]=[a,b].map(factory=>factory.select(model).root.children.at(-1))
+    assert.equal(x.geometry,y.geometry)
+    assert.equal(x.material,y.material)
+    for(const resource of [x.geometry,x.material])resource.addEventListener('dispose',()=>assert.fail('shared underside released'))
+  }
+  a.dispose()
+  b.dispose()
+})
+
 test('JSON and replacement shells reuse a mount and release it when switching to stock',()=>{
   const factory=bodyFactory(red.body,0,0,()=>assert.fail())
   const mount=visualSlot(),shell=factory.select('growth')
