@@ -9,7 +9,10 @@ export const springRules={seconds:.9,min:18,max:45,halfWidth:1.3,keep:.9,again:[
 // d is metres into the lap.
 export type Spring=Readonly<{d:number,x:number}>
 // Clear of the pit entry at 6 m, its exit at 126 m and the finish line.
-export const forestSprings:readonly Spring[]=[{d:60,x:-1.6},{d:100,x:1.6},{d:190,x:1.6},{d:275,x:-4.8},{d:310,x:4.8},{d:345,x:-1.6}]
+export const forestSprings:readonly Spring[]=[
+  {d:60,x:-1.6},{d:80,x:4.8},{d:100,x:1.6},{d:155,x:-4.8},{d:190,x:1.6},{d:225,x:-1.6},
+  {d:275,x:-4.8},{d:310,x:4.8},{d:345,x:-1.6},{d:390,x:1.6},{d:430,x:-4.8}
+]
 
 // Seeded by race, car and flight, so a replay lands in the same places.
 function flightRandom(seed:number,id:number,flight:number){

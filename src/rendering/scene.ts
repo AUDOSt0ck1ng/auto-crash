@@ -17,7 +17,7 @@ import {currentTrack} from '../game/track'
 import {forestCourse,type Course} from '../../rulesets/v26/course'
 import {portCourse} from '../../rulesets/v26/portCourse'
 import {buildMap} from './maps'
-import {airHeight,chaosScene} from './chaosScene'
+import {airHeight,chaosScene,shake,tumble} from './chaosScene'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,antialias:true})
@@ -513,6 +513,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const height=airHeight(c)
     chassis.position.y=height
     chassis.rotation.x=c.air?-Math.PI*2*(1-c.air/c.airTicks):0
+    chassis.rotation.z=tumble(c)
     cars[i].trail(c,race.tick)
     const motion=vehicleDynamics[modelLooks[c.model].body]
     body.position.y=motion.bounce*Math.sin(c.d*motion.frequency+i)
@@ -555,6 +556,9 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     // Fade out the chase view's forward bias when orbiting toward the front.
     const lead=3*Math.max(0,Math.cos(orbit.yaw))*Math.max(0,1-orbit.pitch)
     camera.lookAt(car.position.clone().add(new V(0,1,lead).applyAxisAngle(axis,angle)))
+    const jolt=shake(race.cars[id]),beat=race.tick/hz
+    camera.position.x+=jolt*Math.sin(beat*71)
+    camera.position.y+=jolt*Math.abs(Math.sin(beat*53))
   }
   if(countdown>0 && mode===1 && !orbit.yaw && !orbit.pitch){
     const gridZ=port?30:-straight/2

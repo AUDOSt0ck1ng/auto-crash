@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Race,solo,hz} from '../src/game/race.ts'
-import {bumpSpeeds,knock} from '../rulesets/v26/bumper.ts'
+import {bumperRules,bumpSpeeds,knock} from '../rulesets/v26/bumper.ts'
 import {launch} from '../rulesets/v26/springs.ts'
 import {lanes} from '../rulesets/v26/track.ts'
 import {drawGrid} from '../src/garage/gridDraw.ts'
@@ -75,11 +75,14 @@ function pair({rear='standard',front='standard',rearState={},frontState={}}={}){
   return {race,a,b}
 }
 test('bump speeds follow mass and never exceed the cap',()=>{
-  assert.deepEqual(bumpSpeeds(10,8,1,1),[8,8])
-  assert.deepEqual(bumpSpeeds(0,8,1,1),[6.4,6.4])
-  const [heavy,light]=bumpSpeeds(10,8,1.5,.5)
-  assert.ok(heavy<light)
-  assert.deepEqual(bumpSpeeds(90,8,1,1),[16,16])
+  const [a,b]=bumpSpeeds(10,8,1,1)
+  assert.equal(a,b)
+  assert.ok(a>8)
+  assert.deepEqual(bumpSpeeds(0,8,1,1),bumpSpeeds(8,8,1,1))
+  // A jeep against a motorcycle: the light one takes at least four times as much.
+  const [heavy,light]=bumpSpeeds(10,8,1.5,.7)
+  assert.ok(light>4*heavy)
+  assert.ok(bumpSpeeds(90,8,1,1).every(v=>v===bumperRules.cap))
 })
 test('a rear hit throws the front car forward, then spins it',()=>{
   const {race,a,b}=pair()
@@ -95,6 +98,28 @@ test('a rear hit throws the front car forward, then spins it',()=>{
     assert.equal(a.spin,0)
   }
   assert.ok(spun)
+})
+test('cars already thrown lose speed with every further side hit',()=>{
+  const {race,a,b}=pair({rearState:{d:44.05,v:0,x:-1.1,sideSpeed:12,knock:60},frontState:{v:0,x:.7,sideSpeed:-12,knock:60}})
+  race.step()
+  assert.equal(a.hits,1)
+  assert.ok(a.sideSpeed<0 && b.sideSpeed>0)
+  assert.ok(b.sideSpeed-a.sideSpeed<24,`${b.sideSpeed-a.sideSpeed}`)
+})
+test('the lighter car is thrown farther and for longer',()=>{
+  const run=(left,right)=>{
+    const {race,a,b}=pair({rear:left,front:right,rearState:{d:44.05,v:25,x:-1.1,aim:1.6},frontState:{x:.7,aim:-1.6}})
+    race.step()
+    assert.equal(a.hits,1)
+    const ticks=[a.knock,b.knock],toss=[a.toss,b.toss]
+    let far=[0,0]
+    for(let i=0;i<30;i++){race.step();far=[Math.max(far[0],-1.1-a.x),Math.max(far[1],b.x-.7)]}
+    return {ticks,toss,far}
+  }
+  const {ticks,toss,far}=run('jeep','motorcycle')
+  assert.ok(ticks[1]>ticks[0] && toss[1]>toss[0] && far[1]>2*far[0],JSON.stringify({ticks,toss,far}))
+  const other=run('motorcycle','jeep')
+  assert.ok(other.far[0]>2*other.far[1])
 })
 test('a side hit moves both cars about one lane apart',()=>{
   const {race,a,b}=pair({rearState:{d:44.05,v:25,x:-1.4,aim:1.6},frontState:{x:1.1,aim:-1.6}})
@@ -185,6 +210,15 @@ test('a car never chains more than three landings',()=>{
   const {landed,maxChain}=landings(600,false)
   assert.equal(maxChain,3)
   assert.ok(landed.length>=4)
+})
+test('springs are spread over the lap, clear of the pit entry, its exit and the line',()=>{
+  const {springs,trackLength}=new Race(setup()),at=springs.map(s=>s.d)
+  assert.ok(springs.length>=10)
+  assert.deepEqual(at,at.toSorted((a,b)=>a-b))
+  assert.ok(springs.every(s=>lanes.includes(s.x)))
+  for(const d of at)assert.ok(d>30 && Math.abs(d-126)>10 && d<trackLength-25,`${d}`)
+  // Never two in a row in one lane, and always a lane free beside each.
+  springs.forEach((s,i)=>{if(i)assert.ok(s.x!==springs[i-1].x || s.d-springs[i-1].d>45)})
 })
 test('racing has no springs',()=>{assert.deepEqual(new Race(solo(1,0)).springs,[])})
 

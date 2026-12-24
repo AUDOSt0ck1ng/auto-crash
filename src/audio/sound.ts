@@ -221,7 +221,7 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
       }
     }
     if(car.walls>old.walls)play('collision_heavy',.65*level)
-    if(car.hits>old.hits)play(car.rearImpact?'collision_heavy':'collision_light',.55*level)
+    if(car.hits>old.hits)play(car.rearImpact||race.chaos?'collision_heavy':'collision_light',(race.chaos?Math.min(.95,.4+.025*car.toss):.55)*level)
     if(car.boost&&!old.boost)play('turbo_boost',.42*level)
     const passed=race.cars.some(c=>c!==car && (old.d-previous[c.id].d)*(car.d-c.d)<0)
     if(passed && race.tick-lastPass>90){
