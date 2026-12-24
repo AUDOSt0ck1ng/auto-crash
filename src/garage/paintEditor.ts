@@ -1,4 +1,4 @@
-import {readRider,type Rider,type Seat} from './riders'
+import {maxSeatScale,readRider,type Rider,type Seat} from './riders'
 import {defaultPaint,labels,parsePaint,zones,type Model,type Paint} from './paint'
 import {applyPaint} from '../rendering/scene'
 import {models} from '../game/vehicles'
@@ -61,7 +61,7 @@ export function editPaint(panel:HTMLElement,initial:Paint,back:(paint?:Paint)=>v
       <details class="seatEditor">
         <summary>駕駛座設定</summary>
         <label>姿勢<select id="seatPose"><option value="">不設駕駛座</option><option value="seated">坐姿</option><option value="motorcycle">微前傾</option></select></label>
-        <div class="seatFields"><small>以動物預覽位置。駕駛由車輛卡指定。</small></div>
+        <div class="seatFields"><label>朝向<select id="seatFacing"><option value="">朝前</option><option value="back">朝後</option></select></label><small>以動物預覽位置。駕駛由車輛卡指定。</small></div>
       </details>
       <div class="presets"></div>
       <div class="zones"></div>
@@ -82,12 +82,18 @@ export function editPaint(panel:HTMLElement,initial:Paint,back:(paint?:Paint)=>v
     if(pose.value)seat={...seat,pose:pose.value as Seat['pose']}
     update()
   }
+  const facing=panel.querySelector<HTMLSelectElement>('#seatFacing')!
+  facing.value=seat.facing??''
+  facing.onchange=()=>{
+    seat={...seat,facing:facing.value?'back':undefined}
+    update()
+  }
   for(const [i,text] of ['左右','高度','前後','大小'].entries()){
     const label=document.createElement('label')
     const input=document.createElement('input'),value=document.createElement('output')
     input.type='range'
     input.min=i===3?'0.1':'-4'
-    input.max=i===3?'2':'4'
+    input.max=String(i===3?maxSeatScale:4)
     input.step='.001'
     value.value=input.value=String(i===3?seat.scale:seat.position[i])
     input.oninput=()=>{

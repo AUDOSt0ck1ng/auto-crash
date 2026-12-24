@@ -22,7 +22,10 @@ function pose(root:T.Group,seat:Seat){
   const pet=root.children[0]
   pet.scale.setScalar(.604)
   pet.position.y=-.604*root.getObjectByName('body')!.position.y
-  if(seat.pose==='motorcycle')pet.rotation.x=.06
+  // Lean towards the face, whichever way it looks.
+  const back=seat.facing==='back'
+  if(seat.pose==='motorcycle')pet.rotation.x=back?-.06:.06
+  pet.rotation.y=back?Math.PI:0
   root.traverse(o=>{if(o instanceof T.Mesh)o.castShadow=true})
 }
 

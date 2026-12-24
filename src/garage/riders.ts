@@ -48,7 +48,8 @@ export const riders={
 }
 
 export type Rider=keyof typeof riders
-export type Seat={position:[number,number,number],scale:number,pose:'motorcycle'|'seated'}
+export type Seat={position:[number,number,number],scale:number,pose:'motorcycle'|'seated',facing?:'back'}
+export const maxSeatScale=4
 
 export function readRider(value:unknown){
   if(value===undefined)return {}
@@ -58,10 +59,11 @@ export function readRider(value:unknown){
 
 export function readSeat(value:unknown){
   if(value===undefined)return {}
-  const {position,scale,pose}=(value??{}) as Seat
+  const {position,scale,pose,facing}=(value??{}) as Seat
   if(!Array.isArray(position)||position.length!==3||!position.every(n=>Number.isFinite(n)&&Math.abs(n)<=4)||
-    !Number.isFinite(scale)||scale<.1||scale>2||(pose!=='motorcycle'&&pose!=='seated'))throw Error('駕駛座設定無效')
-  return {rider:{position,scale,pose}}
+    !Number.isFinite(scale)||scale<.1||scale>maxSeatScale||(pose!=='motorcycle'&&pose!=='seated')||
+    (facing!==undefined&&facing!=='back'))throw Error('駕駛座設定無效')
+  return {rider:{position,scale,pose,...(facing?{facing}:{})}}
 }
 
 export function populateRiders(select:HTMLSelectElement){

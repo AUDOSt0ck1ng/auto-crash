@@ -23,12 +23,18 @@ test('driver seat belongs to the skin, animal belongs to the car and replay',()=
 })
 
 test('seat values are bounded and animal IDs cannot supply asset URLs',()=>{
-  for(const value of [null,{scale:0},{position:[0,5,0]},{position:[1,2]},{pose:'jump'},{scale:Infinity}]){
+  for(const value of [null,{scale:0},{position:[0,5,0]},{position:[1,2]},{pose:'jump'},{scale:Infinity},{scale:4.1},{facing:'left'}]){
     assert.throws(()=>parseSkinCard({...base,rider:value&&{...seat,...value}}))
   }
   for(const rider of ['../kit','constructor','__proto__',{},null]){
     assert.throws(()=>parseCarCard({version:2,model:'agile',name:'車',skin:base,rider}),/駕駛/)
   }
+})
+
+test('a seat can face backwards and hold an animal as wide as a truck bed',()=>{
+  const wide={...seat,scale:3.1,facing:'back'}
+  assert.deepEqual(parseSkinCard({...base,rider:wide}).rider,wide)
+  assert.equal(Object.hasOwn(parseSkinCard({...base,rider:seat}).rider,'facing'),false)
 })
 
 test('each selectable pet ships with a body and a local palette',()=>{
