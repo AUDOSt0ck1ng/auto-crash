@@ -1,13 +1,14 @@
 import * as T from 'three'
 import {hz,type Race} from '../game/race'
 import {fateScene} from './fateScene'
+import {pitScene} from './pitScene'
 import {teamOf} from '../game/chaos'
 import {airHeight} from './hitPose.ts'
 import {teamColors} from '../ui/chrome'
 import {names as stock} from '../game/lineup'
 
 // The acceleration pads of chaos races, and the plate over every car: its team in chaos races, and its
-// driver whenever several people take part.
+// driver whenever several people take part. Also hands on to the die and to the signs of cars in the pits.
 type Pose=(d:number,x:number)=>{pos:T.Vector3,yaw:number}
 
 // Arrows along the road, running forwards.
@@ -58,7 +59,8 @@ function plate(text:string,color:string){
 export function chaosScene(scene:T.Scene){
   const group=new T.Group()
   scene.add(group)
-  const drawFate=fateScene(scene)
+  const drawFate=fateScene(scene),pits=new T.Group(),drawPits=pitScene(pits)
+  scene.add(pits)
   const boards:T.Mesh[]=[],plates:(T.Sprite|undefined)[]=[]
   let names:readonly string[]=stock,always=false
   let geometry:T.PlaneGeometry|undefined,face:T.MeshBasicMaterial|undefined
@@ -87,6 +89,11 @@ export function chaosScene(scene:T.Scene){
     update(race:Race,pose:Pose,roots:T.Object3D[],followed:number){
       group.visible=!!race.chaos||always
       drawFate(race,pose,roots)
+      // After a racing event the cars stand side by side, right in front of the camera.
+      const named=(i:number)=>group.visible && i!==followed && (!!race.chaos||!race.done)
+      const heights=race.cars.map(c=>(c.model==='growth'?5.4:c.model==='duck'?3.3:2.7)+airHeight(c))
+      // Above the plate, where there is one.
+      drawPits(race,roots,heights.map((height,i)=>height+(named(i)?.9:0)))
       if(!group.visible)return
       const pads=race.pads??[]
       pads.forEach((pad,i)=>{
@@ -98,13 +105,12 @@ export function chaosScene(scene:T.Scene){
       })
       if(face)face.map!.offset.y=-(race.tick/hz*1.5)%1
       boards.forEach((board,i)=>{board.visible=i<pads.length})
-      race.cars.forEach((c,i)=>{
+      race.cars.forEach((_,i)=>{
         const sign=plates[i]??=plate(names[i],race.chaos?teamColors[teamOf(i)]:'#161925')
         if(!sign.parent)group.add(sign)
-        // After a racing event the cars stand side by side, right in front of the camera.
-        sign.visible=i!==followed && (!!race.chaos||!race.done)
+        sign.visible=named(i)
         sign.position.copy(roots[i].position)
-        sign.position.y+=(c.model==='growth'?5.4:c.model==='duck'?3.3:2.7)+airHeight(c)
+        sign.position.y+=heights[i]
       })
     }
   }

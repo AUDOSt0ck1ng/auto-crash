@@ -79,7 +79,7 @@ test('playing a recording leaves it unchanged',()=>{
 // Simulation-only state. A field the screens start to read must move to src/recording/fields.ts.
 const hidden=['drifts','slideStart','slideFrom','slips','slipTicks','spins','emptyLap','kick','dashTicks','hitCooldown','pitDecided','pitNext',
   'pitFrom','pitBox','serviceD','ready','padPass','steady','spinNext','grace','airFromD','airToD','airFromX','airToX','flights','accused','protests',
-  'torn','spiked','freeStop','springTick','branch','climb','aim','oldD','oldV','hold','inWake']
+  'torn','spiked','springTick','branch','climb','aim','oldD','oldV','hold','inWake']
 test('every car field is classified, and none the screens read is left out',()=>{
   const known=new Set([...shown,...fixed,...hidden])
   for(const config of Object.values(races))for(const car of new Race(structuredClone(config)).cars)
