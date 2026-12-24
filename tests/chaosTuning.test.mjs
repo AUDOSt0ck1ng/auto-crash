@@ -72,6 +72,17 @@ test('each setting reaches the race',()=>{
   }
   assert.ok(mates>0 && far>9 && far<=15)
 })
+test('up to eight pads, spread out and clear of the line',()=>{
+  assert.equal(chaosLimits.pads.max,8)
+  assert.equal(new Race(setup()).pads.length,3)
+  const {pads,trackLength}=new Race(setup({pads:8}))
+  assert.equal(pads.length,8)
+  // A blast of 60 m and three bounces of 12 m must not carry a car back over the line.
+  for(const pad of pads)assert.ok(pad.d-3>=60+3*12 && pad.d<trackLength,`${pad.d}`)
+  // Never two in a row across the road: there is always a way past.
+  pads.forEach((a,i)=>pads.slice(i+1).forEach(b=>assert.ok(Math.abs(a.d-b.d)>=8,`${a.d} ${b.d}`)))
+  assert.throws(()=>new Race(setup({pads:9})),RangeError)
+})
 test('races end with sane values at both ends of every setting',()=>{
   const numbers=Object.entries(chaosLimits)
   const edge=(pick)=>Object.fromEntries(numbers.map(([key,{min,max}],i)=>[key,pick(i)?max:min]))

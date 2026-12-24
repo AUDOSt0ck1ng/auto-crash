@@ -19,9 +19,10 @@ export const padRules={accel:80,
   want:30,look:30,reach:45} as const
 // d is metres into the lap.
 export type Pad=Readonly<{d:number,x:number}>
-// One early on the back straight and one ahead of each bend. A race uses the first few. From 100 m on, a blast with a full chain of
+// One early on the back straight and one ahead of each bend, then more in the other lanes. A race uses the first few. From 100 m on, a blast with a full chain of
 // landings never reaches back over the line.
-export const forestPads:readonly Pad[]=[{d:262,x:-1.6},{d:100,x:1.6},{d:345,x:1.6}]
+export const forestPads:readonly Pad[]=[{d:262,x:-1.6},{d:100,x:1.6},{d:345,x:1.6},
+  {d:300,x:4.8},{d:125,x:-4.8},{d:325,x:-4.8},{d:253,x:4.8},{d:365,x:-1.6}]
 
 // Anywhere on a pad counts, also for a car that was knocked or shoved onto it.
 export function touchPads(c:Car,race:Race){

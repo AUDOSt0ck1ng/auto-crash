@@ -71,7 +71,8 @@ export function chaosScene(scene:T.Scene){
       race.pads.forEach((pad,i)=>{
         const board=boards[i]??=createBoard(),{pos,yaw}=pose(pad.d,pad.x)
         board.position.copy(pos)
-        board.position.y+=.04
+        // Above the asphalt and its lane lines, or the overview hides it.
+        board.position.y+=.08
         board.rotation.y=yaw
       })
       if(face)face.map!.offset.y=-(race.tick/hz*1.5)%1

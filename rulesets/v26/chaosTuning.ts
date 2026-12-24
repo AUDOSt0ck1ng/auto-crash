@@ -10,7 +10,7 @@ export const chaosLimits={
   daze:{value:.7,min:.3,max:1.5,step:.1},
   spin:{value:.5,min:0,max:1.5,step:.1},
   // How many pads, how many seconds a rush lasts, its speed in km/h, and how far it slides out in a bend.
-  pads:{value:3,min:0,max:3,step:1},
+  pads:{value:3,min:0,max:8,step:1},
   rush:{value:1.5,min:.5,max:2.5,step:.1},
   speed:{value:200,min:150,max:230,step:5},
   slide:{value:1,min:.5,max:1.5,step:.05},
