@@ -1,10 +1,12 @@
 # 全自動肇事
 
+所有開發與多分支整合都在功能分支進行，推送功能分支後在 GitHub 開 PR，由遠端合併至 `main`。合併完成後才切回本機 `main`，執行 `git pull --ff-only origin main` 更新。禁止直接在本機 `main` 提交、cherry-pick、合併分支或直接推送至遠端 `main`。
+
 製作或修改現有車款的造型時，先讀取 [create-skin Skill](skills/create-skin/SKILL.md)。
 
 製作或修改 cube 動物駕駛時，先讀取 [create-pet Skill](skills/create-pet/SKILL.md)。
 
-**現有車款的新造型**一律透過遊戲的「匯入造型」加入本機，公開分享時先存成車輛卡，再上傳至 GitHub，不加入內建造型清單。完成後將造型 JSON 放在專案根目錄的 `./example/`。此資料夾不納入 Git 版本管理，測試也不可依賴其中的檔案。
+**現有車款的新造型**一律透過遊戲的「匯入造型」加入本機，公開分享時先存成車輛卡，再上傳至 GitHub，不加入內建造型清單。完成後將造型 JSON 放在專案根目錄的 `./example/<model>/<id>/<id>.json`，預覽圖與 JSON 放在同一資料夾。此資料夾不納入 Git 版本管理，測試也不可依賴其中的檔案。
 
 當使用者要求跑模擬、比較車款或零件勝率、驗證平衡性時，先讀取 [race-balance Skill](skills/race-balance/SKILL.md)，使用 `npm run balance` 執行共用的無畫面模擬器。
 
