@@ -37,6 +37,7 @@ export const riders={
   'platypus':'鴨嘴獸',
   'polar':'北極熊',
   'raccoon':'浣熊',
+  'shiba':'柴犬',
   'skunk':'臭鼬',
   'squirrel':'松鼠',
   'tapir':'貘',
