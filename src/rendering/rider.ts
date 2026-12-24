@@ -2,7 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {riders,type Rider,type Seat} from '../garage/riders'
 
-// Kenney Cube Pets 3.0, CC0. Only load selected animals. Clones share geometry and materials.
+// Kenney Cube Pets 3.0, CC0, plus our own in the same style from tools/pets. Only load selected animals. Clones share geometry and materials.
 const cache=new Map<Rider,Promise<T.Group>>()
 const loader=new GLTFLoader()
 function animal(id:Rider){

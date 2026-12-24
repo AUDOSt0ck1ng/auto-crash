@@ -42,7 +42,7 @@
 
 要新增或調整座位，開啟「改色並另存新造型 → 駕駛座設定」。選坐姿或機車騎姿，調整左右、高度、前後及大小。未選駕駛時會用狐狸示範。另存後，座位跟著新造型，原作保持不變。
 
-造型 v1 的選填欄位範例為 `"rider":{"position":[0,1.218,-0.269],"scale":1,"pose":"motorcycle"}`。局部 XYZ 每軸限 −4 至 4，車頭朝 +Z，比例 0.1 至 2，姿勢為 `motorcycle` 或 `seated`。車輛卡 v2 在最外層另存 `"rider":"fox"`，無駕駛時省略。動物取自 Kenney Cube Pets 3.0（CC0），模型已移除未使用的動畫，授權見 `public/pets/License.txt`。
+造型 v1 的選填欄位範例為 `"rider":{"position":[0,1.218,-0.269],"scale":1,"pose":"motorcycle"}`。局部 XYZ 每軸限 −4 至 4，車頭朝 +Z，比例 0.1 至 2，姿勢為 `motorcycle` 或 `seated`。車輛卡 v2 在最外層另存 `"rider":"fox"`，無駕駛時省略。動物取自 Kenney Cube Pets 3.0（CC0），模型已移除未使用的動畫，授權見 `public/pets/License.txt`。柴犬是仿照同一風格自製的，由 `node tools/pets/shiba.mjs` 產生，眼睛與調色盤沿用原包。
 
 ## 自訂造型卡 v1 的模型部件
 
