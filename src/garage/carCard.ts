@@ -1,10 +1,10 @@
-import {readRider,type Rider} from './riders.ts'
+import {readDriver,type Driver} from './riders.ts'
 import {installed,skinRef,parseSkinCard,type SkinCard,type SkinRef} from './skinCard.ts'
 import {isStarter,modelLooks,starterId,type Model} from './looks.ts'
 import {defaultPaint} from './paint.ts'
 
 type Reference={id:string}&Partial<Omit<SkinRef,'model'|'id'>>
-export type CarCard={version:2,rider?:Rider,name:string,author?:string,description?:string,model:Model,skin:Reference}
+export type CarCard=Driver&{version:2,name:string,author?:string,description?:string,model:Model,skin:Reference}
 
 function reference(model:Model,value:unknown):Reference{
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('缺少造型資訊')
@@ -25,7 +25,7 @@ export function parseCarCard(raw:unknown):CarCard{
   if(typeof name!=='string'||!name.trim()||name.length>40)throw Error('請輸入 1 至 40 字的車名')
   if(typeof author!=='string'||author.length>40||typeof description!=='string'||description.length>200)
     throw Error('作者限 40 字，簡介限 200 字')
-  return {version,...readRider((raw as CarCard).rider),name:name.trim(),...(author.trim()&&{author:author.trim()}),
+  return {version,...readDriver(raw as CarCard),name:name.trim(),...(author.trim()&&{author:author.trim()}),
     ...(description.trim()&&{description:description.trim()}),model,skin:reference(model,skin)}
 }
 
@@ -43,7 +43,7 @@ export function hasCarSkin({model,skin}:CarCard){
 
 export function carPaint(card:CarCard){
   if(!hasCarSkin(card))throw Error('缺少相符的造型或版本')
-  return {...defaultPaint(card.model,card.skin.id),...readRider(card.rider)}
+  return {...defaultPaint(card.model,card.skin.id),...readDriver(card)}
 }
 
 // Local cards reference the library. A shared car carries the complete custom skin.

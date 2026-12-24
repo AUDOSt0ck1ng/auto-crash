@@ -59,7 +59,7 @@ try{
     await page.click('#paint')
     await page.locator('.fleet button',{hasText:'微型'}).click()
     await page.getByRole('button',{name:'外觀造型'}).click()
-    await page.selectOption('#riderChoice',ids[0])
+    await page.selectOption('.crewAdd:visible',ids[0])
     for(let i=0;i<3;i++)await page.click('[aria-label=放大]')
     await loaded
     await page.waitForTimeout(1500)

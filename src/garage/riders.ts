@@ -48,7 +48,8 @@ export const riders={
 }
 
 export type Rider=keyof typeof riders
-export type Seat={position:[number,number,number],scale:number,pose:'motorcycle'|'seated'}
+export type Seat={position:[number,number,number],scale:number,pose:'motorcycle'|'seated',facing?:'back'}
+export const maxSeatScale=4
 
 export function readRider(value:unknown){
   if(value===undefined)return {}
@@ -56,14 +57,42 @@ export function readRider(value:unknown){
   return {rider:value as Rider}
 }
 
-export function readSeat(value:unknown){
-  if(value===undefined)return {}
-  const {position,scale,pose}=(value??{}) as Seat
+function parseSeat(value:unknown):Seat{
+  const {position,scale,pose,facing}=(value??{}) as Seat
   if(!Array.isArray(position)||position.length!==3||!position.every(n=>Number.isFinite(n)&&Math.abs(n)<=4)||
-    !Number.isFinite(scale)||scale<.1||scale>2||(pose!=='motorcycle'&&pose!=='seated'))throw Error('駕駛座設定無效')
-  return {rider:{position,scale,pose}}
+    !Number.isFinite(scale)||scale<.1||scale>maxSeatScale||(pose!=='motorcycle'&&pose!=='seated')||
+    (facing!==undefined&&facing!=='back'))throw Error('駕駛座設定無效')
+  return {position,scale,pose,...(facing?{facing}:{})}
+}
+// The seat a skin comes with.
+export function readSeat(value:unknown){
+  return value===undefined?{}:{rider:parseSeat(value)}
+}
+// Who rides on a car. The first uses the skin's own seat until its owner moves it, passengers bring theirs.
+export type Passenger={rider:Rider,seat:Seat}
+export type Driver={rider?:Rider,seat?:Seat,passengers?:Passenger[]}
+export const maxCrew=4
+export function readDriver(raw:{rider?:unknown,seat?:unknown,passengers?:unknown}):Driver{
+  const {rider,seat,passengers}=raw
+  const own=seat===undefined?{}:{seat:parseSeat(seat)}
+  if(passengers!==undefined&&(!Array.isArray(passengers)||!passengers.length||passengers.length>=maxCrew))
+    throw Error('動物最多 '+maxCrew+' 隻')
+  const others=(passengers as Passenger[]|undefined)?.map(value=>{
+    const passenger=(value??{}) as Passenger
+    if(passenger.rider===undefined)throw Error('無效的動物駕駛')
+    return {rider:readRider(passenger.rider).rider!,seat:parseSeat(passenger.seat)}
+  })
+  return rider===undefined?{}:{...readRider(rider),...own,...(others&&{passengers:others})}
+}
+// Swap everyone on a car.
+export function withDriver<C extends Driver>(car:C,driver:Driver):C{
+  const next={...car}
+  delete next.rider
+  delete next.seat
+  delete next.passengers
+  return Object.assign(next,driver)
 }
 
-export function populateRiders(select:HTMLSelectElement){
-  select.replaceChildren(new Option('無駕駛',''),...Object.entries(riders).map(([id,name])=>new Option(name,id)))
+export function populateRiders(select:HTMLSelectElement,empty?:string){
+  select.replaceChildren(...(empty?[new Option(empty,'')]:[]),...Object.entries(riders).map(([id,name])=>new Option(name,id)))
 }
