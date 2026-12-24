@@ -2,14 +2,17 @@ import {loadHistory,pushRecord,saveHistory,type RaceRecord} from '../history/his
 import {favorites} from '../history/favorites'
 import {soundButton} from '../audio/sound'
 import {type Broadcast} from '../commentary/broadcast'
-import {main} from '../ui/chrome'
+import {main,teamNames} from '../ui/chrome'
+import {outcome} from './chaos'
 import type {StartRace} from './raceController'
 import {exportDialog,recordName,recordText,redoDialog} from '../history/exportDialog'
 import {favoriteButton} from '../history/historyDialog'
 
 export function showResults(record:RaceRecord,save:boolean,table:string,start:StartRace,garage:()=>void,caster?:Broadcast){
   const saved=save && saveHistory(pushRecord(loadHistory(),record)),replayed=!save
-  main.innerHTML=`<section class="results"><strong>最終排名</strong>${table}
+  const teams=record.config.mode==='chaos'?outcome(record.results):undefined
+  const title=teams?`${teamNames[teams.team]}獲勝　${teams.score.join(' : ')}`:'最終排名'
+  main.innerHTML=`<section class="results"><strong>${title}</strong>${teams?.tied?'<small>同分，先衝線者勝</small>':''}${table}
     <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replayed?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
     <div class="resultActions"><button id="replay">重播此場</button><button id="exportRecord">匯出</button></div>
     <button class="go">重新開始</button></section>`

@@ -9,7 +9,7 @@ export type Timeline={duration:number,ticks:number,laps:{lap:number,t:number}[],
 
 const skillNames={warp:'亞空間跳躍',dash:'暴走衝鋒'} as const
 // How much each kind of event makes a moment worth marking. Taking the lead counts most among passes.
-export const weights={lead:4,side:3,interrupted:4,skill:3,rear:2,pass:1}
+export const weights={land:4,launch:1,lead:4,side:3,interrupted:4,skill:3,rear:2,pass:1}
 // Events this close together are one moment.
 export const gap=2.5
 
@@ -25,6 +25,8 @@ export function timeline(sim:Simulator,config:RaceConfig,names:string[]):Timelin
     on('OnCollision',e=>e.kind==='rear'
       ?add(e.tick,'crash',weights.rear,`${names[e.carId]} 追撞 ${names[e.otherId]}`)
       :add(e.tick,'crash',weights.side,`${names[e.carId]} 側撞 ${names[e.otherId]}`))
+    on('OnLaunch',e=>add(e.tick,'crash',weights.launch,`${names[e.carId]} 被彈簧彈飛`))
+    on('OnLand',e=>{if(e.otherId!==undefined)add(e.tick,'crash',weights.land,`${names[e.carId]} 從天而降砸中 ${names[e.otherId]}`)})
     on('OnPitEnter',e=>add(e.tick,'skill',weights.skill,`${names[e.carId]} 進站補胎`))
     on('OnPitPart',e=>add(e.tick,'skill',weights.skill,`${names[e.carId]} 抽到 ${e.part}`))
     on('OnSkillActivate',e=>add(e.tick,'skill',weights.skill,`${names[e.carId]} 發動 ${skillNames[e.skill]}`))

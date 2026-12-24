@@ -14,6 +14,11 @@ dialog.notice .go{display:block;width:100%;margin-top:20px}
 #skills>div{border-top:1px solid var(--line);padding:10px 0;font-size:15px}
 #skills span{display:flex;align-items:center;gap:7px}
 .lapSetting{display:flex;align-items:center;justify-content:space-between;font-size:14px;margin:-10px 0 20px}
+.lapTime{color:var(--muted);font-size:13px}
+.lapHint,.chaosNote{margin:0 0 16px;font-size:14px}
+.lapHint{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--warn)}
+.lapHint button{flex:none;padding:5px 10px;font-size:13px}
+.lapHint[hidden],#gridSize[hidden],#shuffleCars[hidden],.columns[hidden]{display:none}
 .lapSetting #lapCount{flex:none;width:70px;text-align:center;cursor:text}
 #lapCount,#skills select{pointer-events:auto;cursor:pointer;background:var(--btn);border:var(--btn-edge);border-radius:var(--radius-sm);color:var(--text);font:inherit;padding:7px 3px;flex:1;min-width:0}
 @media(max-width:520px){

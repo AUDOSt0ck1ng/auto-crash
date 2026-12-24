@@ -4,6 +4,15 @@
 aside{top:3%;left:2%;padding:16px;width:245px}
 .row{gap:9px;padding:9px 0;border-top:1px solid var(--line);margin-top:5px}
 .row small{margin-left:auto}
+aside.pack .row{padding:5px 0;margin-top:0}
+.teamScore{display:flex;align-items:baseline;gap:7px;margin:6px 0;font-weight:900;font-variant-numeric:tabular-nums}
+.teamScore small{margin-right:auto;font-weight:400}
+.teamScore span{color:var(--team)}
+.row[style*="--team"]{border-left:4px solid var(--team);padding-left:7px}
+#finishCount{position:absolute;left:50%;top:9%;transform:translateX(-50%);text-align:center;font:var(--display);font-size:clamp(44px,10vh,96px);color:var(--accent);-webkit-text-stroke:3px var(--outline);paint-order:stroke fill;pointer-events:none}
+#finishCount small{display:block;font:700 15px var(--ui);color:#fff;-webkit-text-stroke:3px #0009;paint-order:stroke fill}
+#finishCount.last{color:#ff3b30}
+#finishCount[hidden]{display:none}
 footer{left:50%;transform:translateX(-50%);bottom:3%;padding:9px;gap:6px;white-space:nowrap}
 footer small{padding:0 10px}
 footer button{box-shadow:none}

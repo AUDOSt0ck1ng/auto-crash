@@ -78,6 +78,7 @@ footer #sound .icon{width:16px;height:16px}
 .trackChoices button{padding:7px 4px;box-shadow:none}
 .trackChoices button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .trackChoices small{font-size:12px;color:inherit}
+.trackChoices button:disabled{opacity:.5;cursor:default}
 @media(max-width:620px),(max-height:500px){
   .trackChoices{grid-template-columns:1fr 1fr;margin-bottom:6px}
   .trackChoices span{display:none}

@@ -177,7 +177,10 @@ function mix(name:string,level:number,rate=1){
 let previous:Pick<Race['cars'][number],'d'|'size'|'hits'|'walls'|'boost'|'time'|'growth'>[]=[]
 let lastPass=0
 let count=4
+// Whole seconds left to finish a chaos race. Undefined right after a jump in a replay.
+let finishing:number|undefined=0
 export function beginSound(){
+  finishing=0
   inGarage=false
   syncMusic()
   menu.offset=0
@@ -190,6 +193,9 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
     count=remaining
     play(count?'countdown':'race_start',.44)
   }
+  const left=Math.ceil(race.finishLeft??0)
+  if(finishing!==undefined && left!==finishing && left>0 && left<=5)play('countdown',.44)
+  finishing=left
   const car=race.cars[id]
   const speed=Math.min(1,car.v/50)
   const level=overview ? .42 : 1
@@ -241,6 +247,7 @@ export function raceSound(race:Race,id:number,overview:boolean,remaining:number)
 // The replay jumped: forget the last frame so the jump itself is not heard as crashes and passes, and
 // take the countdown where it now stands so it does not beep.
 export function seekSound(remaining:number){
+  finishing=undefined
   previous=[]
   count=remaining
   lastPass=-Infinity

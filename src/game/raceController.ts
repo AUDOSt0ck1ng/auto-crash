@@ -12,7 +12,8 @@ import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage,holdSound,see
 import {timeline,clock as timeLabel,type Timeline} from './timeline'
 import {liveStatus} from './telemetry'
 import {type Broadcast,type Redo} from '../commentary/broadcast'
-import {main,names,views,closeMenu} from '../ui/chrome'
+import {main,names,views,closeMenu,teamNames,teamColors} from '../ui/chrome'
+import {chaosPoints,finishers,teamOf,teamScore} from './chaos'
 import {prepareCast} from '../commentary/casterDialog'
 import {showGarage,switchModel,cruise,portPreview} from '../garage/garage'
 import {showResults} from './results'
@@ -60,7 +61,8 @@ async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:
   if(config.track==='industrial-a')await loadPort()
   broadcast?.stop()
   const forced=cast || !!redo
-  broadcast=await prepareCast(sim,config,forced,redo)
+  // Chaos races have no commentary yet.
+  broadcast=config.mode==='chaos'?undefined:await prepareCast(sim,config,forced,redo)
   use(sim)
   closePreview()
   saving=save
@@ -77,7 +79,7 @@ async function begin(config:RaceConfig,save:boolean,look:Paint|undefined,replay:
   // With an opening the cars wait on the grid until it is spoken; the last 3 s are the countdown.
   last=performance.now()+(broadcast?.lead??3)*1000
   beginSound()
-  main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
+  main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${config.mode==='chaos'?'<div id="finishCount" role="timer" hidden></div>':''}${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
     <div id="paused" hidden>暫停中</div>${line?scrubBar(line,-(broadcast?.lead??3)):''}
     <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="abortRace">中斷比賽</button>
     <details id="debug"><summary>Debug　[D]</summary>
@@ -221,8 +223,49 @@ function pitParts(c:Race['cars'][number]){
   const effects=c.pitParts.map(p=>p.name+' '+p.effect).join('\n')
   return `<small title="${effects}">加裝 ${c.pitParts.map(p=>p.name).join('、')}</small>`
 }
+// What a car is up to, for the standings.
+function status(c:Race['cars'][number]){
+  if(c.retired)return '未完賽'
+  if(isFinite(c.time))return c.time.toFixed(3)+' s'
+  if(c.air)return '騰空'
+  if(c.knock)return '彈飛'
+  if(c.pit==='stop')return (c.model==='duck'?'補胎補氣 ':'補胎 ')+(c.pitLeft/hz).toFixed(1)+' 秒'
+  if(c.pit==='out' && c.pitParts?.length)return '抽到 '+c.pitParts.at(-1)!.name
+  if(c.pit)return '進站中'
+  if(c.pitting)return '準備進站'
+  if(c.spin)return '打轉'
+  if(race.tick-c.wallTick<42)return '撞牆'
+  if(c.skidding)return '打滑'
+  if(c.earlyBrake)return '提前煞車'
+  if(c.drifting)return '甩尾'
+  return c.curve?'抓地過彎':c.spec.equipment.name
+}
+// Until the first car is home the score is what the current places would give.
+function teamLine(){
+  const home=finishers(race.cars),[mine,theirs]=teamScore(home.length?home:race.order.map(c=>c.id))
+  return `<div class="teamScore"><small>${home.length?'得分':'預估'}</small><span style="--team:${teamColors[0]}">${teamNames[0]} ${mine}</span>:<span style="--team:${teamColors[1]}">${theirs} ${teamNames[1]}</span></div>`
+}
+// Eight rows have to fit, so chaos races leave out tires and skills.
+function chaosBoard(results:boolean){
+  const home=finishers(race.cars)
+  return race.order.map((c,i)=>{
+    const place=home.indexOf(c.id)
+    return `<div class="row" style="--team:${teamColors[teamOf(c.id)]}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}<small>${status(c)}${results?` · ${place<0?0:chaosPoints[place]} 分`:''}</small></div>`
+  }).join('')
+}
+function finishCount(){
+  const banner=main.querySelector<HTMLElement>('#finishCount')
+  if(!banner)return
+  const left=race.finishLeft
+  banner.hidden=left===undefined
+  if(left===undefined)return
+  const html=`<small>剩餘衝線時間</small>${Math.ceil(left)}`
+  if(banner.innerHTML!==html)banner.innerHTML=html
+  banner.classList.toggle('last',left<=5)
+}
 function board(results=false){
-  return race.order.map((c,i)=>`<div class="row"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${isFinite(c.time)?c.time.toFixed(3)+' s':c.pit==='stop'?(c.model==='duck'?'補胎補氣 ':'補胎 ')+(c.pitLeft/hz).toFixed(1)+' 秒':c.pit==='out'&&c.pitParts?.length?'抽到 '+c.pitParts.at(-1)!.name:c.pit?'進站中':c.pitting?'準備進站':c.spin?'打轉':race.tick-c.wallTick<42?'撞牆':c.skidding?'打滑':c.earlyBrake?'提前煞車':c.drifting?'甩尾':c.curve?'抓地過彎':c.spec.equipment.name}</small></div>
+  if(race.chaos)return chaosBoard(results)
+  return race.order.map((c,i)=>`<div class="row"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${status(c)}</small></div>
     <div class="tire" style="--rubber:var(${c.tire>=80?'--good':c.tire>=50?'--warn':'--bad'})">
       胎量 ${Math.round(c.tire)}%${c.temperature===undefined?'':' · '+temperatureState(c.temperature)+' '+Math.round(c.temperature)+'°C'}${c.model==='growth'?' · 成長 '+Math.round(c.growth*100)+'%':''}${c.pits?' · 進站 '+c.pits+' 次':''}<span><span style="width:${c.tire}%"></span></span>
     </div>${results?`<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name} · ${c.spec.equipment.effect}</small>`:''}${pitParts(c)}${skillStatus(c)}`).join('')
@@ -248,8 +291,10 @@ function telemetry(){
 function standings(){
   const {laps}=race
   const lap=Math.min(laps,1+Math.floor(race.cars[0].d/(race.trackLength??rules.length)))
-  const html=`<strong>第 ${lap} / ${laps} 圈</strong>${board()}`
+  const html=`<strong>第 ${lap} / ${laps} 圈</strong>${race.chaos?teamLine():''}${board()}`
   const panel=main.querySelector('aside')!
+  panel.classList.toggle('pack',!!race.chaos)
+  finishCount()
   panel.innerHTML=html
   telemetry()
 }
