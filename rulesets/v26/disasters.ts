@@ -54,7 +54,7 @@ function name(race:Race,fate:Fate){
 // Forget every slide, flight and shove.
 function settle(c:Car){
   Object.assign(c,{drifting:false,skidding:false,slip:0,spin:0,recovery:0,kick:0,impact:0,draft:0,hold:0,boost:false,boostLeft:0,
-    rocket:0,knock:0,air:0,chain:0,spinNext:false,sideSpeed:0,vx:0,flat:'',padPass:-1,branch:0})
+    rocket:0,wild:false,lunge:false,prey:-1,knock:0,air:0,chain:0,spinNext:false,sideSpeed:0,vx:0,flat:'',padPass:-1,branch:0})
 }
 // Puts a car somewhere else, through a portal. Wear is judged by the road it really drove.
 function place(c:Car,d:number,x:number,race:Race){
@@ -70,7 +70,7 @@ function place(c:Car,d:number,x:number,race:Race){
   c.curve=race.runway(c)<=0
 }
 // Speed, flights and shoves belong to the place on the road. Tires, part and damage stay with the car.
-const motion=['v','vx','sideSpeed','air','airTicks','airFromD','airToD','airFromX','airToX','chain','rocket','knock','knockTicks',
+const motion=['v','vx','sideSpeed','air','airTicks','airFromD','airToD','airFromX','airToX','chain','rocket','wild','lunge','prey','knock','knockTicks',
   'toss','tossSide','spinNext','flat','hitBy'] as const
 function swap(race:Race,fate:Fate){
   const field=race.cars.filter(running),order=field.map((_,i)=>i),rng=draws(race,fate.index,0x53574150)

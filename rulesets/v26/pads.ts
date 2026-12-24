@@ -1,15 +1,19 @@
 import {hz,random,type Race} from './race.ts'
 import {knock} from './bumper.ts'
 import {launch} from './flight.ts'
+import {veer} from './dash.ts'
 import {teamOf} from './chaosSetup.ts'
 
 type Car=Race['cars'][number]
 // Forced acceleration. A car that touches a pad rushes on for the race's `rush` seconds without steering or brakes, so it
-// either rams someone or has to drift through the next bend, often into the wall. Speeds in m/s.
+// either rams someone or has to drift through the next bend. A driver who took the pad on purpose holds that drift.
+// One who was knocked onto it often ends up in the wall. Speeds in m/s.
 export const padRules={accel:80,
   // In a bend the driver throws the car into a drift: it slides out at a share of `slide` drawn between `luck`,
   // more on worn tires and less for a nimble car, and loses `scrub` m/s every second.
-  slide:9,luck:[.15,.95],lateral:5.6,worn:.5,scrub:22,halfWidth:1.7,halfLength:3,
+  slide:9,luck:[.15,.95],lateral:5.6,worn:.5,scrub:22,
+  // A driver in control drifts wide too, but eases off over the last `ease` metres and stays `margin` off the wall.
+  ease:3,margin:.6,halfWidth:1.7,halfLength:3,
   // What the rusher keeps of its speed after hitting a car or the wall, and how hard that throws it.
   // Off the wall it shoots across the road at `wallSpeed` and back, like a pinball.
   hitKeep:.6,hitToss:9,wallKeep:.45,wallToss:20,wallSpeed:24,
@@ -24,6 +28,13 @@ export type Pad=Readonly<{d:number,x:number}>
 export const forestPads:readonly Pad[]=[{d:262,x:-1.6},{d:100,x:1.6},{d:345,x:1.6},
   {d:300,x:4.8},{d:125,x:-4.8},{d:325,x:-4.8},{d:253,x:4.8},{d:365,x:-1.6}]
 
+// Straight on at full tilt, from a pad or a charged dash.
+export function startRush(c:Car,race:Race){
+  c.rocket=Math.round(race.tuning.rush*hz)
+  c.drifting=c.skidding=c.spinNext=c.lunge=c.wild=false
+  c.flat=''
+  c.knock=c.slip=c.spin=c.recovery=c.kick=c.vx=c.sideSpeed=0
+}
 // Anywhere on a pad counts, also for a car that was knocked or shoved onto it.
 export function touchPads(c:Car,race:Race){
   if(c.air||c.pit||c.rocket)return
@@ -34,10 +45,10 @@ export function touchPads(c:Car,race:Race){
     const pass=Math.round(c.d-past)
     if(c.padPass===pass)return
     c.padPass=pass
-    c.rocket=Math.round(race.tuning.rush*hz)
-    c.drifting=c.skidding=c.spinNext=false
-    c.flat=''
-    c.knock=c.slip=c.spin=c.recovery=c.kick=c.vx=c.sideSpeed=0
+    // Thrown onto it, or still recovering and steering for another lane.
+    const wild=c.knock>0 || c.spin>0 || c.steady>0 && Math.abs(c.aim-pad.x)>=padRules.halfWidth
+    startRush(c,race)
+    c.wild=wild
     race.events.emit('OnRush',race.tick,{carId:c.id})
     return
   }
@@ -45,19 +56,25 @@ export function touchPads(c:Car,race:Race){
 // How fast the car slides out in the bend, the same all the way through one rush.
 function slideOut(c:Car,race:Race){
   const {slide,luck:[least,most],lateral,worn}=padRules
-  const key=race.seed^0x44524654^Math.imul(c.id+1,0x9e3779b9)^Math.imul(c.padPass+1,0x85ebca6b)
+  const key=race.seed^0x44524654^Math.imul(c.id+1,0x9e3779b9)^Math.imul(c.padPass+1,0x85ebca6b)^Math.imul(c.dashCount,0xc2b2ae35)
   const draw=random(Math.imul(key^(key>>>16),0x7feb352d)>>>0)
   draw()
   return race.tuning.slide*slide*(least+draw()*(most-least))*lateral/c.spec.lateralSpeed*(1+worn*(1-c.tire/100))
 }
-const topSpeed=(race:Race)=>race.tuning.speed/3.6
+export const topSpeed=(race:Race)=>race.tuning.speed/3.6
 export function rush(c:Car,race:Race){
   const {accel,scrub,wallKeep,wallToss,wallSpeed}=padRules
   c.rocket--
   c.curve=race.runway(c)<=0
   c.drifting=c.curve
-  c.v=c.target=c.curve?c.v-scrub/hz:Math.max(c.v,Math.min(topSpeed(race),c.v+accel/hz))
-  if(c.curve)c.x+=race.course.outward(c.d,c.x)*slideOut(c,race)/hz
+  // A hunting car holds on through the bend.
+  const slides=c.curve && !(c.lunge && c.prey>=0)
+  c.v=c.target=slides?c.v-scrub/hz:Math.max(c.v,Math.min(topSpeed(race),c.v+accel/hz))
+  if(c.lunge)veer(c,race)
+  if(slides){
+    const outward=race.course.outward(c.d,c.x),room=c.edge-padRules.margin-outward*c.x
+    c.x+=outward*slideOut(c,race)*(c.wild?1:Math.min(1,Math.max(0,room/padRules.ease)))/hz
+  }
   if(Math.abs(c.x)>=c.edge){
     c.x=Math.sign(c.x)*c.edge
     c.v*=wallKeep
@@ -92,8 +109,8 @@ export function strike(c:Car,victim:Car,race:Race){
   knock(c,false,padRules.hitToss,race.tuning.daze)
 }
 // What a lane costs a driver because of the pads in it. A rush that ends before the bend is faster, so everyone
-// wants it. One that leads into the bend is a gamble: about even for
-// a nimble enough car, so whoever is not leading tries it. The others only steer for it to ram a rival.
+// wants it. One that leads into the bend has to be drifted: whoever is behind in
+// a nimble enough car tries it. The others only steer for it to ram a rival, which keeps the leader within reach.
 export function padCost(c:Car,lane:number,race:Race){
   const {want,look,reach,halfWidth,lateral}=padRules,keen=want*race.tuning.want
   for(const pad of race.pads){

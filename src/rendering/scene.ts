@@ -19,11 +19,13 @@ import {cityTracks,type TrackId} from '../game/cityTracks'
 import {buildMap} from './maps'
 import {chaosScene} from './chaosScene'
 import {airHeight,shake,tumble,stamp} from './hitPose.ts'
+import {chaseFeel,surge,windStreaks} from './speedFeel.ts'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,antialias:true})
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(54,1,.08,600)
-const drawSpeedLines=speedLines(scene)
+const drawSpeedLines=speedLines(scene),drawWind=windStreaks(scene)
+const lessMotion=matchMedia('(prefers-reduced-motion:reduce)')
 // Keep the track below the fog threshold and clip clouds above the trees.
 const overhead=new T.OrthographicCamera(-1,1,1,-1,45,70)
 overhead.position.set(-radius,60,0)
@@ -129,7 +131,7 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
   let last=-Infinity, next=0
   const inverse=new T.Quaternion(),turn=new T.Euler(0,0,0,'YXZ')
   // Follow the real road back from the car, since its bends vary in radius, direction and slope.
-  function cityMarks(c:Race['cars'][number]){
+  function cityMarks(c:Race['cars'][number],tracks:readonly number[]){
     root.updateMatrixWorld()
     inverse.copy(root.quaternion).invert()
     marks.count=0
@@ -141,7 +143,7 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
       const p=pose(c.d-j*course.progress(c.d,c.x),x)
       stamp.quaternion.setFromEuler(turn.set(-p.pitch,p.yaw,0)).premultiply(inverse)
       root.worldToLocal(p.pos)
-      for(const side of [-1,1]){
+      for(const side of tracks){
         stamp.position.set(side,.08,0).applyQuaternion(stamp.quaternion).add(p.pos)
         stamp.updateMatrix()
         marks.setMatrixAt(marks.count++,stamp.matrix)
@@ -159,14 +161,17 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
       last=-Infinity
       if(!c)return
     }
+    const {tracks}=vehicleDynamics[modelLooks[c.model].body]
     if(marks.visible && tick-last>=10){
       last=tick
-      for(const wheel of wheels){
-        if(wheel.position.z>0)continue
+      const rear=wheels.filter(wheel=>wheel.position.z<0)
+      for(const track of tracks){
         const puff=puffs[next++%puffs.length]
-        wheel.getWorldPosition(puff.origin)
+        // From the wheel on that side, or from between them.
+        if(track)rear.find(wheel=>wheel.position.x*track>0)!.getWorldPosition(puff.origin)
+        else puff.origin.addVectors(rear[0].position,rear[1].position).multiplyScalar(.5).applyMatrix4(rear[0].parent!.matrixWorld)
         puff.born=tick
-        puff.side=Math.sign(wheel.position.x)
+        puff.side=track||1
         puff.opacity=c.spin?.8:c.skidding?.64:.46
       }
     }
@@ -185,9 +190,9 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
     }
     if(!marks.visible)return
     marks.count=0
-    if(city){cityMarks(c);return}
+    if(city){cityMarks(c,tracks);return}
     const distance=c.curve?-runway(c.d):12
-    for(const side of [-1,1]){
+    for(const side of tracks){
       for(let j=0;j<16 && j<distance;j++){
         const a=c.curve?(j+1)/radius:0
         const r=radius+c.x+side-(c.drifting?.03:c.sideSpeed/Math.max(10,c.v))*j
@@ -289,7 +294,7 @@ function createCar(color:string,id:number){
     const stock=bodyShell[model]
     if(dressed!==model){
       const bounds=dressBody(model,stock,{...modelLooks[model].defaults,body:color,rim:modelLooks[model].defaults.rim!})
-      dash.fit(bounds)
+      dash.fit(bounds,vehicleDynamics[model].tracks.length===1)
     }
     const custom=visual.rollingShell
     const replaced=!!custom
@@ -321,7 +326,7 @@ export function applyPaint(id:number,{model:kind,skin,rider,colors:palette}:Pain
   const look=skin?findSkin(skin):undefined
   car.rider.set(seat===undefined?(look?.model===kind?look.rider:undefined):seat??undefined,rider)
   const shell=(look?.model===kind?look.shell:undefined)??bodyShell[model]
-  car.dash.fit(car.dressBody(model,shell,palette))
+  car.dash.fit(car.dressBody(model,shell,palette),vehicleDynamics[model].tracks.length===1)
 }
 const studio=new T.Scene()
 const studioLines=speedLines(studio)
@@ -462,7 +467,7 @@ export function lookThumbnail(paint:Paint,restore:Paint){
   }finally{applyPaint(0,restore)}
 }
 let smokeRace:Race|undefined
-let angle=0
+let angle=0,lagging=0
 export function render(race:Race,mode:number,id:number,zoom:number,dt:number,snap:boolean,orbit:{yaw:number,pitch:number},countdown=0,showBoxes=false,preview?:TrackId){
   // Rulesets before 26 have no course. They all ran on the forest oval.
   course=preview?cityTracks[preview].course:race.course??forestCourse
@@ -545,7 +550,14 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     cars[i].rider.move(distance,body.rotation.z,-body.rotation.x,worn[i]?.model===c.model)
   })
   chaos.update(race,pose,cars.map(car=>car.root),mode===1 && !countdown?id:-1)
-  drawSpeedLines(chaseDash,race.tick/hz)
+  const followed=race.cars[id],moving=isFinite(followed.time)?0:followed.v
+  const feel=chaseFeel(moving,chaseDash,lessMotion.matches),chasing=mode===1 && !countdown
+  drawSpeedLines(chasing?feel.edge:0,race.tick/hz)
+  drawWind(chasing && !followed.pit && !followed.air?feel.wind:0,followed.d,moving,(ahead,side)=>{
+    const d=followed.d+ahead*course.progress(followed.d,followed.x)
+    // Where the road divides they stay on the car's side of it.
+    return pose(d,course.split(d)?Math.sign(followed.x)*Math.min(6.4,Math.abs(side)):side)
+  })
   const car=cars[id].root, aspect=camera.aspect
   if(mode===0){
     camera.fov=48
@@ -561,9 +573,11 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
   }else{
     const delta=car.rotation.y-angle
     angle=snap?car.rotation.y:angle+Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-10*dt))
-    const speed=race.cars[id].v
-    camera.fov=58+speed*.31+7*chaseDash
+    lagging=snap?moving:T.MathUtils.damp(lagging,moving,2.4,dt)
+    camera.fov=feel.fov
     const offset=race.cars[id].model==='growth'?new V(0,7.6,-12):new V(0,3.5,-7)
+    offset.y*=feel.height
+    if(!lessMotion.matches)offset.z-=surge(moving,lagging)
     const axis=new V(0,1,0)
     const spherical=new T.Spherical().setFromVector3(offset)
     spherical.theta+=angle+orbit.yaw
@@ -576,7 +590,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const lift=race.cars[id].air?airHeight(race.cars[id]):0
     camera.position.y+=.75*lift
     camera.lookAt(car.position.clone().add(new V(0,1+.85*lift,lead).applyAxisAngle(axis,angle)))
-    const jolt=shake(race.cars[id]),beat=race.tick/hz
+    const jolt=shake(race.cars[id])+feel.tremble,beat=race.tick/hz
     camera.position.x+=jolt*Math.sin(beat*71)
     camera.position.y+=jolt*Math.abs(Math.sin(beat*53))
   }

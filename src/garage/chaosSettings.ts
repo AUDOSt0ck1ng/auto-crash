@@ -14,6 +14,7 @@ const groups:[title:string,rows:Row[]][]=[
   ['加速板',[
     ['pads','加速板數量',v=>v?`${v} 塊`:'不放'],['rush','暴衝時間',seconds],['speed','暴衝時速',v=>`${v} 公里`],
     ['slide','甩尾難度',percent]]],
+  ['衝鋒',[['charge','充能速度',v=>v?percent(v):'關閉']]],
   ['撞飛',[
     ['flight','最遠飛行距離',v=>`${v} 公尺`],['chain','落地連環彈',v=>v?`最多 ${v} 次`:'不連環']]],
   ['AI',[['hunt','追撞敵人',percent],['want','搶加速板',percent]]],

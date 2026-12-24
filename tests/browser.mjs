@@ -98,6 +98,10 @@ async function chaosFlow(browser,errors){
   await page.click('#done')
   assert.deepEqual(await race(),{inside:true,rows:8})
   assert.equal(await page.locator('aside .row').count(),8)
+  // The charge line runs along the whole row. Measured in one go, since the standings are redrawn all the time.
+  const lines=await page.evaluate(()=>[...globalThis.document.querySelectorAll('aside .charge')].map(e=>e.clientWidth/e.parentElement.clientWidth))
+  assert.equal(lines.length,8)
+  assert.ok(lines.every(share=>share>.8),String(lines))
   assert.match(await page.textContent('.teamScore'),/預估.*我方.*敵方/s)
   await page.click('#abortRace')
   await page.waitForSelector('#paint')

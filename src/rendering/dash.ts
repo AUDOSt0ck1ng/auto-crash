@@ -14,8 +14,10 @@ export function dashTrail(root:T.Group){
     group.add(streak)
     return streak
   })
-  let sideOffset=1.24,rear=-1.25
-  function fit(bounds=new T.Box3()){
+  let sideOffset=1.24,rear=-1.25,jets=.83
+  // The jets of a narrow vehicle sit close together.
+  function fit(bounds=new T.Box3(),narrow=false){
+    jets=narrow?.24:.83
     sideOffset=Math.max(1.24,bounds.max.x+.08,-bounds.min.x+.08)
     rear=Math.min(-1.25,bounds.min.z+.25)
   }
@@ -28,7 +30,7 @@ export function dashTrail(root:T.Group){
       const side=i%2?1:-1
       if(i<4){
         const width=i<2?.18:.085
-        mesh.position.set(side*.83,.59,rear)
+        mesh.position.set(side*jets,.59,rear)
         mesh.scale.set(width,width,(i<2?6:4)*strength*(1+.09*Math.sin(32*time+side)))
       }else{
         const phase=(i*.618+time*(2+i%3*.4))%1

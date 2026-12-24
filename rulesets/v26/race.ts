@@ -10,6 +10,7 @@ import {checkChaos,teamOf} from './chaosSetup.ts'
 import {fullTuning,type ChaosTuning} from './chaosTuning.ts'
 import {dangerCost,hold,tempt,touchDisasters,type Fate} from './disasters.ts'
 import {bumperRules,bumpRear,bumpSide,calm,coast,coasting} from './bumper.ts'
+import {chargeDash} from './dash.ts'
 import {forestPads,padCost,shove,strike,touchPads,type Pad} from './pads.ts'
 import {wear,tireFactors,freshTires,heatRate} from './tires.ts'
 export {parts}
@@ -98,8 +99,9 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     // (1 or -1), and for how many ticks.
     toss:0,tossSide:1,knockTicks:0,
     // Chaos only: the car that hit this one last, and ticks left of a rush from a pad.
-    // padPass is where the last pad it used lies, in metres since the start.
-    hitBy:-1,rocket:0,padPass:-1,
+    // padPass is where the last pad it used lies, in metres since the start. wild is a rush the driver did not choose,
+    // lunge one from its own dash, at the car prey if there is one.
+    hitBy:-1,rocket:0,wild:false,lunge:false,prey:-1,ready:0,padPass:-1,
     // Chaos only: bouncing between the walls after a crash of its own, or pushed aside by a teammate. Either way it stays on
     // its wheels.
     flat:'' as ''|'wall'|'mate',
@@ -581,7 +583,7 @@ function drivePit(c:Car,race:Race){
       race.events.emit('OnPitPart',race.tick,{carId:c.id,part:part.name})
       c.pits++
       // The stop also refills the skill: a full dash, or one jump on top of the regular ones.
-      if(c.dash)c.energy=dashRules.cap
+      if(c.dash || race.chaos && race.tuning.charge)c.energy=dashRules.cap
       if(c.warp)c.warpBonus=1
     }
     c.pit='out'
@@ -850,6 +852,7 @@ export class Race {
       touchPads(c,this)
       touchDisasters(c,this)
     }
+    if(this.chaos)chargeDash(field.filter(c=>c.d<length*laps),this)
     for(const c of field){
       if(course.split(c.d)){
         const side=c.branch||Math.sign(c.x)||1

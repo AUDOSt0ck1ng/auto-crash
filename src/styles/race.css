@@ -4,7 +4,9 @@
 aside{top:3%;left:2%;padding:16px;width:245px}
 .row{gap:9px;padding:9px 0;border-top:1px solid var(--line);margin-top:5px}
 .row small{margin-left:auto}
-aside.pack .row{padding-block:5px;margin-top:0}
+aside.pack .row{padding-block:5px;margin-top:0;position:relative}
+aside .row .charge{position:absolute;left:0;bottom:0;width:100%;height:3px;background:linear-gradient(90deg,var(--team) var(--charge),#ffffff24 0)}
+aside .row .charge.full{background:#ffd34d;box-shadow:0 0 6px #ffd34d}
 .results.pack .row{padding-block:3px;margin-top:0}
 .teamScore{display:flex;align-items:baseline;gap:7px;margin:6px 0;font-weight:900;font-variant-numeric:tabular-nums}
 .teamScore small{margin-right:auto;font-weight:400}

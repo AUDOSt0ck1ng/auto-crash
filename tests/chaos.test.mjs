@@ -220,11 +220,11 @@ test('a car knocked or shoved onto a pad rushes too, once per pass',()=>{
   shoved.race.step()
   assert.ok(shoved.a.rocket>0)
 })
-// Car 0 rushing towards the bend from the pad 32 m before it. Tells whether it got through.
-function slider(seed,model='standard',tire=100){
+// Car 0 rushing towards the bend from the pad 32 m before it, thrown onto it or by choice. Tells whether it got through.
+function slider(seed,model='standard',tire=100,thrown=true){
   const {race,a}=jumper(seed,false,model)
   race.pads=[{d:100,x:1.6}]
-  Object.assign(a,{d:97.1,x:1.6,aim:1.6,v:33,tire})
+  Object.assign(a,{d:97.1,x:1.6,aim:1.6,v:33,tire,knock:thrown?9:0})
   let drifted=false
   race.step()
   assert.ok(a.rocket>0)
@@ -235,12 +235,19 @@ function slider(seed,model='standard',tire=100){
   return {race,a,drifted,made:!a.walls}
 }
 const through=(model,tire)=>Array.from({length:120},(_,seed)=>slider(seed+1,model,tire)).filter(run=>run.made).length/120
-test('a car rushing into a bend drifts, and sometimes makes it',()=>{
+test('a car thrown onto a pad drifts through the bend, and only sometimes makes it',()=>{
   const {a,drifted}=slider(1)
   assert.ok(drifted)
   assert.deepEqual([slider(1).a.x,slider(1).a.v],[a.x,a.v])
   const share=through('standard')
   assert.ok(share>.3 && share<.7,`${share}`)
+})
+test('a driver who takes a pad by choice always holds the drift, in any car and on worn tires',()=>{
+  for(const model of ['standard','agile','growth','duck'])for(const tire of [100,20])for(let seed=1;seed<=20;seed++){
+    const {a,drifted,made}=slider(seed,model,tire,false)
+    assert.ok(drifted&&made,`${model} ${tire} ${seed}`)
+    assert.ok(Math.abs(a.x)<a.edge)
+  }
 })
 test('nimble cars and fresh tires make the drift more often',()=>{
   assert.ok(through('agile')>through('growth'))
@@ -384,7 +391,7 @@ test('drivers want a pad that is faster or aims at a rival, and avoid ramming a 
   assert.ok(takes(40))
   assert.ok(!takes(40,{mate:true}))
   assert.ok(!takes(40,{foe:true,mate:true}))
-  // This one leads into a drift that fails half the time: worth it for a nimble enough car that is behind.
+  // This one leads into a drift: only a nimble enough car that is behind goes for it.
   assert.ok(takes(100))
   assert.ok(!takes(100,{lead:true}))
   assert.ok(!takes(100,{model:'growth'}))
