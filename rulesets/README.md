@@ -38,6 +38,7 @@ v26 起，`race.ts` 只透過 `course.ts` 的 `Course` 介面讀取賽道，不�
 比賽設定帶 `mode:'chaos'` 就是惡搞模式：8 台車、兩隊各 4 台，目前只在森林。省略 `mode` 是競速型。設計見 [惡搞模式](../docs/superpowers/specs/2026-12-24-chaos-mode-design.md)。
 
 - `chaosSetup.ts`：隊伍、名次積分、終點倒數秒數，以及設定的產生與檢查。
+- `chaosTuning.ts`：玩家可調的 16 項設定、範圍與預設值。比賽設定的 `chaos` 只存改過的項目，規則一律讀 `race.tuning`。
 - `bumper.ts`：碰撞彈飛、失控滑行與打轉。
 - `pads.ts`：加速板位置、暴衝與撞飛。
 - `flight.ts`：被撞飛後的飛行與落地。

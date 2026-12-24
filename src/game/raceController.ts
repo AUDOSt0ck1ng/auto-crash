@@ -13,7 +13,7 @@ import {timeline,clock as timeLabel,type Timeline} from './timeline'
 import {liveStatus} from './telemetry'
 import {type Broadcast,type Redo} from '../commentary/broadcast'
 import {main,names,views,closeMenu,teamNames,teamColors} from '../ui/chrome'
-import {chaosPoints,finishers,teamOf,teamScore} from './chaos'
+import {finishers,teamOf,teamScore} from './chaos'
 import {prepareCast} from '../commentary/casterDialog'
 import {showGarage,switchModel,cruise,portPreview} from '../garage/garage'
 import {showResults} from './results'
@@ -227,7 +227,7 @@ function pitParts(c:Race['cars'][number]){
 function status(c:Race['cars'][number]){
   if(c.retired)return '未完賽'
   if(isFinite(c.time))return c.time.toFixed(3)+' s'
-  if(c.air)return c.hitBy<0?'噴飛':`被${names[c.hitBy]}撞飛`
+  if(c.air)return c.hitBy<0?'噴飛':`被${teamOf(c.hitBy)===teamOf(c.id)?'豬隊友':''}${names[c.hitBy]}撞飛`
   if(c.rocket)return c.drifting?'暴衝甩尾':'暴衝'
   if(c.knock)return {'':'彈飛',wall:'撞牆亂彈',mate:'被隊友推開'}[c.flat]
   if(c.pit==='stop')return (c.model==='duck'?'補胎補氣 ':'補胎 ')+(c.pitLeft/hz).toFixed(1)+' 秒'
@@ -243,15 +243,16 @@ function status(c:Race['cars'][number]){
 }
 // Until the first car is home the score is what the current places would give.
 function teamLine(){
-  const home=finishers(race.cars),[mine,theirs]=teamScore(home.length?home:race.order.map(c=>c.id))
+  const {window,points}=race.tuning,home=finishers(race.cars,window)
+  const [mine,theirs]=teamScore(home.length?home:race.order.map(c=>c.id),points)
   return `<div class="teamScore"><small>${home.length?'得分':'預估'}</small><span style="--team:${teamColors[0]}">${teamNames[0]} ${mine}</span>:<span style="--team:${teamColors[1]}">${theirs} ${teamNames[1]}</span></div>`
 }
 // Eight rows have to fit, so chaos races leave out tires and skills.
 function chaosBoard(results:boolean){
-  const home=finishers(race.cars)
+  const {window,points}=race.tuning,home=finishers(race.cars,window)
   return race.order.map((c,i)=>{
     const place=home.indexOf(c.id)
-    return `<div class="row" style="--team:${teamColors[teamOf(c.id)]}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}<small>${status(c)}${results?` · ${place<0?0:chaosPoints[place]} 分`:''}</small></div>`
+    return `<div class="row" style="--team:${teamColors[teamOf(c.id)]}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}<small>${status(c)}${results?` · ${place<0?0:points[place]} 分`:''}</small></div>`
   }).join('')
 }
 function finishCount(){

@@ -4,12 +4,11 @@ import {Race,solo,hz} from '../src/game/race.ts'
 import {bumperRules,bumpSpeeds,knock} from '../rulesets/v26/bumper.ts'
 import {launch} from '../rulesets/v26/flight.ts'
 import {airHeight,tumble} from '../src/rendering/hitPose.ts'
-import {padRules} from '../rulesets/v26/pads.ts'
 import {lanes} from '../rulesets/v26/track.ts'
 import {drawGrid} from '../src/garage/gridDraw.ts'
 import {modelIds} from '../src/game/modelIds.ts'
 import {createRecord,parseRecord,checkRecord} from '../src/history/history.ts'
-import {chaosPoints,chaosConfig,teamOf,teamScore,finishers,winningTeam,finishWindow} from '../src/game/chaos.ts'
+import {chaosConfig,teamOf,teamScore,finishers,winningTeam,chaosDefaults} from '../src/game/chaos.ts'
 
 const setup=(seed=1,laps=2)=>chaosConfig(seed,laps,{model:'duck',part:2})
 
@@ -26,7 +25,7 @@ test('a chaos race has two teams of four and keeps the player car',()=>{
 test('only cars inside the countdown score, and the first finisher breaks a tie',()=>{
   assert.deepEqual(teamScore([0,1,2,3,4,5,6,7]),[29,10])
   assert.deepEqual(teamScore([4,0,5,1,6,2,7,3]),[17,22])
-  const times=[100,100+finishWindow,100.01+finishWindow,Infinity,105]
+  const times=[100,100+chaosDefaults.window,100.01+chaosDefaults.window,Infinity,105]
   assert.deepEqual(finishers(times.map((time,id)=>({id,time}))),[0,4,1])
   assert.deepEqual(finishers([{id:0,time:Infinity}]),[])
   assert.deepEqual(teamScore([4,0,1,5,2,6]),[18,18])
@@ -194,7 +193,7 @@ test('a pad makes a car rush straight on, much faster than it can drive',()=>{
     top=Math.max(top,a.v)
     assert.equal(a.x,x)
   }
-  assert.ok(top>50 && top<=padRules.speed)
+  assert.ok(top>50 && top<=chaosDefaults.speed/3.6)
   const lane=rusher({x:1.6,aim:1.6})
   lane.race.step()
   assert.equal(lane.a.rocket,0)
@@ -437,10 +436,10 @@ test('the race ends when the countdown runs out and late cars score nothing',()=
   while(!race.done && race.tick<60*hz){
     for(const c of rest)if(!isFinite(c.time))c.v=0
     race.step()
-    if(isFinite(winner.time) && !race.done)assert.ok(race.finishLeft>0 && race.finishLeft<=finishWindow)
+    if(isFinite(winner.time) && !race.done)assert.ok(race.finishLeft>0 && race.finishLeft<=chaosDefaults.window)
   }
   assert.ok(race.done)
-  assert.equal(race.tick,Math.ceil((winner.time+finishWindow)*hz))
+  assert.equal(race.tick,Math.ceil((winner.time+chaosDefaults.window)*hz))
   assert.equal(race.finishLeft,undefined)
   assert.deepEqual(finishers(race.cars),[winner.id])
   assert.ok(race.cars.every(c=>Number.isFinite(c.time)))
@@ -465,7 +464,7 @@ test('many chaos races finish with sane values',()=>{
     }
     const ids=finishers(race.cars),[mine,theirs]=teamScore(ids)
     assert.equal(ids.length,race.cars.filter(c=>!c.retired).length)
-    assert.equal(mine+theirs,chaosPoints.slice(0,ids.length).reduce((a,b)=>a+b))
+    assert.equal(mine+theirs,chaosDefaults.points.slice(0,ids.length).reduce((a,b)=>a+b))
   }
 })
 test('seeking back and forth lands on the same state',()=>{
