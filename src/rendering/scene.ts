@@ -322,14 +322,24 @@ export function ensureCars(count:number){
 }
 // The body each painted car wears, so a skin with a body of its own is drawn in the race.
 const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
-export function applyPaint(id:number,{model:kind,skin,rider,colors:palette}:Paint,seat?:Seat|null){
+export function applyPaint(id:number,{model:kind,skin,rider,seat:own,colors:palette}:Paint,seat?:Seat|null){
   const car=cars[id], model=template(kind,skin).body
   worn[id]={model:kind,body:model}
   colors[id]=palette.body
   const look=skin?findSkin(skin):undefined
-  car.rider.set(seat===undefined?(look?.model===kind?look.rider:undefined):seat??undefined,rider)
+  car.rider.set(seat===undefined?own??(look?.model===kind?look.rider:undefined):seat??undefined,rider)
   const shell=(look?.model===kind?look.shell:undefined)??bodyShell[model]
   car.dash.fit(car.dressBody(model,shell,palette),vehicleDynamics[model].tracks.length===1)
+}
+// A seat on top of the car in the hangar, for skins that come without one.
+export function roofSeat():Seat{
+  const {body,visual}=cars[0]
+  body.updateWorldMatrix(true,true)
+  const from=body.localToWorld(new T.Vector3(0,9,0)),down=new T.Vector3(0,-1,0).transformDirection(body.matrixWorld)
+  const hit=visual.root&&new T.Raycaster(from,down).intersectObject(visual.root)[0]
+  const top=hit?body.worldToLocal(hit.point).y:1.5
+  // Stand the feet on the surface.
+  return {position:[0,Math.min(4,Math.round((top+.11)*1000)/1000),0],scale:1,pose:'seated'}
 }
 const studio=new T.Scene()
 const studioLines=speedLines(studio)
@@ -432,7 +442,7 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
     root.rotation.set(0,0,0)
     root.updateMatrixWorld(true)
     flipBounds.makeEmpty()
-    for(const part of [cars[0].visual.root,...cars[0].wheels])if(part?.visible)flipBounds.expandByObject(part)
+    for(const part of [cars[0].visual.root,cars[0].rider.model,...cars[0].wheels])if(part?.visible)flipBounds.expandByObject(part)
     flipBounds.getSize(flipSize)
     const pose=flipPose(flip,flipSide,flipSize.x,flipSize.y)
     lift=pose.lift

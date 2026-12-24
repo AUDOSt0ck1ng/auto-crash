@@ -65,5 +65,5 @@ export function driver(parent:T.Group){
     model.rotation.set(-pitch*.45,0,lean*.65)
     if(tail)tail.rotation.y=base+.18*Math.sin(distance*1.4)
   }
-  return {set,move}
+  return {set,move,get model(){return model}}
 }

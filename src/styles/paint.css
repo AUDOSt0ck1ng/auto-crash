@@ -240,11 +240,16 @@ main:has(#paintEditor[open])>:not(#paintEditor){visibility:hidden}
 .shareSheet .galleryHead strong{font-size:20px}
 }
 
-.seatEditor{margin:12px 0;font-size:14px}
-.seatEditor summary{cursor:pointer;padding:8px 0}
-.seatEditor label{display:flex;align-items:center;gap:10px;margin:8px 0}
-.seatEditor :is(input,select){min-width:0;flex:1}
+.seatDetails{margin:12px 0;font-size:14px}
+.seatDetails summary{cursor:pointer;padding:8px 0}
+.seatEditor{margin:0 0 12px;font-size:14px}
+.catalog .seatEditor label{display:flex;align-items:center;gap:10px;margin:4px 0;line-height:1.6}
+.seatEditor label{display:flex;align-items:center;gap:10px;margin:4px 0;white-space:nowrap}
+.seatEditor [hidden]{display:none!important}
+.seatEditor :is(input,select){min-width:0;width:auto;flex:1;margin:0}
 .seatEditor output{width:6ch;text-align:right;font-variant-numeric:tabular-nums}
+.seatPair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.seatReset{margin-top:6px;padding:4px 10px;font-size:13px}
 
 .turntable.comparing{container-type:inline-size}
 .comparing .stageControls{grid-template-columns:repeat(2,1fr);gap:6px}

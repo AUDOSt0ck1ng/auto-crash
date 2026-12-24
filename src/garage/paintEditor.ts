@@ -1,4 +1,5 @@
-import {maxSeatScale,readRider,type Rider,type Seat} from './riders'
+import {readDriver,readRider,type Driver,type Seat} from './riders'
+import {seatEditor} from './seatEditor'
 import {defaultPaint,labels,parsePaint,zones,type Model,type Paint} from './paint'
 import {applyPaint} from '../rendering/scene'
 import {models} from '../game/vehicles'
@@ -34,12 +35,17 @@ export async function migratePaint(model:Model){
     }
   }catch{ /* Keep the legacy paint for a later retry. */ }
 }
-export function setPlayerSkin(model:Model,skin:string,rider?:Rider|null){
+// Pass a driver to replace the stored one. Leave it out to keep it.
+export function setPlayerSkin(model:Model,skin:string,driver?:Driver){
   if(!fits(skin,model))throw new RangeError('造型不屬於這個車款')
   try{
-    const key='auto-crash.rider.'+skin
-    if(rider)localStorage.setItem(key,rider)
-    else if(rider===null)localStorage.removeItem(key)
+    if(driver){
+      const {rider,seat}=driver,key='auto-crash.rider.'+skin,seatKey='auto-crash.seat.'+skin
+      if(rider)localStorage.setItem(key,rider)
+      else localStorage.removeItem(key)
+      if(rider&&seat)localStorage.setItem(seatKey,JSON.stringify(seat))
+      else localStorage.removeItem(seatKey)
+    }
     localStorage.setItem(skinKey(model),skin)
     return true
   }catch{return false}
@@ -48,7 +54,11 @@ export function playerLook(model:Model){
   const skin=playerSkin(model),paint=defaultPaint(model,skin)
   try{
     const id=localStorage.getItem('auto-crash.rider.'+skin)
-    if(id&&findSkin(skin)?.rider)Object.assign(paint,readRider(id))
+    if(id){
+      Object.assign(paint,readRider(id))
+      const seat=localStorage.getItem('auto-crash.seat.'+skin)
+      if(seat)Object.assign(paint,readDriver({rider:id,seat:JSON.parse(seat)}))
+    }
   }catch{ /* A stale preference must not prevent equipping the skin. */ }
   return paint
 }
@@ -58,10 +68,10 @@ export function editPaint(panel:HTMLElement,initial:Paint,back:(paint?:Paint)=>v
   panel.innerHTML=`
       <div class="paintRow"><strong>${models[model].name} · 新增造型</strong><button id="cancelPaint">取消</button></div>
       <label class="variantName">造型名稱<input maxlength="40" required></label>
-      <details class="seatEditor">
+      <details class="seatDetails">
         <summary>駕駛座設定</summary>
-        <label>姿勢<select id="seatPose"><option value="">不設駕駛座</option><option value="seated">坐姿</option><option value="motorcycle">微前傾</option></select></label>
-        <div class="seatFields"><label>朝向<select id="seatFacing"><option value="">朝前</option><option value="back">朝後</option></select></label><small>以動物預覽位置。駕駛由車輛卡指定。</small></div>
+        <small>以動物預覽位置。駕駛由車輛卡指定。</small>
+        <div class="skinSeat"></div>
       </details>
       <div class="presets"></div>
       <div class="zones"></div>
@@ -74,37 +84,7 @@ export function editPaint(panel:HTMLElement,initial:Paint,back:(paint?:Paint)=>v
   const name=panel.querySelector<HTMLInputElement>('.variantName input')!
   name.value=(findSkin(skin!)!.name.slice(0,35)+' · 改色')
   const draft=structuredClone(initial)
-  let seat:Seat=structuredClone(findSkin(skin!)?.rider??{pose:'seated',scale:1,position:[0,1.5,0]})
-  const pose=panel.querySelector<HTMLSelectElement>('#seatPose')!
-  const fields=panel.querySelector<HTMLElement>('.seatFields')!
-  pose.value=findSkin(skin!)?.rider?.pose??''
-  pose.onchange=()=>{
-    if(pose.value)seat={...seat,pose:pose.value as Seat['pose']}
-    update()
-  }
-  const facing=panel.querySelector<HTMLSelectElement>('#seatFacing')!
-  facing.value=seat.facing??''
-  facing.onchange=()=>{
-    seat={...seat,facing:facing.value?'back':undefined}
-    update()
-  }
-  for(const [i,text] of ['左右','高度','前後','大小'].entries()){
-    const label=document.createElement('label')
-    const input=document.createElement('input'),value=document.createElement('output')
-    input.type='range'
-    input.min=i===3?'0.1':'-4'
-    input.max=String(i===3?maxSeatScale:4)
-    input.step='.001'
-    value.value=input.value=String(i===3?seat.scale:seat.position[i])
-    input.oninput=()=>{
-      if(i===3)seat.scale=input.valueAsNumber
-      else seat.position[i]=input.valueAsNumber
-      value.value=input.value
-      update()
-    }
-    label.append(text,input,value)
-    fields.append(label)
-  }
+  let seat:Seat|undefined=initial.seat??findSkin(skin!)?.rider
   const controls=zones(model,skin).map(zone=>{
     const label=document.createElement('label')
     label.innerHTML=`<input type="color"><span>${labels[zone]}<small></small></span>`
@@ -114,8 +94,7 @@ export function editPaint(panel:HTMLElement,initial:Paint,back:(paint?:Paint)=>v
     return {zone,input,text:label.querySelector('small')!}
   })
   function update(){
-    fields.hidden=!pose.value
-    applyPaint(0,{...draft,rider:initial.rider??'fox'},pose.value?seat:null)
+    applyPaint(0,{...draft,rider:initial.rider??'fox'},seat??null)
     for(const {zone,input,text} of controls)text.textContent=input.value=draft.colors[zone]!
     status.textContent=''
   }
@@ -145,11 +124,12 @@ export function editPaint(panel:HTMLElement,initial:Paint,back:(paint?:Paint)=>v
     if(!name.value.trim()){status.textContent='請輸入造型名稱';name.focus();return}
     try{
       panel.inert=true
-      const saved=await saveVariant(draft,name.value,undefined,pose.value?seat:null)
+      const saved=await saveVariant(draft,name.value,undefined,seat??null)
       back({...defaultPaint(model,saved.id),...readRider(saved.rider?initial.rider:undefined)})
     }catch(error){status.textContent='無法儲存造型。'+String(error)}
     finally{panel.inert=false}
   }
+  seatEditor(panel.querySelector<HTMLElement>('.skinSeat')!,seat,next=>{seat=next;update()},{optional:true})
   button('cancelPaint').onclick=()=>back()
   update()
 }

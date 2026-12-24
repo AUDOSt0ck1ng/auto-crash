@@ -1,5 +1,6 @@
-import {applyPaint} from '../rendering/scene'
-import {populateRiders,readRider,riders} from './riders'
+import {applyPaint,roofSeat} from '../rendering/scene'
+import {populateRiders,readDriver,riders,type Seat} from './riders'
+import {seatEditor} from './seatEditor'
 import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
 import {exportCar} from './share'
@@ -44,6 +45,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
       <strong></strong>
       <label>車名<input name="name" required maxlength="40" placeholder="替這台車取名"></label>
       <label class="cardRider">動物駕駛<select></select></label>
+      <div class="cardSeat" hidden></div>
       <label>作者<input name="author" maxlength="40" placeholder="選填"></label>
       <label>簡介<textarea name="description" maxlength="200" placeholder="設計靈感或車輛故事"></textarea></label>
       <div class="paintRow"><button type="button" id="cancelCar">取消</button><button class="go" id="storeCar">儲存新卡</button></div>
@@ -54,10 +56,25 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   const form=panel.querySelector('form')!,file=panel.querySelector<HTMLInputElement>('[type=file]')!
   const rider=form.querySelector('select')!
   populateRiders(rider)
-  rider.onchange=()=>{
-    const paint=current()
+  let seat:Seat|undefined
+  const driver=()=>readDriver({rider:rider.value||undefined,seat})
+  function dress(){
+    const paint={...current()}
     delete paint.rider
-    applyPaint(0,{...paint,...readRider(rider.value||undefined)})
+    delete paint.seat
+    applyPaint(0,{...paint,...driver()})
+  }
+  function showSeat(){
+    const active=!form.hidden&&!!rider.value
+    el('.cardSeat').hidden=!active
+    if(!active)return
+    const own=findSkin(current().skin!)?.rider,original=own??roofSeat()
+    if(!own)seat??=original
+    seatEditor(el('.cardSeat'),seat,next=>{seat=next??(own?undefined:original);dress()},{original})
+  }
+  rider.onchange=()=>{
+    showSeat()
+    dress()
   }
   const status=el('[role=status]')
   let entries:Entry[]=[],selected='',local=false,ready=false,busy=false
@@ -115,8 +132,9 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   }
   function open(card?:CarCard,id=''){
     selected=id
-    el('.cardRider').hidden=!card||!findSkin(card.skin.id)?.rider
+    el('.cardRider').hidden=!card
     rider.value=card?.rider??''
+    seat=card?.seat
     edit(!!card&&!id)
     el('.cardInfo p').textContent=card?.description??''
     for(const field of ['name','author','description'] as const){
@@ -127,6 +145,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     el('#exportCar').hidden=el('#copyCar').hidden=el('#removeCar').hidden=!id
     status.textContent=''
     preview(card)
+    showSeat()
     draw()
   }
   async function run(action:()=>Promise<void>){
@@ -157,7 +176,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   }
   function draft(){
     const {model,skin}=current()
-    return parseCarCard({...Object.fromEntries(new FormData(form)),version:2,...readRider(rider.value||undefined),model,skin:carSkin(model,skin!)})
+    return parseCarCard({...Object.fromEntries(new FormData(form)),version:2,...driver(),model,skin:carSkin(model,skin!)})
   }
   async function save(id:string,card=draft()){
     await savePreview()
@@ -176,6 +195,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   el('#editCar').onclick=()=>{
     previous=entries.find(item=>item.id===selected)
     edit(true)
+    showSeat()
     status.textContent=''
     el('[name=name]').focus()
   }
@@ -203,7 +223,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   el('#baseOnly').onclick=()=>run(async()=>{
     if(!pending)return
     const {card,id}=pending
-    const fallback={...card,rider:undefined,skin:{id:starterId(card.model)}}
+    const fallback={...card,rider:undefined,seat:undefined,skin:{id:starterId(card.model)}}
     if(id)await save(id,fallback)
     else imported(fallback)
   })
@@ -247,6 +267,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
           if(entry.card.skin.id!==skin)continue
           const card={...entry.card}
           delete card.rider
+          delete card.seat
           card.skin={id:starterId(card.model)}
           if(!local)await request('/'+entry.id,'PUT',card)
           entry.card=card
@@ -260,7 +281,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     create:async(paint:Paint)=>{
       if(!ready)await ensureLoaded()
       if(!ready||busy||!form.hidden)throw Error('請先完成車輛卡操作')
-      begin({version:2,...readRider(paint.rider),name:findSkin(paint.skin!)!.name,model:paint.model,skin:carSkin(paint.model,paint.skin!)})
+      begin({version:2,...readDriver(paint),name:findSkin(paint.skin!)!.name,model:paint.model,skin:carSkin(paint.model,paint.skin!)})
       panel.querySelector<HTMLInputElement>('[name=name]')!.select()
     },
     load:()=>{if(!ready)void ensureLoaded()},

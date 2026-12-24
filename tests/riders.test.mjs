@@ -37,6 +37,22 @@ test('a seat can face backwards and hold an animal as wide as a truck bed',()=>{
   assert.equal(Object.hasOwn(parseSkinCard({...base,rider:seat}).rider,'facing'),false)
 })
 
+test('a car can move its seat without changing the skin',()=>{
+  const skin=parseSkinCard({...base,id:'own-seat',rider:seat})
+  installSkin(skin,false)
+  const own={position:[0,1.4,-1],scale:2.5,pose:'seated',facing:'back'}
+  const card=parseCarCard({version:2,model:'agile',name:'大狐狸',skin,rider:'fox',seat:own})
+  assert.deepEqual(card.seat,own)
+  assert.deepEqual(carPaint(card).seat,own)
+  assert.deepEqual(parsePaint(carPaint(card)),carPaint(card))
+  const {card:back,skin:shared}=unpackCar(JSON.parse(JSON.stringify(packCar(card))))
+  assert.deepEqual([back.seat,shared.rider],[own,seat])
+  // Nobody sits in an empty car, so it keeps no seat.
+  assert.equal(Object.hasOwn(parseCarCard({...card,rider:undefined}),'seat'),false)
+  assert.throws(()=>parseCarCard({...card,seat:{...own,scale:9}}),/駕駛座/)
+  assert.throws(()=>parsePaint({...carPaint(card),seat:{...own,facing:'up'}}),/駕駛座/)
+})
+
 test('each selectable pet ships with a body and a local palette',()=>{
   for(const id of Object.keys(riders)){
     const bytes=readFileSync(new URL('../public/pets/'+id+'.glb',import.meta.url))

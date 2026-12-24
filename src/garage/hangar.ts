@@ -1,5 +1,6 @@
 import {reviewSkin} from './reviewSkin'
 import {populateRiders,readRider} from './riders'
+import {seatEditor} from './seatEditor'
 import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
 import {browse} from './community'
@@ -9,7 +10,7 @@ import {collection} from './collection'
 import {carPaint,type CarCard} from './carCard'
 import {hangarMusic,turntableSound} from '../audio/sound'
 import {modelIds as ids} from '../game/modelIds'
-import {applyPaint,previewPaint} from '../rendering/scene'
+import {applyPaint,previewPaint,roofSeat} from '../rendering/scene'
 import {main,closeMenu} from '../ui/chrome'
 import {formatLoss,modelCatalog,starterId,skinsFor,findSkin} from './looks'
 import {defaultPaint,type Paint,type Model} from './paint'
@@ -66,6 +67,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
           <select id="lookChoice" aria-label="預覽造型"></select>
           <label for="riderChoice">動物駕駛 · 僅影響外觀</label>
           <select id="riderChoice"></select>
+          <div id="riderSeat" hidden></div>
           <p></p>
           <a id="lookSource" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>
           <input id="inspectFile" type="file" accept=".json,application/json" hidden>
@@ -200,6 +202,21 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     delete draft.rider
     Object.assign(draft,readRider(rider.value||undefined))
     applyPaint(0,draft)
+    showSeat()
+    applyPaint(0,draft)
+  }
+  // The seat belongs to this car. The skin keeps its own.
+  function showSeat(){
+    const target=draft
+    el('#riderSeat').hidden=!target?.rider
+    if(!target?.rider)return
+    const own=findSkin(target.skin!)?.rider,original=own??roofSeat()
+    if(!own)target.seat??=original
+    seatEditor(el('#riderSeat'),target.seat,seat=>{
+      delete target.seat
+      if(seat??!own)target.seat=seat??original
+      applyPaint(0,target)
+    },{original})
   }
   select.onchange=()=>{
     draft=select.value?defaultPaint(fleetModel,select.value):undefined
@@ -222,7 +239,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     dialog.inert=true
     try{
       await cards.detachSkin(skin)
-      if(playerSkin(look.model)===skin&&!setPlayerSkin(look.model,starterId(look.model),null))throw Error('無法更新造型')
+      if(playerSkin(look.model)===skin&&!setPlayerSkin(look.model,starterId(look.model),{}))throw Error('無法更新造型')
       await uninstallSkin(skin)
       draft=undefined
       show()
@@ -293,8 +310,8 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
     modelSelect.disabled=cards.editing()
     select.replaceChildren(new Option('請選擇造型',''),...list.map(s=>new Option((s.shell?'模型':'塗裝')+' · '+s.name,s.id)))
     select.value=draft?.skin??''
-    rider.hidden=el('label[for=riderChoice]').hidden=!look.rider
     rider.value=draft?.rider??''
+    showSeat()
     const source=dialog.querySelector<HTMLAnchorElement>('#lookSource')!
     const custom=skin?installed(skin):undefined
     source.hidden=!custom?.sourceUrl
@@ -350,7 +367,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void){
       return
     }
     const skin=active().skin!
-    if(!setPlayerSkin(model,skin,active().rider??null)){
+    if(!setPlayerSkin(model,skin,active())){
       el('.catalog > [role=status]').textContent='無法儲存造型，請檢查瀏覽器儲存設定'
       return
     }

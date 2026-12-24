@@ -57,13 +57,22 @@ export function readRider(value:unknown){
   return {rider:value as Rider}
 }
 
-export function readSeat(value:unknown){
-  if(value===undefined)return {}
+function parseSeat(value:unknown):Seat{
   const {position,scale,pose,facing}=(value??{}) as Seat
   if(!Array.isArray(position)||position.length!==3||!position.every(n=>Number.isFinite(n)&&Math.abs(n)<=4)||
     !Number.isFinite(scale)||scale<.1||scale>maxSeatScale||(pose!=='motorcycle'&&pose!=='seated')||
     (facing!==undefined&&facing!=='back'))throw Error('駕駛座設定無效')
-  return {rider:{position,scale,pose,...(facing?{facing}:{})}}
+  return {position,scale,pose,...(facing?{facing}:{})}
+}
+// The seat a skin comes with.
+export function readSeat(value:unknown){
+  return value===undefined?{}:{rider:parseSeat(value)}
+}
+// Who drives a car, and where its owner moved the seat to. Without a seat the skin's own is used.
+export type Driver={rider?:Rider,seat?:Seat}
+export function readDriver({rider,seat}:{rider?:unknown,seat?:unknown}):Driver{
+  const own=seat===undefined?{}:{seat:parseSeat(seat)}
+  return rider===undefined?{}:{...readRider(rider),...own}
 }
 
 export function populateRiders(select:HTMLSelectElement){
