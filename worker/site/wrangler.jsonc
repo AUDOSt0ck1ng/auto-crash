@@ -1,0 +1,9 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "auto-crash",
+  "pages_build_output_dir": "../../dist",
+  "compatibility_date": "2026-12-17",
+  // The room server, deployed from the wrangler.jsonc in the project root.
+  "services": [{"binding": "ROOMS", "service": "auto-crash"}],
+  "send_metrics": false
+}

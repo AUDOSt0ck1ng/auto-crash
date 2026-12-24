@@ -25,6 +25,7 @@
 - [Vite 設定](../vite.config.mjs) 在開發與預覽時掛載 [SQLite 收藏](../server/favoritesDb.mjs) 和 [實況服務](../server/commentary.mjs)。收藏、主播卡與語音快取都放在本機 `data/`。
 - [房間伺服器](../worker/index.ts) 是 Cloudflare Worker。開發與預覽時由 [rooms.mjs](../server/rooms.mjs) 在本機模擬，第一次有人建立或加入房間才啟動，不會連到 Cloudflare。
 - 車輛卡、收藏、主播與 GitHub 登入只給在這台電腦開啟 `localhost` 的人，由 [owner.mjs](../server/owner.mjs) 判斷。其他人只能使用房間，資料存在自己的瀏覽器。
+- 公開網站放在 Cloudflare Pages，設定與轉接程式在 [worker/site](../worker/site/)，房間連線轉給上述的 Worker。`npm run deploy` 會建置並部署兩邊，需要先執行 `npx wrangler login`。
 - 直接提供 `dist/` 的靜態網站時，收藏使用瀏覽器儲存空間，沒有本機實況服務。最近比賽紀錄在兩種模式下都由瀏覽器保存。
 - [assets](../assets/) 存放程式引用的模型、貼圖與音訊。[public](../public/) 中的圖示與工作人員檔案會原樣複製到建置目錄。原始素材放在不入版控的 `origin/`。
 - [tools](../tools/) 收納平衡模擬、語音和音效工具。[tests](../tests/) 收納自動化測試與替身程式。[forest-review](../forest-review/) 保留賽道檢視工具與舊版重播基準。

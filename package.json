@@ -7,6 +7,7 @@
     "dev": "vite",
     "preview": "vite preview",
     "build": "npm run typecheck && vite build",
+    "deploy": "npm run build && wrangler deploy && wrangler pages deploy --cwd worker/site --branch main --commit-dirty=true --commit-message release",
     "test": "node --test \"tests/*.test.mjs\"",
     "balance": "node tools/balance.mjs",
     "freeze": "node rulesets/freeze.mjs",

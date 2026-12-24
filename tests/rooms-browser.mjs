@@ -1,6 +1,7 @@
 // Several browsers play in one room together: the start screen, joining, getting ready, a race, coming back and leaving,
 // in every theme, wide and upright. The room server runs in Cloudflare's simulator on this computer.
 // Give a folder to keep a picture of every step, and themes or theme-size pairs (toybox, toybox-tall) to run only those.
+// ROOMS_URL=https://…/ plays on a deployed game instead of one started here.
 // One combination after the other and at low priority, so the computer stays free for other work.
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
@@ -17,9 +18,9 @@ const cases=[
   {theme:'paddock',size:wide,run:chaos},{theme:'paddock',size:tall,run:racing},
   {theme:'toybox',size:wide,run:racing},{theme:'toybox',size:tall,run:chaos}
 ]
-const server=await createServer({server:{port:0},logLevel:'error'})
-await server.listen()
-const url=server.resolvedUrls.local[0]
+const server=process.env.ROOMS_URL?undefined:await createServer({server:{port:0},logLevel:'error'})
+await server?.listen()
+const url=process.env.ROOMS_URL??server.resolvedUrls.local[0]
 const browser=await chromium.launch(process.platform==='win32'?{args:['--enable-gpu','--use-angle=d3d11']}:{})
 
 const everybody=[]
@@ -377,6 +378,6 @@ try{
 }finally{
   for(const link of extras)link.close()
   await browser.close()
-  await server.close()
+  await server?.close()
 }
 process.exit()
