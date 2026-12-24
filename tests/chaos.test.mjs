@@ -166,8 +166,8 @@ test('a thrown car bounces off the wall and stays on the road',()=>{
 })
 
 // Car 0 just blasted by car 4 unless hit is false. Everyone else is parked far ahead.
-function jumper(seed=1,hit=true){
-  const race=new Race(setup(seed,6)),[a,...rest]=race.cars
+function jumper(seed=1,hit=true,model='duck'){
+  const race=new Race(chaosConfig(seed,6,{model,part:2})),[a,...rest]=race.cars
   race.tick=3*hz
   race.pads=[]
   for(const c of race.cars)Object.assign(c,{startTick:0,temperature:80})
@@ -221,13 +221,39 @@ test('a car knocked or shoved onto a pad rushes too, once per pass',()=>{
   shoved.race.step()
   assert.ok(shoved.a.rocket>0)
 })
+// Car 0 rushing towards the bend from the pad 32 m before it. Tells whether it got through.
+function slider(seed,model='standard',tire=100){
+  const {race,a}=jumper(seed,false,model)
+  race.pads=[{d:100,x:1.6}]
+  Object.assign(a,{d:97.1,x:1.6,aim:1.6,v:33,tire})
+  let drifted=false
+  race.step()
+  assert.ok(a.rocket>0)
+  while(a.rocket){
+    race.step()
+    drifted||=a.drifting
+  }
+  return {race,a,drifted,made:!a.walls}
+}
+const through=(model,tire)=>Array.from({length:120},(_,seed)=>slider(seed+1,model,tire)).filter(run=>run.made).length/120
+test('a car rushing into a bend drifts, and sometimes makes it',()=>{
+  const {a,drifted}=slider(1)
+  assert.ok(drifted)
+  assert.deepEqual([slider(1).a.x,slider(1).a.v],[a.x,a.v])
+  const share=through('standard')
+  assert.ok(share>.3 && share<.7,`${share}`)
+})
+test('nimble cars and fresh tires make the drift more often',()=>{
+  assert.ok(through('agile')>through('growth'))
+  assert.ok(through('standard',100)>through('standard',20))
+})
 test('a car that rushes into the wall bounces between both walls without rolling or spinning',()=>{
-  const {race,a}=rusher()
-  race.pads=[{d:115,x:-1.6}]
-  a.d=114.9
-  for(let i=0;i<2*hz && !a.walls;i++)race.step()
+  let seed=1
+  while(slider(seed).made)seed++
+  const {race,a}=slider(seed)
   assert.equal(a.walls,1)
   assert.equal(a.rocket,0)
+  assert.equal(a.drifting,false)
   assert.ok(a.knock>0 && a.v<35)
   const sides=new Set([Math.sign(a.x)])
   while(a.knock){
@@ -331,8 +357,10 @@ test('pads leave room for a full chain of landings before the line',()=>{
 test('racing has no pads',()=>{assert.deepEqual(new Race(solo(1,0)).pads,[])})
 test('drivers want a pad that is faster or aims at a rival, and avoid ramming a teammate',()=>{
   // The pad is one lane to the right of where the driver would stay, d metres into the lap.
-  const takes=(d,{foe,mate,pitting=false}={})=>{
-    const {race,a}=rusher({d:d-15,x:-1.6,aim:-1.6,pitting})
+  const takes=(d,{foe,mate,lead,model}={})=>{
+    const {race,a,rest}=jumper(1,false,model)
+    Object.assign(a,{d:d-15})
+    if(lead)rest.forEach((c,i)=>{c.d=2+4*i})
     race.pads=[{d,x:1.6}]
     if(foe)Object.assign(race.cars[4],{d:d+20,x:1.6,aim:1.6,v:28})
     if(mate)Object.assign(race.cars[1],{d:d+10,x:1.6,aim:1.6,v:28})
@@ -343,13 +371,16 @@ test('drivers want a pad that is faster or aims at a rival, and avoid ramming a 
   assert.ok(takes(40))
   assert.ok(!takes(40,{mate:true}))
   assert.ok(!takes(40,{foe:true,mate:true}))
-  // This one ends in the wall.
-  assert.ok(!takes(100))
-  assert.ok(takes(100,{foe:true}))
+  // This one leads into a drift that fails half the time: worth it for a nimble enough car that is behind.
+  assert.ok(takes(100))
+  assert.ok(!takes(100,{lead:true}))
+  assert.ok(!takes(100,{model:'growth'}))
+  assert.ok(takes(100,{model:'growth',foe:true}))
 })
-test('a pad before a bend does not change where drivers go on their own',()=>{
+test('a pad before a bend does not change where the leader goes',()=>{
   const aim=(x,pads)=>{
-    const {race,a}=rusher({d:85,x,aim:x})
+    const {race,a,rest}=rusher({d:85,x,aim:x})
+    rest.forEach((c,i)=>{c.d=2+4*i})
     race.pads=pads
     race.step()
     return a.aim
