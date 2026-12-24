@@ -32,12 +32,12 @@
 
 | 類別 | 欄位（誤差上限） |
 | --- | --- |
-| 折線 | `d` `x`（0.005）、`v` `vx` `sideSpeed`（0.02）、`acceleration` `target` `demand` `capacity` `tire` `temperature` `energy`（0.05）、`draft` `slip` `gust`（0.005）、`growth`（0.0005） |
+| 折線 | `d` `x`（0.005）、`v` `vx` `sideSpeed`（0.02）、`acceleration` `target` `demand` `capacity` `tire` `temperature` `energy`（0.05）、`draft` `slip` `gust`（0.005） |
 | 倒數 | `boostLeft` `spin` `recovery` `impact` `charge` `dashLeft` `pitLeft` `knock` `air` `rocket` |
 | 精確 | 畫面會讀到的其餘欄位，另加整場的 `fate` 與 `pitParts` |
 | 固定 | 由設定決定，不錄：`box` `edge` `stages` `model` `part` `id` `dash` `duckDash` `dashRegen` `warp` `startTick` `spec` `gear` |
 
-固定值（例如充能剛好 100、成長剛好 1）必須還原成同一個數字，HUD 以相等判斷「就緒」。`spec` 在進站抽到零件後會變，但畫面只讀不變的 `equipment` 與 `awd`；Debug 表的「實際重量」在播放時不反映維修站零件，接受此差異。
+固定值（例如充能剛好 100）必須還原成同一個數字，HUD 以相等判斷「就緒」。`spec` 在進站抽到零件後會變，但畫面只讀不變的 `equipment` 與 `awd`；Debug 表的「實際重量」在播放時不反映維修站零件，接受此差異。
 
 ## Review Focus
 
