@@ -29,7 +29,7 @@ let view=0,paused=false,elapsed=2
 function focus(index:number){
   view=index
   controls.enabled=view!==4
-  const [z,x,span]=[[239,-130,610],[250,0,275],[262,24,148],[210,-290,158],[0,0,0],[434,-175,440],[205,-171,373],[468,-64,266]][view]
+  const [z,x,span]=[[245,-152,665],[250,0,275],[262,24,148],[210,-290,158],[0,0,0],[434,-175,440],[205,-171,373],[468,-64,266]][view]
   const distance=span/Math.min(camera.aspect,view===0?1.03:view===5?1.07:1.75)/.67
   camera.position.set(x-distance*.49,distance*.87,z)
   controls.target.set(x,0,z)
