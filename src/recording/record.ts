@@ -2,9 +2,11 @@ import {Race,type RaceConfig} from '../game/race.ts'
 import type {RaceEvent} from '../game/events.ts'
 import {countdown,eventNames,lineFields,smooth,steps,units,type Recording} from './fields.ts'
 
+// Without the minus zero that JSON would drop.
+const round=(value:number)=>Math.round(value)+0
 // Follows one value and keeps the fewest straight lines that stay within `error` of it at every tick.
 function follow(first:number,error:number,unit:number){
-  const knots=[Math.round(first*unit)]
+  const knots=[round(first*unit)]
   // The last knot, the value of the last tick, and the slopes that still pass close to every tick since the knot.
   let at=0,from=knots[0],last=first,low=-Infinity,high=Infinity,level=true
   // Rounding to units costs up to a quarter of the error.
@@ -19,7 +21,7 @@ function follow(first:number,error:number,unit:number){
   function close(tick:number){
     if(tick<=at)return
     const span=tick-at,slope=Math.min(high,Math.max(low,(last-from/unit)/span))
-    knot(tick,Math.round((from/unit+slope*span)*unit))
+    knot(tick,round((from/unit+slope*span)*unit))
   }
   function widen(tick:number,value:number){
     const span=tick-at,start=from/unit
@@ -38,7 +40,7 @@ function follow(first:number,error:number,unit:number){
       high=h
       last=value
       // Coming to rest puts a knot right on the value, so a full charge reads as full.
-      if(still && !level)knot(tick,Math.round(value*unit))
+      if(still && !level)knot(tick,round(value*unit))
       level=still
     },
     end(tick:number){close(tick)}

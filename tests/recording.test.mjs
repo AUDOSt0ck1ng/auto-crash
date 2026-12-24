@@ -89,3 +89,53 @@ test('every car field is classified, and none the screens read is left out',()=>
     for(const key of hidden)assert.doesNotMatch(text,new RegExp(`\\b(c|car|old|front|o|followed|cars\\[\\w+\\])\\.${key}\\b`),`${file} reads ${key}`)
   }
 })
+const {pack,unpack,maxPacked,maxUnpacked}=await import('../src/recording/pack.ts')
+const gzip=async text=>new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+test('packing keeps everything',async()=>{
+  for(const recording of Object.values(recordings)){
+    const bytes=await pack(recording)
+    assert.ok(bytes.length<maxPacked/4,`${bytes.length} bytes`)
+    assert.deepEqual(await unpack(bytes),recording)
+  }
+})
+test('rejects damaged or hostile recordings',async()=>{
+  const good=recordings.chaos,packed=await pack(good)
+  const index=(key,car=0)=>good.changes.findIndex(c=>c[1]===car&&[...countdown,...exact][c[2]]===key)
+  const bad={
+    'cut short':packed.slice(0,packed.length/2),
+    'not gzip':new Uint8Array([1,2,3]),
+    empty:new Uint8Array(),
+    'not JSON':await gzip('hello'),
+    'too large when packed':new Uint8Array(maxPacked+1),
+    'too large when unpacked':await gzip(' '.repeat(maxUnpacked+1))
+  }
+  const edits={
+    'null':()=>null,
+    'other format':r=>({...r,format:2}),
+    'invalid config':r=>({...r,config:{...r.config,cars:[]}}),
+    'other ruleset':r=>({...r,config:{...r.config,version:13}}),
+    'no length':r=>({...r,ticks:0}),
+    'endless':r=>({...r,ticks:1e12}),
+    'missing car':r=>({...r,lines:r.lines.slice(1)}),
+    'line that ends early':r=>{r.lines[0][0].splice(-2)},
+    'line that goes back':r=>{r.lines[0][0][1]=-5},
+    'line of words':r=>{r.lines[0][0][0]='1'},
+    'unknown car':r=>{r.changes[0][1]=8},
+    'unknown field':r=>{r.changes[0][2]=999},
+    'time going back':r=>{r.changes.at(-1)[0]=1},
+    'wrong type':r=>{r.changes[index('curve')][3]='yes'},
+    'impossible size':r=>{r.changes[index('hits')]=[r.changes[index('hits')][0],0,[...countdown,...exact].indexOf('size'),.123]},
+    'nobody finishes':r=>{r.changes=r.changes.filter(c=>[...countdown,...exact][c[2]]!=='time')},
+    'HTML in a part':r=>{r.changes.splice(0,0,[1,0,[...countdown,...exact].indexOf('pitParts'),[{name:'<img src=x onerror=alert(1)>',effect:''}]])},
+    'hit by nobody known':r=>{r.changes.splice(0,0,[1,0,[...countdown,...exact].indexOf('hitBy'),99])},
+    'fate of an unknown car':r=>{r.fates.find(f=>f[1])[1].carId=20},
+    'unknown fate':r=>{r.fates.find(f=>f[1])[1].id='rain'},
+    'unknown event':r=>{r.events[1].type='OnNothing'},
+    'event of an unknown car':r=>{r.events.find(e=>'carId' in e).carId=-3}
+  }
+  for(const [name,edit] of Object.entries(edits)){
+    const copy=structuredClone(good)
+    bad[name]=await gzip(JSON.stringify(edit(copy)??(name==='null'?null:copy)))
+  }
+  for(const [name,bytes] of Object.entries(bad))await assert.rejects(unpack(bytes),RangeError,name)
+})
