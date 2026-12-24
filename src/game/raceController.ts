@@ -233,6 +233,7 @@ function status(c:Race['cars'][number]){
   if(c.retired)return '未完賽'
   if(isFinite(c.time))return c.time.toFixed(3)+' s'
   if(c.air)return c.hitBy<0?'噴飛':`被${teamOf(c.hitBy)===teamOf(c.id)?'豬隊友':''}${names[c.hitBy]}撞飛`
+  if(c.rocket && c.lunge)return c.prey<0?'衝鋒':`衝鋒追 ${names[c.prey]}`
   if(c.rocket)return c.drifting?'暴衝甩尾':'暴衝'
   if(c.knock)return {'':'彈飛',wall:'撞牆亂彈',mate:'被隊友推開'}[c.flat]
   if(c.held)return '我抗議！'
@@ -254,12 +255,13 @@ function teamLine(){
   const [mine,theirs]=teamScore(home.length?home:race.order.map(c=>c.id),points)
   return `<div class="teamScore"><small>${home.length?'得分':'預估'}</small><span style="--team:${teamColors[0]}">${teamNames[0]} ${mine}</span>:<span style="--team:${teamColors[1]}">${theirs} ${teamNames[1]}</span></div>`
 }
-// Eight rows have to fit, so chaos races leave out tires and skills.
+// Eight rows have to fit, so chaos races leave out tires and show the dash as a thin line.
 function chaosBoard(results:boolean){
   const {window,points}=race.tuning,home=finishers(race.cars,window)
   return race.order.map((c,i)=>{
-    const place=home.indexOf(c.id)
-    return `<div class="row" style="--team:${teamColors[teamOf(c.id)]}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}<small>${status(c)}${results?` · ${place<0?0:points[place]} 分`:''}</small></div>`
+    const place=home.indexOf(c.id),charge=Math.floor(c.energy/2)*2
+    const bar=results||isFinite(c.time)||!race.tuning.charge?'':`<i class="charge${charge>=100?' full':''}" role="img" aria-label="衝鋒充能 ${charge}%" style="--charge:${charge}%"></i>`
+    return `<div class="row" style="--team:${teamColors[teamOf(c.id)]}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${names[c.id]}${c.id?'':' (你)'}<small>${status(c)}${results?` · ${place<0?0:points[place]} 分`:''}</small>${bar}</div>`
   }).join('')
 }
 function finishCount(){

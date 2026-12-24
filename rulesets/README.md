@@ -46,6 +46,7 @@ v26 起，`race.ts` 只透過 `course.ts` 的 `Course` 介面讀取賽道，不�
 - `bumper.ts`：碰撞彈飛、失控滑行與打轉。
 - `disasters.ts`：突發事件。`race.fate` 是目前的事件，結束後清空。處理秒數與間隔下限在 `chaosTuning.ts`。
 - `pads.ts`：加速板位置、暴衝與撞飛。
+- `dash.ts`：每台車都有的衝鋒，依名次充能、鎖定敵車，沒有目標時追距離。
 - `flight.ts`：被撞飛後的飛行與落地。
 
 這些檔案需要對外的匯出走 `src/game/chaos.ts`，不可加進 `race.ts` 或 `rules.ts`，因為所有版本的匯出必須相同。

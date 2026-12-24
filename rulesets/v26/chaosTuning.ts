@@ -17,6 +17,8 @@ export const chaosLimits={
   // The farthest a car is blasted back in metres, and how often it may bounce on after landing on others.
   flight:{value:60,min:15,max:60,step:5},
   chain:{value:3,min:0,max:3,step:1},
+  // How fast the dash charges. 0 turns it off.
+  charge:{value:1,min:0,max:2,step:.1},
   // How keen drivers are on ramming rivals and on taking pads.
   hunt:{value:1,min:0,max:2,step:.1},
   want:{value:1,min:0,max:2,step:.1},

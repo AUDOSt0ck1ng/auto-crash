@@ -39,6 +39,8 @@ const vents=mergeGeometries(Array.from({length:ventCount},(_,i)=>
 const tireGeometry=new T.CylinderGeometry(wheelRadius,wheelRadius,tireWidth,48).rotateZ(Math.PI/2)
 
 const road={
+  // Where the tires leave marks and smoke, in metres from the middle.
+  tracks:[-1,1] as readonly number[],
   scale:1,widthScale:1,halfTrack:1,halfBase:1.03,hubScale:1,
   radius:wheelRadius+roadDepth/2,blocks:roadBlocks,tread:roadTread,axles:false,
   bodyOffset:0,bounce:.047,frequency:1.4,wallLift:.22,wallTicks:24,
@@ -55,7 +57,8 @@ export const vehicleDynamics:Readonly<Record<Body,VehicleDynamics>>={
   },
   duck:{...road,scale:duckWheelScale,bodyOffset:wheelRadius*(duckWheelScale-1),impactLift:.72,roll:-.11},
   growth:road,
-  motorcycle:road
+  // One wheel behind the other.
+  motorcycle:{...road,tracks:[0]}
 }
 
 // Bake fixed Lambert colors in linear space. Keep the paintable rim separate.

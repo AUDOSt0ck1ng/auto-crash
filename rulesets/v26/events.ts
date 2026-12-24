@@ -18,6 +18,8 @@ type Payloads = {
   OnPitExit: {carId:number}
   // Chaos: thrown by a spring, and coming down, on another car if there is one below.
   OnRush: {carId:number}
+  // otherId is the rival it aims at. Without one it only gains ground.
+  OnDash: {carId:number,otherId?:number}
   OnLaunch: {carId:number,byId?:number}
   // Chaos: the die is rolled, its event named, and what comes of it.
   OnDice: {face:number,fate:FateId}
