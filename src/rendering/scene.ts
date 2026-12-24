@@ -19,6 +19,7 @@ import {cityTracks,type TrackId} from '../game/cityTracks'
 import {buildMap} from './maps'
 import {chaosScene} from './chaosScene'
 import {airHeight,shake,tumble,stamp} from './hitPose.ts'
+import {demoClock,flipPose} from './flipPose.ts'
 import {chaseFeel,surge,windStreaks} from './speedFeel.ts'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
 export const colors=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
@@ -241,7 +242,9 @@ function createCar(color:string,id:number){
   const chassis=new T.Group()
   root.add(chassis)
   chassis.add(body)
-  const shadow=vehicleShadow(chassis)
+  const ground=new T.Group()
+  chassis.add(ground)
+  const shadow=vehicleShadow(ground)
   const factory=bodyFactory(color,id,vehicleDynamics.duck.bodyOffset,createJeepSpare)
   const gear=createVehicleChassis(chassis)
   const {wheels}=gear
@@ -310,7 +313,7 @@ function createCar(color:string,id:number){
     gear.update(model,replaced,distance,dt,reset)
     shadow.fit(visual.pending?'duck-loading':shadowParts??model,visual.root,wheels)
   }
-  return {shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,get visual(){return visual},trail:driftTrail(root,wheels),dash,chassis,root,body,miss,wheels,entry,exit}
+  return {ground,shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,get visual(){return visual},trail:driftTrail(root,wheels),dash,chassis,root,body,miss,wheels,entry,exit}
 }
 const cars=colors.slice(0,4).map(createCar)
 // Only chaos races need more than four cars, so the rest are built when one starts.
@@ -388,6 +391,10 @@ for(let i=-4;i<=4;i++){
 }
 studio.add(new T.Mesh(mergeGeometries(panels),new T.MeshBasicMaterial({vertexColors:true})))
 panels.length=0
+// Which way the demo rolls. Held during a roll, so turning the car cannot reverse it.
+let flipSide=1
+const flipBounds=new T.Box3()
+const flipSize=new T.Vector3()
 const studioCamera=new T.PerspectiveCamera(36,1,.1,150)
 export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number,zoom:number,time=0,dt=0,referenceYaw?:number){
   renderStudio(template(kind,skin).body,area.getBoundingClientRect(),yaw,zoom,.88,time,dt,referenceYaw)
@@ -397,22 +404,45 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   cars.forEach(({root},i)=>root.visible=i===0)
   const {root,body}=cars[0]
   const distance=time*6
-  const phase=time*Math.PI/4
+  const {drive,flip}=demoClock(time)
+  const phase=drive*Math.PI/4
   const turn=Math.sin(phase)**3
   cars[0].showModel(model,distance,dt,!dt)
   cars[0].steam(time,dt?18:0,dt ? .65 : .05)
-  const dash=dt?T.MathUtils.smoothstep(time,.15,.45)*(1-T.MathUtils.smoothstep(Math.abs(Math.sin(phase)),.32,.72)):0
+  const dash=dt?T.MathUtils.smoothstep(time,.15,.45)*(1-T.MathUtils.smoothstep(Math.abs(Math.sin(phase)),.32,.72))
+    *(1-T.MathUtils.smoothstep(flip,0,.12)+T.MathUtils.smoothstep(flip,.88,1)):0
   cars[0].dash.draw(dash,time)
   studioLines(dash,time)
   for(const car of cars)car.trail(null,0)
-  cars[0].chassis.rotation.y=.36*turn
+  const {chassis,ground}=cars[0]
+  chassis.position.set(0,0,0)
+  chassis.rotation.set(0,.36*turn,0)
   const motion=vehicleDynamics[model]
   body.position.y=motion.bounce*Math.sin(distance*motion.frequency)
   body.rotation.set(-motion.dashPitch*dash,0,motion.roll*turn)
   cars[0].rider.move(distance,body.rotation.z,-body.rotation.x)
   const comparing=referenceYaw!==undefined,long=model==='growth'
   const offset=comparing?(long?3.65:2.95):0
-  cars[0].shadow.lift(body.position.y)
+  // Show the camera the underside, whichever side of the car it is on.
+  if(!flip)flipSide=Math.sin(yaw)<=0?1:-1
+  let lift=0
+  if(flip){
+    // Measure the car upright and facing forward.
+    root.position.set(0,0,0)
+    root.rotation.set(0,0,0)
+    root.updateMatrixWorld(true)
+    flipBounds.makeEmpty()
+    for(const part of [cars[0].visual.root,...cars[0].wheels])if(part?.visible)flipBounds.expandByObject(part)
+    flipBounds.getSize(flipSize)
+    const pose=flipPose(flip,flipSide,flipSize.x,flipSize.y)
+    lift=pose.lift
+    chassis.position.set(pose.x,pose.y,0)
+    chassis.rotation.z=pose.roll
+    // The shadow belongs to the chassis, so undo the roll to leave it on the floor.
+    ground.rotation.z=-pose.roll
+    ground.position.set(-pose.x,-pose.y,0).applyAxisAngle(new T.Vector3(0,0,1),-pose.roll)
+  }
+  cars[0].shadow.lift(body.position.y+lift)
   if(comparing)prepareReference()
   reference.visible=referenceDeck.visible=comparing
   reference.position.x=referenceDeck.position.x=-offset
@@ -429,7 +459,7 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   // Fit narrow viewports optically so the car stays in front of the studio fog.
   const fit=comparing?(long ? .70 : 1)*Math.min(1,studioCamera.aspect/2.05)
     :(long?.52:1)*Math.min(1,studioCamera.aspect/1.18)*(1-.07*dash)
-  studioCamera.zoom=zoom*fit
+  studioCamera.zoom=zoom*fit*(1-.22*Math.sin(Math.PI*flip))
   studioCamera.updateProjectionMatrix()
   if(comparing){
     studioCamera.position.set(0,4.8,10)
@@ -438,10 +468,15 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
     studioCamera.position.set(0,3.7,7.5)
     studioCamera.lookAt(0,long?1.7:aim,0)
   }
+  // Rise with the roll, so the whole car stays in view.
+  studioCamera.position.y+=.6*lift
   renderer.setViewport(left,innerHeight-top-height,width,height)
   studio.add(root)
   renderer.render(studio,studioCamera)
   scene.add(root)
+  // Races draw the same car, so leave its shadow where they expect it.
+  ground.position.set(0,0,0)
+  ground.rotation.set(0,0,0)
   renderer.setViewport(0,0,innerWidth,innerHeight)
 }
 // Capture just the WebGL turntable, without the player's UI or desktop.
