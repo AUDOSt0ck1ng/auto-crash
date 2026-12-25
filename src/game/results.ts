@@ -9,6 +9,8 @@ import {teamResult} from '../history/history'
 import type {StartRace} from './raceController'
 import {exportDialog,recordName,recordText,redoDialog} from '../history/exportDialog'
 import {favoriteButton} from '../history/historyDialog'
+import {simulator} from '../../rulesets/index.ts'
+import {reportFor,type Report} from './incidentReport'
 
 export function showResults(record:RaceRecord,save:boolean,table:string,start:StartRace,leave:()=>void,caster?:Broadcast,room=false){
   const saved=save && saveHistory(pushRecord(loadHistory(),record)),replayed=!save
@@ -16,6 +18,7 @@ export function showResults(record:RaceRecord,save:boolean,table:string,start:St
   const lineup=lineupOf(record)
   const title=teams?teamResult(record,'獲勝　',' : '):'最終排名'
   main.innerHTML=`<section class="results${teams?' pack':''}"><strong>${title}</strong>${teams?.tied?'<small>同分，先衝線者勝</small>':''}${table}
+    <section class="crashReport" aria-label="肇事報告" aria-busy="true"><strong>肇事報告</strong><p class="pending">鑑識人員趕往現場中…</p></section>
     <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replayed?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
     <div class="resultActions"><button id="replay">重播此場</button><button id="exportRecord">匯出</button></div>
     <button class="go">${room?'回房間再來一場':'重新開始'}</button></section>`
@@ -50,5 +53,42 @@ export function showResults(record:RaceRecord,save:boolean,table:string,start:St
     main.querySelector('.resultActions')!.append(button,redo)
   }
   main.querySelector<HTMLButtonElement>('.results .go')!.onclick=leave
+  fillReport(main.querySelector<HTMLElement>('.results .crashReport')!,record,lineup.names,lineup.me)
   main.querySelector('.results')!.append(soundButton)
+}
+
+// The report re-runs the race, so it comes in after the page is drawn. A page left meanwhile is not touched.
+function fillReport(section:HTMLElement,record:RaceRecord,names:string[],me:number){
+  setTimeout(async()=>{
+    try{
+      const sim=await simulator(record.config.version)
+      if(!section.isConnected)return
+      drawReport(section,reportFor(sim,record.config,names,me),names)
+    }catch{
+      section.remove()
+    }
+  },50)
+}
+// Each entry keeps its race time in data-t, for the replay to seek to.
+function drawReport(section:HTMLElement,report:Report,names:string[]){
+  const title=document.createElement('strong')
+  title.textContent=`肇事報告 · ${names[report.carId]??''}`
+  const list=document.createElement('ol')
+  for(const entry of report.entries){
+    const item=document.createElement('li')
+    item.dataset.t=String(entry.t)
+    item.dataset.kind=entry.kind
+    const time=document.createElement('time')
+    time.textContent=entry.stamp
+    item.append(time,` — ${entry.text}`)
+    list.append(item)
+  }
+  const lines=[report.clean,report.tip].filter(Boolean).map((text,i)=>{
+    const p=document.createElement('p')
+    p.className=i || !report.clean?'tip':'clean'
+    p.textContent=text!
+    return p
+  })
+  section.replaceChildren(title,...(report.entries.length?[list]:[]),...lines)
+  section.removeAttribute('aria-busy')
 }

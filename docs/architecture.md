@@ -11,6 +11,7 @@
 | 開始畫面、連線房間 | [room](../src/room/) 中的 session.ts（流程）、roomScreen.ts（畫面）、connection.ts（連線）和 room.ts（規則） |
 | 賽道、車體、攝影機與視覺特效 | [rendering](../src/rendering/) 中的 scene.ts、forest.ts 和各車體模型 |
 | 比賽結算、回放時間軸 | [results.ts](../src/game/results.ts) 和 [timeline.ts](../src/game/timeline.ts) |
+| 肇事報告（事件偵測、原因規則、報告模板） | [incidents.ts](../src/game/incidents.ts) 和 [incidentReport.ts](../src/game/incidentReport.ts) |
 | 紀錄、收藏、匯入匯出 | [history](../src/history/) 中的 historyDialog.ts、favorites.ts 和 exportDialog.ts |
 | 主播設定、頭像、配音播放 | [commentary](../src/commentary/) 中的 casterDialog.ts、casterEditor.ts 和 broadcast.ts |
 | 背景音樂、音效、語音混音 | [sound.ts](../src/audio/sound.ts) |
