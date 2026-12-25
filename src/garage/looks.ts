@@ -20,6 +20,8 @@ export type Template={readonly body:Body,readonly paintable:readonly Zone[],read
 export type ShellPart={
   sides?:number
   smoothSides?:number
+  // Below 1 the part is see-through, like a glass canopy.
+  opacity?:number
   outline?:[number,number][]
   motion?:{kind:'wheel',radius:number}|{kind:'track',radius:number,halfLength:number,count:number}
     |{kind:'hinge',pivot:[number,number,number],axis:'x'|'y'|'z',angle:number}
@@ -27,12 +29,15 @@ export type ShellPart={
   at:[number,number,number],rotate:[number,number,number],mirror:boolean,
   rings:[number,number,number,number,Zone|'black'|'white'][]
 }
+// Smoke that trails from a pipe while the car moves. A mirrored one has a second pipe across the middle.
+export type Smoke={position:[number,number,number],mirror?:boolean,scale?:number}
 export type Skin=Template & {
   readonly rider?:import('./riders.ts').Seat
   readonly shell?:ShellPart[]
   // What each skill looks like on top of its usual effects, chosen separately. See chargeFx.ts.
   readonly dashEffect?:'charge'
   readonly warpEffect?:'charge'
+  readonly smoke?:Smoke
   readonly id:string,readonly model:Model,readonly name:string
   readonly author?:string,readonly description?:string
 }

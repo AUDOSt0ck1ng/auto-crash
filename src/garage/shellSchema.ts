@@ -1,7 +1,7 @@
 import type {Skin,ShellPart} from './looks.ts'
 
 export type ShellReference={ref:string}&Partial<Pick<ShellPart,'at'|'rotate'|'mirror'>>
-type CustomPart=Pick<ShellPart,'at'|'rotate'|'mirror'|'rings'|'sides'>&{
+type CustomPart=Pick<ShellPart,'at'|'rotate'|'mirror'|'rings'|'sides'|'opacity'>&{
   partId?:string
   motion?:Exclude<ShellPart['motion'],{kind:'couplingRod'}>
 }
@@ -27,10 +27,11 @@ export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']
         throw Error('模型部件引用無效')
       part={...base,...entry}
     }
-    const {at,rotate,mirror,rings,sides}=part
+    const {at,rotate,mirror,rings,sides,opacity}=part
     if(!vector(at)||!vector(rotate)||typeof mirror!=='boolean'||
       !Array.isArray(rings)||rings.length<3||rings.length>48)throw Error('模型部件格式錯誤')
     if(sides!==undefined && (!Number.isInteger(sides)||sides<3||sides>16))throw Error('模型截面邊數無效')
+    if(opacity!==undefined && !(bounded(opacity)&&opacity>=.05&&opacity<1))throw Error('模型透明度無效')
     for(const ring of rings){
       if(!Array.isArray(ring)||ring.length!==5||!ring.slice(0,4).every(bounded)||
         ring[2]<0||ring[3]<0||![...zones,'black','white'].includes(ring[4]))throw Error('模型截面格式錯誤')
@@ -53,7 +54,7 @@ export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']
     }
     const parsed:ShellPart={at:[...at],rotate:[...rotate],mirror,
       rings:rings.map((ring:ShellPart['rings'][number])=>[...ring]),
-      ...(motion?{motion}:{}),...(sides===undefined?{}:{sides})}
+      ...(motion?{motion}:{}),...(sides===undefined?{}:{sides}),...(opacity===undefined?{}:{opacity})}
     if(partId!==undefined)parts.set(partId,parsed)
     return parsed
   })

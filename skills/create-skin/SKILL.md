@@ -38,6 +38,7 @@ node skills/create-skin/scripts/skin.mjs new agile midnight-lime "午夜青檸"
 - `shell` 為 1～32 個部件的陣列。`at` 為 XYZ 位移，`rotate` 為 XYZ 弧度，`mirror: true` 會沿 X 軸左右成對生成。
 - 每個部件有 3～48 個截面，依序填入高度、中心 Z、X 半徑、Z 半徑、色區。幾何數值的絕對值不得超過 4，半徑不得為負。首尾半徑歸零可收口。
 - 部件可加 `sides`（整數 3～16）製作稜角分明的多邊形截面，省略時為平滑橢圓。
+- 部件可加 `opacity`（0.05 以上、小於 1）做成半透明玻璃，例如座艙罩，省略時不透明。玻璃建議 0.2～0.35。罩子裡的動物要留空間，尾巴和耳朵不可穿出。
 - 可選色區見 `zoneLabels`，同步更新 `paintable` 與 `defaults`。截面另可使用固定的 `black`、`white`。檢查接縫、穿插、方向與輪胎位置。
 
 ## 3. 驗證與交付
@@ -65,6 +66,10 @@ node skills/create-skin/scripts/skin.mjs check example/agile/midnight-lime/midni
 ### 選配技能特效
 
 在車頭匯聚白紫色能量，並有電漿流過車身。兩個技能分開設定，可只選一個：頂層欄位 `"dashEffect":"charge"` 用於衝刺，`"warpEffect":"charge"` 用於亞空間跳躍，隨蓄力增強，跳躍後消散。目前只有 `charge` 一種，省略時維持該技能原本的畫面。適合主題需要時才加。
+
+### 選配冒煙
+
+頂層欄位 `"smoke":{"position":[0.34,0.52,-1.02],"mirror":true,"scale":1}` 讓車在行駛時從排氣管冒煙，煙往後上方飄散並淡出，停車時不冒。`position` 是管口在車身座標的位置，每軸 −4～4。`mirror: true` 時左右各一道，`scale` 為 0.2～3，兩者可省略。煙的顏色固定。
 
 ### 選配動物駕駛
 
