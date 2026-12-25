@@ -18,7 +18,11 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 .zones small{font:12px monospace;margin-top:3px}
 .palette details{margin:16px 0;color:var(--info);font-size:14px}
 .palette summary{cursor:pointer}
-.palette textarea{width:100%;height:120px;display:block;background:var(--card);color:var(--text);padding:9px;border:var(--btn-edge);border-radius:8px;margin:10px 0}
+/* Every field in the panel looks alike. Rules further down only place them. */
+.palette :where(input:not([type=color],[type=range],[type=file]),select,textarea){min-width:0;padding:8px 10px;background:var(--card);color:var(--text);border:var(--btn-edge);border-radius:var(--radius-sm);font:inherit}
+.palette :where(select){display:flex;align-items:center;justify-content:space-between;min-height:40px;cursor:pointer}
+.palette select::picker-icon{flex:none;margin-left:auto}
+.palette textarea{width:100%;height:120px;display:block;margin:10px 0}
 .palette [role=status]{color:var(--warn);margin-bottom:8px}
 .palette #savePaint{font-size:17px;padding:11px}
 @media(max-width:700px) and (orientation:portrait){
@@ -58,8 +62,7 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 .catalog .views{margin-bottom:14px}
 .communityBar #browseWorks{padding:6px 12px}
 .looks{margin:0 0 10px}
-.looks select{display:flex;align-items:center;justify-content:space-between;width:100%;min-width:0;min-height:40px;margin:4px 0 12px;padding:7px 10px;background:var(--card);color:var(--text);border:var(--btn-edge);border-radius:var(--radius-sm);font:inherit;cursor:pointer}
-.looks select::picker-icon{flex:none;margin-left:auto}
+.looks select{width:100%;margin:4px 0 12px}
 .looks p:empty,.catalog>[role=status]:empty{display:none}
 .looks p{margin:0 0 8px}
 .looks small,.catalog>[role=status]{display:block;line-height:1.6}
@@ -110,12 +113,12 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 .collection:has(.carShelf:not([hidden])){display:flex;flex-direction:column;flex:1 1 auto;min-height:128px;margin:0 0 8px}
 .collection:has(.carShelf:not([hidden]))>:not(.carShelf){flex-shrink:0}
 .variantName{display:block;margin:16px 0;font-size:14px}
-.variantName input{display:block;width:100%;margin-top:6px;padding:9px;background:var(--card);border:var(--btn-edge);color:var(--text);font:inherit}
+.variantName input{display:block;width:100%;margin-top:6px}
 .carShelf{display:grid;align-content:start;grid-auto-rows:max-content;gap:6px;min-height:72px;overflow:auto;font-size:14px;color:var(--muted);padding-bottom:10px}
 .carShelf button{text-align:left;overflow-wrap:anywhere;color:var(--text)}
 .carShelf button:before{content:"";float:left;width:34px;height:34px;margin:3px 12px 0 0;border-radius:50%;border:1px solid var(--line);background:linear-gradient(125deg,var(--body) 65%,var(--rim) 65%)}
-.collection label{display:block;font-size:13px;margin:8px 0}
-.collection input:not([type=file]),.collection textarea{display:block;background:var(--card);color:var(--text);width:100%;border:var(--btn-edge);padding:8px;margin:4px 0;height:auto;font:inherit}
+.collection label,.cardRider{display:block;font-size:13px;margin:8px 0}
+.collection input:not([type=file]),.collection textarea{display:block;width:100%;margin:4px 0;height:auto}
 .collection .paintRow{margin-top:8px}
 @media(max-width:970px){
 .fleet button{padding:7px;font-size:13px}
@@ -247,11 +250,14 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 .seatEditor label{display:flex;align-items:center;gap:10px;margin:4px 0;white-space:nowrap}
 .seatEditor [hidden]{display:none!important}
 .seatEditor :is(input,select){min-width:0;width:auto;flex:1;margin:0}
-.seatEditor input[type=number]{flex:0 0 5.6em;padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums}
+.seatEditor .seatRanges input[type=number]{flex:0 0 5.6em;width:5.6em;margin:0;padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield}
+.seatRanges input::-webkit-inner-spin-button{display:none}
+.seatEditor .seatRanges input[type=range]{width:auto;margin:0;--thumb:16px;--track:color-mix(in srgb,var(--text) 22%,transparent)}
 .seatPair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .seatReset{margin-top:6px;padding:4px 10px;font-size:13px}
 
-.crew{margin:4px 0 14px}
+.crew{margin:4px 0 14px;font-size:14px}
+.palette :is(.seatEditor label,.crewAnimal){color:var(--muted)}
 #crewTitle{font-size:14px;line-height:1.8;color:var(--muted)}
 .palette .crew details{margin:0 0 8px;border:var(--btn-edge);border-radius:var(--radius-sm);background:var(--card);color:var(--text)}
 .palette .crew details[open]{border-color:var(--accent)}
