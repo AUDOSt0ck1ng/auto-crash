@@ -1,5 +1,5 @@
 // 白色長毛狗: shaggy cream coat, dark folded ears, tongue out and a watch on the collar.
-// Run with: node tools/pets/einstein.mjs
+// Run with: node tools/pets/shaggy-dog.mjs
 import * as T from 'three'
 import {ball,chunk,clip,cube,hull,mirror,paint,tint,writePet} from './kit.mjs'
 
@@ -47,7 +47,7 @@ const watch=[
   paint(disc(.15,.07).translate(0,.1,.68),'mist',{crease:40}),paint(disc(.115,.03).translate(0,.1,.72),'ink',{crease:40}),
   ...[-.05,0,.05].map(x=>paint(new T.BoxGeometry(.032,.07,.02).translate(x,.1,.733),'orange',{crease:20}))]
 
-writePet('einstein',{
+writePet('shaggy-dog',{
   body:[
     tint(cube(),'ivory',0,1.25),...coat,...both(paint(ear,'bark',{low:.6,high:1.3,crease:70})),
     paint(muzzle,'white',{low:.1}),...beard,paint(mouth,'red'),paint(tongue,'pink'),paint(nose,'ink'),
