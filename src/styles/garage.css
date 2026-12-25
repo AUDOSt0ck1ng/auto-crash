@@ -21,6 +21,10 @@ footer #sound .icon{width:16px;height:16px}
 .themes small{grid-column:1/-1;font-size:12px}
 .themes button{padding:7px 0;font-size:13px;white-space:nowrap;box-shadow:none}
 .themes button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.toggleRow{border-top:var(--edge);margin-top:4px;padding:10px 4px 4px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.toggleRow small{font-size:12px}
+.toggleRow button{padding:7px 14px;font-size:13px;box-shadow:none}
+.toggleRow button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .dock{width:min(920px,100%);margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .dockRow{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 #carCard{width:min(300px,62%);overflow:hidden;pointer-events:auto}
