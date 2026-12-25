@@ -54,6 +54,7 @@ footer #sound .icon{width:16px;height:16px}
 #partCompare .better{color:var(--good)}
 #partCompare .worse{color:var(--bad)}
 #partCompare .compareTitle{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;font-weight:700}
+#partCompare .turboNote{margin-left:0;white-space:normal;text-align:left}
 #partCompare .noSkill{color:var(--info)}
 #paint{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-top:var(--edge);border-radius:0;box-shadow:none;background:none;font-size:14px}
 #paint:hover{background:var(--card)}

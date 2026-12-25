@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {compareCar,comparisonHtml,noSkillBonus} from '../src/garage/partCompare.ts'
-import {models,parts,resolveCar,rollPart} from '../src/game/vehicles.ts'
+import {models,parts,resolveCar,rollPart,turbo} from '../src/game/vehicles.ts'
 import {solo,equipmentSeed} from '../src/game/race.ts'
 import {chaosConfig} from '../src/game/chaos.ts'
 import {formatLoss} from '../src/garage/looks.ts'
@@ -12,7 +12,7 @@ test('after values are what the ruleset resolves for the car, with the right per
   for(const model of ['standard','duck','agile','jeep','motorcycle'])for(const seed of [1,19,123456789])for(let part=0;part<parts.length;part++){
     const car={model,tuning:{},part,partSeed:equipmentSeed(seed,0)}
     const spec=resolveCar(car),base=models[model],rows=Object.fromEntries(compareCar(car).map(r=>[r.key,r]))
-    assert.deepEqual(Object.values(rows).map(r=>r.label),['極速','加速/馬力','彎速','煞車','變道損失','側擦損失','胎耗'])
+    assert.deepEqual(Object.values(rows).map(r=>r.label),[...parts[part].stat==='boost'?['出彎動力','直道極速']:[],'極速','加速/馬力','彎速','煞車','變道損失','側擦損失','胎耗'])
     for(const key of ['top','power','turn','brake','lanePenalty','sideLoss']){
       assert.equal(rows[key].before,base[key])
       assert.equal(rows[key].after,spec[key])
@@ -59,6 +59,18 @@ test('a duck loses nothing to side scrapes, before or after',()=>{
   const rows=Object.fromEntries(compareCar({model:'duck',tuning:{},part:0,partSeed:3}).map(r=>[r.key,r]))
   assert.equal(rows.sideLoss.pct,0)
   assert.equal(rows.sideLoss.change,'same')
+})
+
+test('the turbo shows what it does out of a bend, and for how long',()=>{
+  const car={model:'standard',tuning:{},part:4,partSeed:3}
+  const spec=resolveCar(car),list=compareCar(car),rows=Object.fromEntries(list.map(r=>[r.key,r]))
+  assert.equal(rows.boostPower.after,spec.power*spec.boost)
+  assert.equal(rows.boostPower.pct,spec.equipment.bonus)
+  assert.equal(rows.boostPower.change,'better')
+  assert.equal(rows.boostTop.pct,turbo.topPct)
+  assert.equal(rows.top.change,'same')
+  assert.ok(comparisonHtml(list,true).includes(`出彎後 ${turbo.seconds} 秒`))
+  assert.doesNotMatch(comparisonHtml(compareCar({...car,part:0}),true),/出彎/)
 })
 
 test('the no-skill note follows the race config',()=>{
