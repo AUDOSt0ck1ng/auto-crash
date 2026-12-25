@@ -8,7 +8,7 @@ const ease=(v:number,from:number,to:number)=>{
 }
 // Radial blur at the edges of the chase view, 0 to 1. Tune these after looking at screenshots.
 export const blurFrom=14 // m/s where the edges start to blur
-export const blurCruise=.6 // blur at top speed without a dash; a full dash always reaches 1
+export const blurCruise=.8 // blur at top speed without a dash; a full dash always reaches 1
 export const vignetteMax=.3 // darkening of the corners at full blur, kept faint
 // dash is the strength of a dash or rush, 0 to 1. gentle is for players who asked for less motion.
 export function chaseFeel(v:number,dash:number,gentle=false){

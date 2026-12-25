@@ -3,7 +3,7 @@ import * as T from 'three'
 // Inside this share of the way from the centre to a corner the picture stays sharp.
 export const clearRadius=.3
 // At full blur the edge samples reach this far back towards the centre.
-export const reach=.075
+export const reach=.11
 const taps=10
 
 // Draws the scene as usual, then copies the finished picture and draws it back over the canvas with
