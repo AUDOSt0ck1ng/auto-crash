@@ -84,6 +84,16 @@ function loft(parts:ShellPart[],fixed:boolean){
   return {acquire,users:0}
 }
 
+// Glass shows its outline and the light it reflects, however see-through the middle is.
+function shine(shader:T.WebGLProgramParametersWithUniforms){
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float edge=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+    float gleam=max(max(reflectedLight.directSpecular.r,reflectedLight.directSpecular.g),reflectedLight.directSpecular.b);
+    diffuseColor.a=min(1.,diffuseColor.a+.45*edge+min(.7,gleam));
+    outgoingLight+=.25*edge;
+    #include <opaque_fragment>`)
+}
+
 // Only live geometries are retained. Pose and motion live on each mesh.
 const cache=new Map<string,ReturnType<typeof loft>>()
 function piece(definition:ShellPart[]|ShellPart,count?:number,opacity?:number){
@@ -99,7 +109,7 @@ function piece(definition:ShellPart[]|ShellPart,count?:number,opacity?:number){
   const retained=shared
   let current=retained.acquire()
   const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.46,
-    ...(opacity!==undefined&&{transparent:true,opacity,depthWrite:false,roughness:.12})})
+    ...(opacity!==undefined&&{transparent:true,opacity,depthWrite:false,roughness:.2,onBeforeCompile:shine})})
   const mesh=count!==undefined?new T.InstancedMesh(current.geometry,material,count):new T.Mesh(current.geometry,material)
   function repaint(palette:Paint['colors']){
     const next=retained.acquire(palette)
