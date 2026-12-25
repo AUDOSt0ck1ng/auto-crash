@@ -9,7 +9,7 @@ import {names as stock} from '../game/lineup'
 
 // The acceleration pads of chaos races, and the plate over every car: its team in chaos races, and its
 // driver whenever several people take part. Also hands on to the die and to the signs of cars in the pits.
-type Pose=(d:number,x:number)=>{pos:T.Vector3,yaw:number}
+type Pose=(d:number,x:number)=>{pos:T.Vector3,yaw:number,pitch:number}
 
 // Arrows along the road, running forwards.
 function arrows(){
@@ -97,11 +97,11 @@ export function chaosScene(scene:T.Scene){
       if(!group.visible)return
       const pads=race.pads??[]
       pads.forEach((pad,i)=>{
-        const board=boards[i]??=createBoard(),{pos,yaw}=pose(pad.d,pad.x)
+        const board=boards[i]??=createBoard(),{pos,yaw,pitch}=pose(pad.d,pad.x)
         board.position.copy(pos)
         // Above the asphalt and its lane lines, or the overview hides it.
         board.position.y+=.08
-        board.rotation.y=yaw
+        board.rotation.set(-pitch,yaw,0,'YXZ')
       })
       if(face)face.map!.offset.y=-(race.tick/hz*1.5)%1
       boards.forEach((board,i)=>{board.visible=i<pads.length})

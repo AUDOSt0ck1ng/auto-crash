@@ -282,6 +282,13 @@ async function chaos(look,name){
   await host.click('#editRace')
   await host.click('[data-value=chaos]')
   await host.waitForFunction(()=>globalThis.document.querySelector('.raceSettings [data-value=chaos]').getAttribute('aria-pressed')==='true')
+  // Each circuit brings its own lap count, and the night market is not open to chaos races.
+  assert.ok(await host.isDisabled('.raceSettings [data-value=night-market-c]'))
+  for(const [track,laps] of [['industrial-a','3'],['forest','10']]){
+    await host.click(`.raceSettings [data-value=${track}]`)
+    await host.waitForFunction(([track,laps])=>globalThis.document.querySelector(`.raceSettings [data-value=${track}]`).getAttribute('aria-pressed')==='true' &&
+      globalThis.document.querySelector('.raceSettings #lapCount').value===laps,[track,laps])
+  }
   await host.fill('#lapCount','1')
   await host.press('#lapCount','Tab')
   await tidy(host,`${name} settings`)

@@ -59,7 +59,7 @@ test('nobody is hit in the first three seconds, then the bumping starts',()=>{
 test('invalid chaos settings are refused',()=>{
   const bad=change=>{const c=setup();change(c);return ()=>new Race(c)}
   assert.throws(bad(c=>{c.cars.length=4;c.grid=[0,1,2,3]}),RangeError)
-  assert.throws(bad(c=>{c.track='industrial-a'}),RangeError)
+  assert.throws(bad(c=>{c.track='night-market-c'}),RangeError)
   assert.throws(bad(c=>{c.cars[5].skill='dash'}),RangeError)
   assert.throws(bad(c=>{c.mode='other'}),RangeError)
   assert.throws(()=>new Race({...setup(),mode:undefined}),RangeError)

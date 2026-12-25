@@ -1,8 +1,9 @@
 import {hz,random,type Race} from './race.ts'
-import {knock} from './bumper.ts'
+import {knock,walls} from './bumper.ts'
 import {launch} from './flight.ts'
 import {veer} from './dash.ts'
-import {teamOf} from './chaosSetup.ts'
+import {teamOf,type ChaosTrack} from './chaosSetup.ts'
+import {radius} from './track.ts'
 
 type Car=Race['cars'][number]
 // Forced acceleration. A car that touches a pad rushes on for the race's `rush` seconds without steering or brakes, so it
@@ -25,8 +26,21 @@ export const padRules={accel:80,
 export type Pad=Readonly<{d:number,x:number}>
 // One early on the back straight and one ahead of each bend, then more in the other lanes. A race uses the first few. From 100 m on, a blast with a full chain of
 // landings never reaches back over the line.
-export const forestPads:readonly Pad[]=[{d:262,x:-1.6},{d:100,x:1.6},{d:345,x:1.6},
+const forestPads:readonly Pad[]=[{d:262,x:-1.6},{d:100,x:1.6},{d:345,x:1.6},
   {d:300,x:4.8},{d:125,x:-4.8},{d:325,x:-4.8},{d:253,x:4.8},{d:365,x:-1.6}]
+// The harbour lap is more than three times as long, so it gets three pads for every one in the forest: on the bridge, the
+// straights and both branches, some with room to rush and some right ahead of a bend.
+const harbourPads:readonly Pad[]=[{d:1095,x:-1.6},{d:705,x:1.6},{d:1512,x:-1.6},
+  {d:345,x:-1.6},{d:1330,x:1.6},{d:1225,x:1.6},
+  {d:268,x:1.6},{d:1465,x:4.8},{d:930,x:-1.6},
+  {d:1145,x:-4.8},{d:675,x:-4.8},{d:110,x:1.6},
+  {d:1385,x:-4.8},{d:430,x:4.8},{d:1010,x:1.6},
+  {d:175,x:-4.8},{d:690,x:4.8},{d:1500,x:4.8},
+  {d:1195,x:4.8},{d:388,x:-4.8},{d:575,x:-1.6},
+  {d:1345,x:-1.6},{d:735,x:-1.6},{d:1480,x:-4.8}]
+export const padSets:Record<ChaosTrack,number>={forest:1,'industrial-a':3}
+const circuitPads:Record<ChaosTrack,readonly Pad[]>={forest:forestPads,'industrial-a':harbourPads}
+export const padsOn=(track:ChaosTrack,count:number)=>circuitPads[track].slice(0,count*padSets[track])
 
 // Straight on at full tilt, from a pad or a charged dash.
 export function startRush(c:Car,race:Race){
@@ -69,19 +83,23 @@ export function rush(c:Car,race:Race){
   c.drifting=c.curve
   // A hunting car holds on through the bend.
   const slides=c.curve && !(c.lunge && c.prey>=0)
-  c.v=c.target=slides?c.v-scrub/hz:Math.max(c.v,Math.min(topSpeed(race),c.v+accel/hz))
+  // Open bends ask less of a drift than the tight ones of the forest.
+  const sharp=slides?Math.min(1,radius/race.course.bend(c.d,c.x).radius):0
+  c.v=c.target=slides?c.v-sharp*scrub/hz:Math.max(c.v,Math.min(topSpeed(race),c.v+accel/hz))
   if(c.lunge)veer(c,race)
+  const [low,high]=walls(c,race)
   if(slides){
-    const outward=race.course.outward(c.d,c.x),room=c.edge-padRules.margin-outward*c.x
-    c.x+=outward*slideOut(c,race)*(c.wild?1:Math.min(1,Math.max(0,room/padRules.ease)))/hz
+    const outward=race.course.outward(c.d,c.x),room=(outward>0?high:-low)-padRules.margin-outward*c.x
+    c.x+=outward*sharp*slideOut(c,race)*(c.wild?1:Math.min(1,Math.max(0,room/padRules.ease)))/hz
   }
-  if(Math.abs(c.x)>=c.edge){
-    c.x=Math.sign(c.x)*c.edge
+  if(Math.abs(c.x)>=c.edge || c.x<low || c.x>high){
+    const side=c.x<=low?-1:1
+    c.x=side<0?low:high
     c.v*=wallKeep
     c.walls++
     c.wallTick=race.tick
     c.rocket=0
-    c.sideSpeed=-Math.sign(c.x)*wallSpeed
+    c.sideSpeed=-side*wallSpeed
     knock(c,false,wallToss,race.tuning.daze)
     c.flat='wall'
   }

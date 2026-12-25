@@ -1,5 +1,5 @@
 import {Race,solo,laps as raceLaps,maxLaps} from '../game/race'
-import {chaosConfig,chaosLaps,changedTuning,fullTuning} from '../game/chaos'
+import {chaosConfig,chaosTrack,chaosTracks,isChaosTrack,changedTuning,fullTuning} from '../game/chaos'
 import {rollPart} from '../game/vehicles'
 import {modelIds} from '../game/modelIds'
 import {cityIds,cityTracks,type TrackId} from '../game/cityTracks'
@@ -341,7 +341,7 @@ export class RoomScreen{
   private info(me:MemberView){
     const {view}=this,{settings,race}=view,chaos=chaosRoom(view)
     const cars=chaos?'惡搞 4v4':`競速・${Math.max(settings.cars,joined(view.members).length)} 台`
-    this.fill('.raceInfo',`${ui.pin}<span class="what"><b>${trackName(chaos?'forest':settings.track)}</b><small>${cars}・${settings.laps} 圈${chaos && settings.chaos?'・自訂':''}</small></span>`+
+    this.fill('.raceInfo',`${ui.pin}<span class="what"><b>${trackName(chaos?chaosTrack(settings.track):settings.track)}</b><small>${cars}・${settings.laps} 圈${chaos && settings.chaos?'・自訂':''}</small></span>`+
       (this.hosting?'<button id="editRace" aria-haspopup="dialog">更改</button>':'<small>房主設定</small>'))
     const edit=main.querySelector<HTMLButtonElement>('#editRace')
     if(edit){
@@ -461,8 +461,9 @@ export class RoomScreen{
       const button=(e.target as Element).closest<HTMLButtonElement>('[data-key]')
       if(!button)return
       const {key,value}=button.dataset
-      if(key==='mode' && value!==this.view.settings.mode)send({mode:value as Settings['mode'],laps:value==='chaos'?chaosLaps:raceLaps})
-      if(key==='track')send({track:value as Settings['track']})
+      if(key==='mode' && value!==this.view.settings.mode)send({mode:value as Settings['mode'],laps:value==='chaos'?chaosTracks[chaosTrack(this.view.settings.track)].laps:raceLaps})
+      if(key==='track' && value!==this.view.settings.track)
+        send({track:value as Settings['track'],...chaosRoom(this.view)?{laps:chaosTracks[chaosTrack(value)].laps}:{}})
       if(key==='cars')send({cars:Number(value)})
     }
     const laps=dialog.querySelector<HTMLInputElement>('#lapCount')!
@@ -479,8 +480,8 @@ export class RoomScreen{
     const dialog=this.settings!,{settings,members}=this.view,chaos=settings.mode==='chaos'
     dialog.querySelectorAll<HTMLButtonElement>('[data-key]').forEach(button=>{
       const {key,value}=button.dataset
-      button.setAttribute('aria-pressed',String(String(chaos && key==='track'?'forest':settings[key as 'mode'])===value))
-      if(key==='track')button.disabled=chaos && value!=='forest'
+      button.setAttribute('aria-pressed',String(String(chaos && key==='track'?chaosTrack(settings.track):settings[key as 'mode'])===value))
+      if(key==='track')button.disabled=chaos && !isChaosTrack(value!)
       // Every player gets a car, whatever the count says.
       if(key==='cars')button.disabled=Number(value)<joined(members).length
     })

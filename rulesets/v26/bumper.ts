@@ -75,6 +75,12 @@ export function bumpSide(inner:Car,outer:Car,closing:number,race:Race){
   knock(inner,false,left,daze)
   knock(outer,false,right,daze)
 }
+// How far to either side a car can go: the edges of the road, or of its own branch where the road divides.
+export function walls(c:Car,race:Race):[number,number]{
+  if(!race.course.split(c.d))return [-c.edge,c.edge]
+  const inner=c.box.width/2
+  return (c.branch||Math.sign(c.x)||1)>0?[inner,c.edge]:[-c.edge,-inner]
+}
 export function calm(race:Race){return race.chaos && race.tick<race.tuning.calm*hz}
 export function coasting(c:Car){return c.knock>0||c.air>0||c.rocket>0}
 // Moves a thrown car. It follows the road but cannot steer, brake or pit.
@@ -85,9 +91,11 @@ export function coast(c:Car,race:Race){
   if(c.air)return fly(c,race)
   if(c.rocket)return rush(c,race)
   c.x+=c.sideSpeed/hz
-  if(Math.abs(c.x)>c.edge){
-    c.x=Math.sign(c.x)*c.edge
-    if(c.sideSpeed*c.x>0){
+  const [low,high]=walls(c,race)
+  if(c.x<low || c.x>high){
+    const side=c.x<low?-1:1
+    c.x=side<0?low:high
+    if(c.sideSpeed*side>0){
       c.sideSpeed*=-(c.flat==='wall'?ricochetBounce:wallBounce)
       c.v*=wallKeep
       c.walls++
