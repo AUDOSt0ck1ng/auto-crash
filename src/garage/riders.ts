@@ -27,6 +27,7 @@ export const riders={
   'jackalope':'鹿角兔',
   'koala':'無尾熊',
   'lion':'獅子',
+  'malayan-night-heron':'黑冠麻鷺',
   'mallard':'綠頭鴨',
   'monkey':'猴子',
   'mouse':'老鼠',
