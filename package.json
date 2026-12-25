@@ -24,7 +24,8 @@
     "test:room": "node tests/room-server.mjs",
     "test:rooms": "node tests/rooms-browser.mjs",
     "bench:vehicles": "node tools/bench-vehicles.mjs",
-    "test:vehicles": "node tests/vehicle-rendering.mjs"
+    "test:vehicles": "node tests/vehicle-rendering.mjs",
+    "shots:impact": "node tests/impact-browser.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",

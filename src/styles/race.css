@@ -103,3 +103,6 @@ main:has(#countdown) aside{visibility:hidden}
 .results .seed{display:block;margin-top:10px}
 .resultActions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .resultActions button{padding-inline:6px;white-space:nowrap}
+/* The flash of a hard crash, over the picture and under everything else. */
+.impactFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+.impactFlash[hidden]{display:none}

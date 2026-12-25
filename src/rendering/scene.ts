@@ -18,18 +18,20 @@ import {forestCourse,type Course} from '../../rulesets/v26/course'
 import {cityTracks,type TrackId} from '../game/cityTracks'
 import {buildMap} from './maps'
 import {chaosScene} from './chaosScene'
-import {airHeight,shake,tumble,stamp} from './hitPose.ts'
+import {airHeight,tumble,stamp} from './hitPose.ts'
 import {demoClock,flipPose} from './flipPose.ts'
 import {chaseFeel,surge,windStreaks,vignetteMax,clearRadius} from './speedFeel.ts'
 import {speedBlurPass} from './speedBlur.ts'
 import {speedBlur} from '../ui/speedBlur.ts'
+import {impactFx,chaseShake} from './impactFx.ts'
+import {impactFx as impactOn} from '../ui/impactSetting'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
 export const stockColors:readonly string[]=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
 // The body colour each car wears now.
 export const colors=[...stockColors]
 const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,antialias:true})
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(54,1,.08,600)
-const drawSpeedLines=speedLines(scene),drawWind=windStreaks(scene)
+const drawSpeedLines=speedLines(scene),drawWind=windStreaks(scene),impact=impactFx(scene)
 const lessMotion=matchMedia('(prefers-reduced-motion:reduce)')
 const drawBlurred=speedBlurPass(renderer)
 // The chase view's edge blur as shown, easing towards what the speed asks for.
@@ -635,6 +637,9 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     cars[i].rider.move(distance,body.rotation.z,-body.rotation.x,worn[i]?.model===c.model)
   })
   chaos.update(race,pose,cars.map(car=>car.root),mode===1 && !countdown?id:-1)
+  // A hard crash on the followed car holds the last picture for a moment; the race runs on.
+  if(impact.step(race,{mode,id,countdown,dt,now:performance.now()/1000,on:impactOn,lessMotion:lessMotion.matches,
+    where:i=>cars[i].root.position,beside:(i,side)=>pose(gridPosition(race.cars[i].d),race.cars[i].x+side,!!race.cars[i].pit).pos}).hold)return
   const followed=race.cars[id],moving=isFinite(followed.time)?0:followed.v
   const feel=chaseFeel(moving,chaseDash,lessMotion.matches),chasing=mode===1 && !countdown
   drawSpeedLines(chasing?feel.edge:0,race.tick/hz)
@@ -684,7 +689,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const lift=race.cars[id].air?airHeight(race.cars[id]):0
     camera.position.y+=.75*lift
     camera.lookAt(car.position.clone().add(new V(0,1+.85*lift,lead).applyAxisAngle(axis,angle)))
-    const jolt=shake(race.cars[id])+feel.tremble,beat=race.tick/hz
+    const jolt=chaseShake(race.cars[id],impactOn,lessMotion.matches)+feel.tremble,beat=race.tick/hz
     camera.position.x+=jolt*Math.sin(beat*71)
     camera.position.y+=jolt*Math.abs(Math.sin(beat*53))
   }
