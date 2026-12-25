@@ -247,7 +247,7 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 .seatEditor label{display:flex;align-items:center;gap:10px;margin:4px 0;white-space:nowrap}
 .seatEditor [hidden]{display:none!important}
 .seatEditor :is(input,select){min-width:0;width:auto;flex:1;margin:0}
-.seatEditor output{width:6ch;text-align:right;font-variant-numeric:tabular-nums}
+.seatEditor input[type=number]{flex:0 0 5.6em;padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums}
 .seatPair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .seatReset{margin-top:6px;padding:4px 10px;font-size:13px}
 

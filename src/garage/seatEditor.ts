@@ -40,15 +40,42 @@ export function seatEditor(host:HTMLElement,initial:Seat|undefined,changed:(seat
   ]
   for(const [text,min,max,read,write] of fields){
     const label=document.createElement('label')
-    const input=document.createElement('input'),value=document.createElement('output')
+    // Drag for a rough setting, or type the exact number.
+    const input=document.createElement('input'),number=document.createElement('input')
     Object.assign(input,{type:'range',min,max,step:.001})
-    value.value=input.value=String(read())
+    Object.assign(number,{type:'number',min,max,step:.001})
+    number.setAttribute('aria-label',text+'數值')
+    const show=()=>{number.value=input.value=String(+read().toFixed(3))}
+    show()
     input.oninput=()=>{
       write(input.valueAsNumber)
-      value.value=input.value
+      show()
       report()
     }
-    label.append(text,input,value)
+    // Half-typed numbers such as "-" or "0" wait. Leave the text alone until the player is done.
+    number.oninput=()=>{
+      const typed=number.valueAsNumber
+      if(!(typed>=min&&typed<=max))return
+      write(typed)
+      input.value=String(typed)
+      report()
+    }
+    // Then bring numbers beyond the range back to its end, and restore an empty field.
+    number.onchange=()=>{
+      const typed=number.valueAsNumber
+      if(typed<min||typed>max){
+        write(typed<min?min:max)
+        report()
+      }
+      show()
+    }
+    number.onkeydown=e=>{
+      // Enter confirms the number, not the form around it.
+      if(e.key!=='Enter')return
+      e.preventDefault()
+      number.blur()
+    }
+    label.append(text,input,number)
     ranges.append(label)
   }
   ranges.hidden=facing.parentElement!.hidden=!pose.value
