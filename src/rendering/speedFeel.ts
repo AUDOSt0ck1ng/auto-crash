@@ -10,11 +10,16 @@ const ease=(v:number,from:number,to:number)=>{
 export const blurFrom=14 // m/s where the edges start to blur
 export const blurCruise=.8 // blur at top speed without a dash; a full dash always reaches 1
 export const vignetteMax=.3 // darkening of the corners at full blur, kept faint
+// Inside this share of the way from the centre to a corner the picture stays sharp: clearRadius in
+// normal driving, narrowing to dashClearRadius at a full dash so more of the surroundings blurs.
+export const clearRadius=.3
+export const dashClearRadius=.15
 // dash is the strength of a dash or rush, 0 to 1. gentle is for players who asked for less motion.
 export function chaseFeel(v:number,dash:number,gentle=false){
   const pace=ease(v,slow,fast)
-  if(gentle)return {fov:62,height:1,edge:0,wind:0,tremble:0,blur:0,vignette:0}
-  const cruise=blurCruise*ease(v,blurFrom,fast),blur=cruise+(1-cruise)*Math.min(1,Math.max(0,dash))
+  if(gentle)return {fov:62,height:1,edge:0,wind:0,tremble:0,blur:0,vignette:0,clear:clearRadius}
+  const rush=Math.min(1,Math.max(0,dash))
+  const cruise=blurCruise*ease(v,blurFrom,fast),blur=cruise+(1-cruise)*rush
   return {
     fov:58+17*pace+9*dash,
     // The closer to the road, the faster it streams by.
@@ -24,7 +29,8 @@ export function chaseFeel(v:number,dash:number,gentle=false){
     wind:ease(v,14,34),
     tremble:.012*ease(v,30,fast)+.03*dash,
     blur,
-    vignette:vignetteMax*blur
+    vignette:vignetteMax*blur,
+    clear:clearRadius+(dashClearRadius-clearRadius)*rush
   }
 }
 // Metres the camera falls back as the car surges ahead, or closes up under braking.

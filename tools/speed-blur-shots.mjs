@@ -77,12 +77,15 @@ async function differ(a,b,share){
 try{
   const cruise=await frame(dashed,10.6),off=await frame(dashed,10.6,{blur:false})
   await save(cruise,'a-fast-cruise')
-  await save(await frame(dashed,17.3),'b-dash')
+  const dash=await frame(dashed,17.3)
+  await save(dash,'b-dash')
   await save(await frame(crash,6.5),'c-crash-air')
   await save(off,'d-fast-cruise-off')
   console.log('centre difference, blur off vs off (baseline):',(await differ(off,await frame(dashed,10.6,{blur:false}),.25)).toFixed(2))
   console.log('centre difference, blur on vs off:',(await differ(cruise,off,.25)).toFixed(2))
   console.log('edge+centre difference, blur on vs off:',(await differ(cruise,off,1)).toFixed(2))
+  // The sharp centre narrows in a dash, so this one is expected to be above zero.
+  console.log('dash centre difference, blur on vs off:',(await differ(dash,await frame(dashed,17.3,{blur:false}),.25)).toFixed(2))
   const gentle=await frame(dashed,10.6,{reducedMotion:'reduce'}),gentleOff=await frame(dashed,10.6,{blur:false,reducedMotion:'reduce'})
   console.log('reduced motion, blur on vs off:',(await differ(gentle,gentleOff,1)).toFixed(2))
 }finally{await browser.close();server.httpServer.close()}

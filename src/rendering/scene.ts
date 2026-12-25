@@ -20,7 +20,7 @@ import {buildMap} from './maps'
 import {chaosScene} from './chaosScene'
 import {airHeight,shake,tumble,stamp} from './hitPose.ts'
 import {demoClock,flipPose} from './flipPose.ts'
-import {chaseFeel,surge,windStreaks,vignetteMax} from './speedFeel.ts'
+import {chaseFeel,surge,windStreaks,vignetteMax,clearRadius} from './speedFeel.ts'
 import {speedBlurPass} from './speedBlur.ts'
 import {speedBlur} from '../ui/speedBlur.ts'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
@@ -34,6 +34,8 @@ const lessMotion=matchMedia('(prefers-reduced-motion:reduce)')
 const drawBlurred=speedBlurPass(renderer)
 // The chase view's edge blur as shown, easing towards what the speed asks for.
 let blurred=0
+// The sharp centre's size as shown, easing the same way: it narrows during a dash.
+let cleared=clearRadius
 // Keep the track below the fog threshold and clip clouds above the trees.
 const overhead=new T.OrthographicCamera(-1,1,1,-1,45,70)
 overhead.position.set(-radius,60,0)
@@ -646,6 +648,9 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
   const blurWanted=chasing && speedBlur && calm?feel.blur:0
   blurred=!chasing || !speedBlur || lessMotion.matches || snap?blurWanted
     :T.MathUtils.damp(blurred,blurWanted,blurWanted<blurred?9:3,dt)
+  const clearWanted=blurWanted>0?feel.clear:clearRadius
+  cleared=!chasing || !speedBlur || lessMotion.matches || snap?clearWanted
+    :T.MathUtils.damp(cleared,clearWanted,clearWanted>cleared?9:3,dt)
   const car=cars[id].root, aspect=camera.aspect
   if(mode===0){
     const wanted=Math.max(1,1.36/aspect),scale=Math.min(wanted,1.35)
@@ -693,6 +698,6 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
   if(shift || wider>1)camera.setViewOffset(innerWidth,innerHeight,innerWidth*(1-wider)/2,innerHeight*(1-wider)/2-shift*wider,innerWidth*wider,innerHeight*wider)
   else if(camera.view)camera.clearViewOffset()
   camera.updateProjectionMatrix()
-  if(blurred>.003)drawBlurred(scene,camera,blurred,vignetteMax*blurred)
+  if(blurred>.003)drawBlurred(scene,camera,blurred,vignetteMax*blurred,cleared)
   else renderer.render(scene,camera)
 }
