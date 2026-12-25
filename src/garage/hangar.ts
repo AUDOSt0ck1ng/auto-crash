@@ -152,6 +152,10 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     dragReference=comparing&&e.clientX<rect.left+rect.width/2
     area.setPointerCapture(e.pointerId)
   }
+  // The right button turns the car too, so keep the browser menu away, even if the drag ends over a panel.
+  let turning=false
+  dialog.addEventListener('pointerdown',e=>{turning=area.contains(e.target as Element)},true)
+  dialog.oncontextmenu=e=>{if(turning)e.preventDefault()}
   area.onpointermove=e=>{
     if(!area.hasPointerCapture(e.pointerId))return
     if(dragReference)referenceYaw+=e.movementX*.012
