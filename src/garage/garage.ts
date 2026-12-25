@@ -12,6 +12,7 @@ import {formatLoss,modelCatalog,skinsFor} from './looks'
 import {rollPart,growthRules} from '../game/vehicles'
 import {soundButton} from '../audio/sound'
 import {themes,theme,setTheme,type Theme} from '../ui/theme'
+import {impactFx,setImpactFx} from '../ui/impactSetting'
 import {main,ui,closeMenu,toggleMenu} from '../ui/chrome'
 import {names} from '../game/lineup'
 import type {StartRace} from '../game/raceController'
@@ -165,6 +166,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
           ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}
         </div>
+        <div class="impactToggle"><small>撞擊特效</small><button id="impactToggle" aria-pressed="${impactFx}" aria-label="撞擊特效開關">${impactFx?'開':'關'}</button></div>
         <button id="tour" aria-haspopup="dialog">${ui.eye}導覽</button>
         <button id="about" aria-haspopup="dialog">${ui.info}關於遊戲</button>
       </div>
@@ -316,6 +318,12 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
       main.querySelectorAll('.themes button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
     }
   })
+  main.querySelector<HTMLButtonElement>('#impactToggle')!.onclick=e=>{
+    const button=e.currentTarget as HTMLButtonElement
+    setImpactFx(!impactFx)
+    button.setAttribute('aria-pressed',String(impactFx))
+    button.textContent=impactFx?'開':'關'
+  }
   main.querySelector<HTMLButtonElement>('#team')!.onclick=()=>dialog.showModal()
   main.querySelector<HTMLButtonElement>('#done')!.onclick=()=>dialog.close()
   main.querySelector<HTMLButtonElement>('#shuffleCars')!.onclick=()=>{

@@ -3,7 +3,7 @@ import {hz,type Race} from '../game/race.ts'
 // How a hit moves the body of a car in chaos races. Only for show.
 type Car=Race['cars'][number]
 // Hits this hard roll the car over once. The rest only make it hop and lean.
-const rollAt=14
+export const rollAt=14
 const knocked=(c:Car)=>c.knock?1-c.knock/c.knockTicks:0
 // Metres above the road during a flight or after a hit. Only for show: a car hit on the ground still
 // touches the others.
