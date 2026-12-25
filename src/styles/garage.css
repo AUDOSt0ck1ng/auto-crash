@@ -21,6 +21,10 @@ footer #sound .icon{width:16px;height:16px}
 .themes small{grid-column:1/-1;font-size:12px}
 .themes button{padding:7px 0;font-size:13px;white-space:nowrap;box-shadow:none}
 .themes button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.toggleRow{border-top:var(--edge);margin-top:4px;padding:10px 4px 4px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.toggleRow small{font-size:12px}
+.toggleRow button{padding:7px 14px;font-size:13px;box-shadow:none}
+.toggleRow button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 .dock{width:min(920px,100%);margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .dockRow{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
 #carCard{width:min(300px,62%);overflow:hidden;pointer-events:auto}
@@ -39,6 +43,18 @@ footer #sound .icon{width:16px;height:16px}
 #carCard details{padding:4px 16px 10px}
 #carCard summary{cursor:pointer;color:var(--muted);font-size:12px;font-weight:700}
 #modelMore small{margin-top:4px;font-size:12px}
+/* Beside the car card and never taller than it, so showing it cannot move the part cards under the pointer. */
+.dockRow{position:relative}
+#partCompare{position:absolute;bottom:0;top:0;left:calc(min(300px,62%) + 12px);width:min(330px,calc(38% - 12px));overflow:auto;
+  display:grid;align-content:start;gap:3px;padding:12px 14px;font-size:13px;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift);pointer-events:auto}
+#partCompare[hidden]{display:none}
+#partCompare div{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px}
+#partCompare small{color:var(--muted);font-size:12px;white-space:nowrap}
+#partCompare span{margin-left:auto;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#partCompare .better{color:var(--good)}
+#partCompare .worse{color:var(--bad)}
+#partCompare .compareTitle{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;font-weight:700}
+#partCompare .noSkill{color:var(--info)}
 #paint{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-top:var(--edge);border-radius:0;box-shadow:none;background:none;font-size:14px}
 #paint:hover{background:var(--card)}
 .trackChip{display:flex;align-items:flex-start;gap:8px;padding:8px 14px 9px 10px;font-size:15px;font-weight:900}
@@ -86,3 +102,7 @@ footer #sound .icon{width:16px;height:16px}
   .trackChoices span{display:none}
   .trackChoices button{flex-wrap:wrap;font-size:13px;gap:3px}
 }
+.impactToggle{border-top:var(--edge);margin-top:4px;padding:10px 4px 4px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.impactToggle small{font-size:12px}
+.impactToggle button{padding:7px 14px;font-size:13px;box-shadow:none}
+.impactToggle button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
