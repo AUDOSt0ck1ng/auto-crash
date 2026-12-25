@@ -1,4 +1,4 @@
-import {models,resolveCar,type CarConfig} from '../game/vehicles.ts'
+import {models,resolveCar,turbo,type CarConfig} from '../game/vehicles.ts'
 import type {RaceConfig} from '../game/race.ts'
 import {formatLoss} from './looks.ts'
 
@@ -13,7 +13,13 @@ const trim=(digits:number)=>(value:number)=>String(Number(value.toFixed(digits))
 const kmh=(value:number)=>(value*3.6).toFixed(1)
 const share=new Intl.NumberFormat('zh-TW',{style:'percent',maximumFractionDigits:0}).format
 // lower: smaller numbers help the car.
-const stats:{key:string,label:string,lower?:boolean,format:(value:number)=>string,base:(model:Base)=>number,after:(spec:Spec)=>number}[]=[
+type Stat={key:string,label:string,lower?:boolean,format:(value:number)=>string,base:(model:Base)=>number,after:(spec:Spec)=>number}
+// The turbo only works for a few seconds out of a bend, so it gets rows of its own instead of changing the steady stats.
+const turboStats:Stat[]=[
+  {key:'boostPower',label:'出彎動力',format:trim(2),base:m=>m.power,after:s=>s.power*s.boost},
+  {key:'boostTop',label:'直道極速',format:kmh,base:m=>m.top,after:s=>s.top*(1+turbo.topPct/100)}
+]
+const stats:Stat[]=[
   {key:'top',label:'極速',format:kmh,base:m=>m.top,after:s=>s.top},
   {key:'power',label:'加速/馬力',format:trim(2),base:m=>m.power,after:s=>s.power},
   {key:'turn',label:'彎速',format:kmh,base:m=>m.turn,after:s=>s.turn},
@@ -24,7 +30,7 @@ const stats:{key:string,label:string,lower?:boolean,format:(value:number)=>strin
 ]
 export function compareCar(car:CarConfig):Row[]{
   const spec=resolveCar(car),model=models[car.model]
-  return stats.map(({key,label,lower,format,base,after})=>{
+  return [...spec.boost>1?turboStats:[],...stats].map(({key,label,lower,format,base,after})=>{
     const before=base(model),now=after(spec)
     const pct=before?Math.round((now/before-1)*1000)/10:0
     const change:Change=pct===0?'same':(pct>0)!==Boolean(lower)?'better':'worse'
@@ -37,6 +43,7 @@ export function noSkillBonus(config:RaceConfig){
   return config.mode!=='chaos' && !config.cars[0].skill
 }
 export function comparisonHtml(rows:readonly Row[],noSkill:boolean){
-  return `<small class="compareTitle">裝上零件後${noSkill?'<span class="noSkill">無技能加成</span>':''}</small>`+
+  const boosted=rows.some(row=>row.key==='boostPower')
+  return `<small class="compareTitle">裝上零件後${boosted?`<span class="turboNote">出彎動力、直道極速：出彎後 ${turbo.seconds} 秒</span>`:''}${noSkill?'<span class="noSkill">無技能加成</span>':''}</small>`+
     rows.map(row=>`<div><small>${row.label}</small><span class="${row.change}">${row.text}</span></div>`).join('')
 }
