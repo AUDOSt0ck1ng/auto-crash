@@ -26,6 +26,8 @@ main{pointer-events:none;background:var(--veil)}
 button{pointer-events:auto;font:inherit;color:inherit;cursor:pointer;border:var(--btn-edge);background:var(--btn);border-radius:var(--radius-sm);box-shadow:var(--lift-sm);padding:10px 16px}
 button:hover{background:var(--btn-hover)}
 button:active:not(:disabled){transform:var(--press);box-shadow:none}
+/* Browsers paint remembered values pale blue. Keep the theme's own field. */
+input:autofill,textarea:autofill,select:autofill{-webkit-text-fill-color:var(--text);caret-color:var(--text);box-shadow:inset 0 0 0 100px var(--btn)}
 small{display:block;color:var(--muted);font:500 13px var(--ui)}
 strong{font-size:22px;font-weight:900;letter-spacing:1px}
 b{color:var(--ink);font:var(--display);font-size:19px}

@@ -45,7 +45,14 @@ export function seatEditor(host:HTMLElement,initial:Seat|undefined,changed:(seat
     Object.assign(input,{type:'range',min,max,step:.001})
     Object.assign(number,{type:'number',min,max,step:.001})
     number.setAttribute('aria-label',text+'數值')
-    const show=()=>{number.value=input.value=String(+read().toFixed(3))}
+    const slide=()=>{
+      input.value=String(read())
+      input.style.setProperty('--p',String((input.valueAsNumber-min)/(max-min)))
+    }
+    const show=()=>{
+      number.value=String(+read().toFixed(3))
+      slide()
+    }
     show()
     input.oninput=()=>{
       write(input.valueAsNumber)
@@ -57,7 +64,7 @@ export function seatEditor(host:HTMLElement,initial:Seat|undefined,changed:(seat
       const typed=number.valueAsNumber
       if(!(typed>=min&&typed<=max))return
       write(typed)
-      input.value=String(typed)
+      slide()
       report()
     }
     // Then bring numbers beyond the range back to its end, and restore an empty field.
