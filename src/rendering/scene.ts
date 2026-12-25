@@ -3,6 +3,7 @@ import {lazy,visualSlot,type VehicleVisual} from './vehicleVisual'
 import {vehicleShadow} from './vehicleShadow'
 import {dashTrail,speedLines} from './dash'
 import {chargeFx,gathering,afterglow} from './chargeFx'
+import {skinSmoke} from './skinSmoke'
 import * as T from 'three'
 import {carShell} from './carShell'
 import type {Seat} from '../garage/riders'
@@ -296,7 +297,7 @@ function createCar(color:string,id:number){
     })
   }
   const rider=crew(body)
-  const dash=dashTrail(chassis),charge=chargeFx(chassis)
+  const dash=dashTrail(chassis),charge=chargeFx(chassis),smoke=skinSmoke(body,smokeTexture)
   let visual:VehicleVisual
   const mount=visualSlot()
   let dressed:Body|undefined,shadowParts:ShellPart[]|undefined
@@ -316,6 +317,7 @@ function createCar(color:string,id:number){
       const bounds=dressBody(model,stock,{...modelLooks[model].defaults,body:color,rim:modelLooks[model].defaults.rim!})
       dash.fit(bounds,vehicleDynamics[model].tracks.length===1)
       charge.fit(false,false)
+      smoke.fit()
     }
     const custom=visual.rollingShell
     const replaced=!!custom
@@ -331,7 +333,7 @@ function createCar(color:string,id:number){
     gear.update(model,replaced,distance,dt,reset)
     shadow.fit(visual.pending?'duck-loading':shadowParts??model,visual.root,wheels)
   }
-  return {ground,shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,undress,get visual(){return visual},trail:driftTrail(root,wheels),dash,charge,chassis,root,body,miss,wheels,entry,exit}
+  return {ground,shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,undress,get visual(){return visual},trail:driftTrail(root,wheels),dash,charge,smoke,chassis,root,body,miss,wheels,entry,exit}
 }
 const cars=colors.slice(0,4).map(createCar)
 // Only chaos races need more than four cars, so the rest are built when one starts.
@@ -353,6 +355,7 @@ export function applyPaint(id:number,{model:kind,skin,rider,seat:own,passengers=
   const bounds=car.dressBody(model,shell,palette)
   car.dash.fit(bounds,vehicleDynamics[model].tracks.length===1)
   car.charge.fit(look?.dashEffect==='charge',look?.warpEffect==='charge',bounds)
+  car.smoke.fit(look?.smoke)
 }
 // Back to the stock look, so nothing of an earlier race stays on the car.
 export function resetPaint(id:number){
@@ -461,6 +464,7 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   const turn=Math.sin(phase)**3
   cars[0].showModel(model,distance,dt,!dt)
   cars[0].steam(time,dt?18:0,dt ? .65 : .05)
+  cars[0].smoke.draw(time,dt?18:0)
   const dash=dt?T.MathUtils.smoothstep(time,.15,.45)*(1-T.MathUtils.smoothstep(Math.abs(Math.sin(phase)),.32,.72))
     *(1-T.MathUtils.smoothstep(flip,0,.12)+T.MathUtils.smoothstep(flip,.88,1)):0
   cars[0].dash.draw(dash,time)
@@ -620,6 +624,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     cars[i].showModel(look,distance,dt,newRace)
     cars[i].visual.update?.(c,race.tick,time,dt,i)
     cars[i].steam(race.tick/hz,c.v,c.growth??0)
+    cars[i].smoke.draw(race.tick/hz,c.v)
     const {pos,yaw,pitch}=pose(distance,T.MathUtils.lerp(c.x,4.8-(i%4)*3.2,coast),!!c.pit)
     root.position.copy(pos)
     root.rotation.set(-pitch,yaw,0,'YXZ')

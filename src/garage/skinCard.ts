@@ -28,9 +28,17 @@ export function skinRef(raw:unknown):SkinRef{
   return {id,model,name:name.trim(),author:author.trim(),revision,
     downloadUrl:link(downloadUrl,'raw.githubusercontent.com'),sourceUrl:link(sourceUrl,'github.com')}
 }
-function readEffects({dashEffect,warpEffect}:Skin):Pick<Skin,'dashEffect'|'warpEffect'>{
+function readSmoke(value:unknown):Pick<Skin,'smoke'>{
+  if(value===undefined)return {}
+  const {position,mirror,scale}=(value??{}) as NonNullable<Skin['smoke']>
+  if(!Array.isArray(position)||position.length!==3||!position.every(n=>Number.isFinite(n)&&Math.abs(n)<=4)||
+    (mirror!==undefined&&typeof mirror!=='boolean')||
+    (scale!==undefined&&!(Number.isFinite(scale)&&scale>=.2&&scale<=3)))throw Error('冒煙設定無效')
+  return {smoke:{position:[...position],...(mirror&&{mirror}),...(scale!==undefined&&{scale})}}
+}
+function readEffects({dashEffect,warpEffect,smoke}:Skin):Pick<Skin,'dashEffect'|'warpEffect'|'smoke'>{
   for(const effect of [dashEffect,warpEffect])if(effect!==undefined&&effect!=='charge')throw Error('技能特效無效')
-  return {...(dashEffect&&{dashEffect}),...(warpEffect&&{warpEffect})}
+  return {...(dashEffect&&{dashEffect}),...(warpEffect&&{warpEffect}),...readSmoke(smoke)}
 }
 export function parseSkinCard(raw:unknown):SkinCard{
   const ref=skinRef(raw)
@@ -56,7 +64,7 @@ export async function saveVariant(paint:Paint,name:string,id='local-'+crypto.ran
   const base=findSkin(paint.skin??starterId(paint.model))
   const look=base??modelLooks[paint.model]
   const card=parseSkinCard({id,name,version:1,revision:1,model:paint.model,body:look.body,
-    paintable:look.paintable,defaults:paint.colors,shell:base?.shell,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,rider:seat===undefined?base?.rider:seat??undefined})
+    paintable:look.paintable,defaults:paint.colors,shell:base?.shell,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,smoke:base?.smoke,rider:seat===undefined?base?.rider:seat??undefined})
   await installSkin(card)
   return card
 }
@@ -72,7 +80,7 @@ export async function asLook(paint:Paint,name:string){
   const id='legacy-'+paint.model+'-'+hash.toString(36)
   const existing=installed(id)
   if(existing&&(existing.model!==paint.model||existing.shell!==look.shell&&JSON.stringify(existing.shell)!==JSON.stringify(look.shell)||
-    JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
+    JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||JSON.stringify(existing.smoke)!==JSON.stringify(look.smoke)||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
     return {...paint,skin:(await saveVariant(paint,name.slice(0,40))).id}
   }
   if(!existing)await saveVariant(paint,name.slice(0,40),id)

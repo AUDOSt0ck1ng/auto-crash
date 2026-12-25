@@ -84,11 +84,21 @@ function loft(parts:ShellPart[],fixed:boolean){
   return {acquire,users:0}
 }
 
+// Glass shows its outline and the light it reflects, however see-through the middle is.
+function shine(shader:T.WebGLProgramParametersWithUniforms){
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    float edge=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+    float gleam=max(max(reflectedLight.directSpecular.r,reflectedLight.directSpecular.g),reflectedLight.directSpecular.b);
+    diffuseColor.a=min(1.,diffuseColor.a+.45*edge+min(.7,gleam));
+    outgoingLight+=.25*edge;
+    #include <opaque_fragment>`)
+}
+
 // Only live geometries are retained. Pose and motion live on each mesh.
 const cache=new Map<string,ReturnType<typeof loft>>()
-function piece(definition:ShellPart[]|ShellPart,count?:number){
+function piece(definition:ShellPart[]|ShellPart,count?:number,opacity?:number){
   const fixed=Array.isArray(definition)
-  const parts=fixed?definition.filter(p=>!p.motion):[{...definition,at:[definition.at[0],0,0] as ShellPart['at']}]
+  const parts=fixed?definition.filter(p=>!p.motion&&p.opacity===opacity):[{...definition,at:[definition.at[0],0,0] as ShellPart['at']}]
   const key=JSON.stringify([fixed,parts.map(p=>[p.at,p.rotate,p.mirror,p.rings,p.sides,p.smoothSides,p.outline])])
   let shared=cache.get(key)
   if(!shared){
@@ -98,7 +108,8 @@ function piece(definition:ShellPart[]|ShellPart,count?:number){
   shared.users++
   const retained=shared
   let current=retained.acquire()
-  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.46})
+  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.46,
+    ...(opacity!==undefined&&{transparent:true,opacity,depthWrite:false,roughness:.2,onBeforeCompile:shine})})
   const mesh=count!==undefined?new T.InstancedMesh(current.geometry,material,count):new T.Mesh(current.geometry,material)
   function repaint(palette:Paint['colors']){
     const next=retained.acquire(palette)
@@ -124,7 +135,7 @@ type Hinge=Extract<Motion,{kind:'hinge'}>
 function hingedPart(part:ShellPart,{pivot,axis,angle}:Hinge){
   const root=new T.Group()
   const sides=(part.mirror?[1,-1]:[1]).map(side=>{
-    const source=piece({...part,mirror:false})
+    const source=piece({...part,mirror:false},undefined,part.opacity)
     const mirror=new T.Group(),hinge=new T.Group()
     mirror.scale.x=side
     hinge.position.set(...pivot)
@@ -140,7 +151,7 @@ function hingedPart(part:ShellPart,{pivot,axis,angle}:Hinge){
 }
 
 function movingPart(part:ShellPart,motion:Exclude<Motion,Hinge>){
-  const source=piece(part,motion.kind==='track'?motion.count:undefined)
+  const source=piece(part,motion.kind==='track'?motion.count:undefined,part.opacity)
   const drive=bindMotion(source.mesh,part,motion)
   return {mesh:source.mesh,repaint:source.repaint,roll:drive.roll,pitch:drive.pitch,
     dispose(){drive.dispose?.();source.dispose()}}
@@ -154,17 +165,21 @@ export function buildShell(parts:ShellPart[]){
   const pitch=Math.min(Infinity,...moving.map(m=>m.pitch??Infinity))
   for(const part of moving)fixed.mesh.add(part.mesh)
   for(const door of doors)fixed.mesh.add(door.root)
+  // See-through parts need a material of their own, one per opacity.
+  const glass=[...new Set(parts.flatMap(p=>!p.motion&&p.opacity!==undefined?[p.opacity]:[]))].map(opacity=>piece(parts,undefined,opacity))
+  for(const pane of glass)fixed.mesh.add(pane.mesh)
   let previous=0,opened=0
   function open(amount:number){
     if(amount===opened)return
     opened=amount
     for(const door of doors)door.open(amount)
   }
-  return {parts,pitch,bounds:new T.Box3().setFromObject(fixed.mesh),mesh:fixed.mesh,deform:fixed.deform,
+  return {parts,pitch,bounds:new T.Box3().setFromObject(fixed.mesh),mesh:fixed.mesh,
+    deform(loss:number,fold:number){for(const part of [fixed,...glass])part.deform(loss,fold)},
     repaint(colors:Paint['colors']){
       if(disposed)return
       fixed.repaint(colors)
-      for(const part of [...moving,...doors])part.repaint(colors)
+      for(const part of [...moving,...doors,...glass])part.repaint(colors)
     },
     roll(distance:number){
       if(distance===previous)return
@@ -182,6 +197,6 @@ export function buildShell(parts:ShellPart[]){
       if(disposed)return
       disposed=true
       fixed.dispose()
-      for(const part of [...moving,...doors])part.dispose()
+      for(const part of [...moving,...doors,...glass])part.dispose()
     }}
 }
