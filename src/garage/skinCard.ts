@@ -28,6 +28,10 @@ export function skinRef(raw:unknown):SkinRef{
   return {id,model,name:name.trim(),author:author.trim(),revision,
     downloadUrl:link(downloadUrl,'raw.githubusercontent.com'),sourceUrl:link(sourceUrl,'github.com')}
 }
+function readEffects({dashEffect,warpEffect}:Skin):Pick<Skin,'dashEffect'|'warpEffect'>{
+  for(const effect of [dashEffect,warpEffect])if(effect!==undefined&&effect!=='charge')throw Error('技能特效無效')
+  return {...(dashEffect&&{dashEffect}),...(warpEffect&&{warpEffect})}
+}
 export function parseSkinCard(raw:unknown):SkinCard{
   const ref=skinRef(raw)
   const {version,description='',body,paintable,defaults}=raw as SkinCard
@@ -40,7 +44,7 @@ export function parseSkinCard(raw:unknown):SkinCard{
   if(paintable.length!==zones.length||!zones.every(z=>paintable.includes(z)&&typeof defaults[z]==='string'))
     throw Error('可塗裝區域須符合車身')
   if(paintable.some(z=>typeof z!=='string'))throw Error('模型色區格式錯誤')
-  const card:SkinCard={...ref,version,...readSeat((raw as SkinCard).rider),description:description.trim(),body,paintable:[...zones],defaults:{...defaults},
+  const card:SkinCard={...ref,version,...readSeat((raw as SkinCard).rider),...readEffects(raw as SkinCard),description:description.trim(),body,paintable:[...zones],defaults:{...defaults},
     ...(shell===undefined?{}:{shell:parseShell(shell,zones,body)})}
   const issue=problems([card])[0]
   if(issue)throw Error(issue)
@@ -52,7 +56,7 @@ export async function saveVariant(paint:Paint,name:string,id='local-'+crypto.ran
   const base=findSkin(paint.skin??starterId(paint.model))
   const look=base??modelLooks[paint.model]
   const card=parseSkinCard({id,name,version:1,revision:1,model:paint.model,body:look.body,
-    paintable:look.paintable,defaults:paint.colors,shell:base?.shell,rider:seat===undefined?base?.rider:seat??undefined})
+    paintable:look.paintable,defaults:paint.colors,shell:base?.shell,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,rider:seat===undefined?base?.rider:seat??undefined})
   await installSkin(card)
   return card
 }
@@ -68,7 +72,7 @@ export async function asLook(paint:Paint,name:string){
   const id='legacy-'+paint.model+'-'+hash.toString(36)
   const existing=installed(id)
   if(existing&&(existing.model!==paint.model||existing.shell!==look.shell&&JSON.stringify(existing.shell)!==JSON.stringify(look.shell)||
-    JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
+    JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
     return {...paint,skin:(await saveVariant(paint,name.slice(0,40))).id}
   }
   if(!existing)await saveVariant(paint,name.slice(0,40),id)

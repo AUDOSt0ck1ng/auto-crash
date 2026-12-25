@@ -16,6 +16,7 @@ export const riders={
   'donkey':'驢子',
   'dragon':'飛龍',
   'eagle':'老鷹',
+  'einstein':'愛因斯坦',
   'elephant':'大象',
   'fish':'魚',
   'fox':'狐狸',

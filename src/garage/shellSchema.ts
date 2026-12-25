@@ -37,9 +37,14 @@ export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']
     }
     let motion:ShellPart['motion']
     if(part.motion!==undefined){
-      const {kind,radius,halfLength,count}=part.motion??{}
-      if(body==='duck'||!bounded(radius)||radius<.05)throw Error('模型轉動半徑或車身無效')
-      if(kind==='wheel')motion={kind,radius}
+      const {kind,radius,halfLength,count,pivot,axis,angle}=part.motion??{}
+      if(body==='duck')throw Error('這種車身不支援會動的部件')
+      if(kind==='hinge'){
+        if(!vector(pivot)||!['x','y','z'].includes(axis)||!bounded(angle)||!angle||Math.abs(angle)>Math.PI)
+          throw Error('模型鉸鏈無效')
+        motion={kind,pivot:[...pivot],axis,angle}
+      }else if(!bounded(radius)||radius<.05)throw Error('模型轉動半徑無效')
+      else if(kind==='wheel')motion={kind,radius}
       else if(kind==='track'&&bounded(halfLength)&&halfLength>0&&Number.isInteger(count)&&count>=4){
         links+=count
         if(links>64||rings.length>16)throw Error('履帶模型過於複雜')

@@ -117,7 +117,29 @@ function piece(definition:ShellPart[]|ShellPart,count?:number){
   }}
 }
 
-function movingPart(part:ShellPart,motion:NonNullable<ShellPart['motion']>){
+type Motion=NonNullable<ShellPart['motion']>
+type Hinge=Extract<Motion,{kind:'hinge'}>
+// Left and right doors turn opposite ways, so each side is a mesh of its own.
+// The left one is the right one seen in a mirror: same geometry, same angle.
+function hingedPart(part:ShellPart,{pivot,axis,angle}:Hinge){
+  const root=new T.Group()
+  const sides=(part.mirror?[1,-1]:[1]).map(side=>{
+    const source=piece({...part,mirror:false})
+    const mirror=new T.Group(),hinge=new T.Group()
+    mirror.scale.x=side
+    hinge.position.set(...pivot)
+    source.mesh.position.set(-pivot[0],part.at[1]-pivot[1],part.at[2]-pivot[2])
+    hinge.add(source.mesh)
+    root.add(mirror.add(hinge))
+    return {source,hinge}
+  })
+  return {root,
+    repaint(palette:Paint['colors']){for(const {source} of sides)source.repaint(palette)},
+    open(amount:number){for(const {hinge} of sides)hinge.rotation[axis]=angle*amount},
+    dispose(){for(const {source} of sides)source.dispose()}}
+}
+
+function movingPart(part:ShellPart,motion:Exclude<Motion,Hinge>){
   const source=piece(part,motion.kind==='track'?motion.count:undefined)
   const drive=bindMotion(source.mesh,part,motion)
   return {mesh:source.mesh,repaint:source.repaint,roll:drive.roll,pitch:drive.pitch,
@@ -127,25 +149,39 @@ function movingPart(part:ShellPart,motion:NonNullable<ShellPart['motion']>){
 export function buildShell(parts:ShellPart[]){
   let disposed=false
   const fixed=piece(parts)
-  const moving=parts.flatMap(p=>p.motion?[movingPart(p,p.motion)]:[])
+  const moving=parts.flatMap(p=>p.motion&&p.motion.kind!=='hinge'?[movingPart(p,p.motion)]:[])
+  const doors=parts.flatMap(p=>p.motion?.kind==='hinge'?[hingedPart(p,p.motion)]:[])
   const pitch=Math.min(Infinity,...moving.map(m=>m.pitch??Infinity))
   for(const part of moving)fixed.mesh.add(part.mesh)
-  let previous=0
+  for(const door of doors)fixed.mesh.add(door.root)
+  let previous=0,opened=0
+  function open(amount:number){
+    if(amount===opened)return
+    opened=amount
+    for(const door of doors)door.open(amount)
+  }
   return {parts,pitch,bounds:new T.Box3().setFromObject(fixed.mesh),mesh:fixed.mesh,deform:fixed.deform,
     repaint(colors:Paint['colors']){
       if(disposed)return
       fixed.repaint(colors)
-      for(const part of moving)part.repaint(colors)
+      for(const part of [...moving,...doors])part.repaint(colors)
     },
     roll(distance:number){
       if(distance===previous)return
       previous=distance
       for(const part of moving)part.roll(distance)
     },
+    open,
+    // 0 is shut and 1 wide open. Ease there, and hold still while a replay is paused.
+    swing(target:number,dt:number,reset=false){
+      if(!doors.length)return
+      const next=reset?target:T.MathUtils.damp(opened,target,9,dt)
+      open(Math.abs(next-target)<.001?target:next)
+    },
     dispose(){
       if(disposed)return
       disposed=true
       fixed.dispose()
-      for(const part of moving)part.dispose()
+      for(const part of [...moving,...doors])part.dispose()
     }}
 }
