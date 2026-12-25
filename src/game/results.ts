@@ -11,6 +11,7 @@ import {exportDialog,recordName,recordText,redoDialog} from '../history/exportDi
 import {favoriteButton} from '../history/historyDialog'
 import {simulator} from '../../rulesets/index.ts'
 import {reportFor,type Report} from './incidentReport'
+import {seekTarget} from './incidentHints'
 
 export function showResults(record:RaceRecord,save:boolean,table:string,start:StartRace,leave:()=>void,caster?:Broadcast,room=false){
   const saved=save && saveHistory(pushRecord(loadHistory(),record)),replayed=!save
@@ -53,24 +54,26 @@ export function showResults(record:RaceRecord,save:boolean,table:string,start:St
     main.querySelector('.resultActions')!.append(button,redo)
   }
   main.querySelector<HTMLButtonElement>('.results .go')!.onclick=leave
-  fillReport(main.querySelector<HTMLElement>('.results .crashReport')!,record,lineup.names,lineup.me)
+  // An entry replays the race from a little before it.
+  const jump=(t:number)=>start(record.config,!replayed,lineup,true,{at:seekTarget(t)})
+  fillReport(main.querySelector<HTMLElement>('.results .crashReport')!,record,lineup.names,lineup.me,jump)
   main.querySelector('.results')!.append(soundButton)
 }
 
 // The report re-runs the race, so it comes in after the page is drawn. A page left meanwhile is not touched.
-function fillReport(section:HTMLElement,record:RaceRecord,names:string[],me:number){
+function fillReport(section:HTMLElement,record:RaceRecord,names:string[],me:number,jump:(t:number)=>void){
   setTimeout(async()=>{
     try{
       const sim=await simulator(record.config.version)
       if(!section.isConnected)return
-      drawReport(section,reportFor(sim,record.config,names,me),names)
+      drawReport(section,reportFor(sim,record.config,names,me),names,jump)
     }catch{
       section.remove()
     }
   },50)
 }
-// Each entry keeps its race time in data-t, for the replay to seek to.
-function drawReport(section:HTMLElement,report:Report,names:string[]){
+// Each entry keeps its race time in data-t and is a button that replays the race from just before it.
+function drawReport(section:HTMLElement,report:Report,names:string[],jump:(t:number)=>void){
   const title=document.createElement('strong')
   title.textContent=`肇事報告 · ${names[report.carId]??''}`
   const list=document.createElement('ol')
@@ -80,7 +83,13 @@ function drawReport(section:HTMLElement,report:Report,names:string[]){
     item.dataset.kind=entry.kind
     const time=document.createElement('time')
     time.textContent=entry.stamp
-    item.append(time,` — ${entry.text}`)
+    const button=document.createElement('button')
+    button.type='button'
+    button.className='jump'
+    button.title='重播這一段'
+    button.append(time,` — ${entry.text}`)
+    button.onclick=()=>jump(entry.t)
+    item.append(button)
     list.append(item)
   }
   const lines=[report.clean,report.tip].filter(Boolean).map((text,i)=>{

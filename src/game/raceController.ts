@@ -23,6 +23,9 @@ import {raceHintText} from '../garage/tours'
 import {showGarage,switchModel,cruise,trackPreview} from '../garage/garage'
 import type {TrackId} from './cityTracks'
 import {showResults} from './results'
+import {IncidentDetector,partsOf} from './incidents'
+import {reportFor} from './incidentReport'
+import {HintFeed,allKey,hintLife,incidentMarks,showAll,type IncidentMark} from './incidentHints'
 
 let race=new Race(solo(0,0)), mode=0,id=0,zoom=1,snap=true,last=0,active=false
 // The config of the race on screen, kept untouched so the finish can be saved for replay.
@@ -55,6 +58,46 @@ function dress(){
 // The race on screen when it was worked out beforehand, here or by another player, and is only shown.
 let recorded:Recording|undefined
 const freshRace=()=>recorded?playback(recorded):new rules.Race(structuredClone(current!))
+// Hints on screen when something happens to a car, from the crash report's detector watching the race on screen.
+// They only read the race. quiet is set while a seek or a late join runs the race forward unseen.
+const detector=new IncidentDetector()
+let feed=new HintFeed([],[]),quiet=false,allHints=false
+function watch(){
+  detector.attach(race,hz,current!)
+  feed.reset()
+}
+// Steps the race on screen, letting the detector see every step.
+function step(){
+  race.step()
+  detector.sample()
+}
+function fastForward(target:number){
+  quiet=true
+  try{
+    while(!race.done && race.tick<target)step()
+  }finally{
+    quiet=false
+  }
+}
+detector.onIncident=incident=>{
+  if(quiet || !active)return
+  const hint=feed.take(incident,own(),allHints)
+  const box=main.querySelector('#hints')
+  if(!hint || !box)return
+  const line=document.createElement('p')
+  line.textContent=hint.text
+  line.style.setProperty('--team',colors[hint.carId])
+  box.append(line)
+  setTimeout(()=>line.remove(),hintLife*1000)
+}
+function storedAll(){
+  try{return localStorage.getItem(allKey)}catch{return null}
+}
+function toggleHints(){
+  allHints=!allHints
+  try{localStorage.setItem(allKey,allHints?'1':'0')}catch{ /* Local storage unavailable. */ }
+  main.querySelector('#allHints')?.setAttribute('aria-pressed',String(allHints))
+}
 // Live commentary of the race on screen, if the switch is on and a caster was found in time.
 let broadcast:Broadcast|undefined
 // What the scene shows between races: cars of its own, driving along or, with grid, waiting at the start.
@@ -71,6 +114,7 @@ export function show(next:Stage,draw:()=>void){
   stopRaceSound()
   broadcast?.stop()
   broadcast=undefined
+  detector.detach()
   if(pausedAt!==undefined)holdSound(false)
   pausedAt=undefined
   use(newest)
@@ -102,14 +146,15 @@ let starting=false
 // redo makes that commentary again before the race, also with the switch off.
 // recording is shown instead of running the race; it has to be one of this config.
 // startsAt is when it goes off on performance.now(), possibly long ago: then it is joined where it is by now.
-type Cast={cast?:boolean,redo?:Redo,recording?:Recording,startsAt?:number}
+// at jumps a replay to that many seconds since GO once it is shown.
+type Cast={cast?:boolean,redo?:Redo,recording?:Recording,startsAt?:number,at?:number}
 export async function start(config:RaceConfig,save=true,given?:Lineup,replay=false,cast:Cast={}){
   // A second click while the first is still loading or finding a caster would start two races.
   if(starting)return
   starting=true
   try{await begin(config,save,given,replay,cast)}finally{starting=false}
 }
-async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,replay:boolean,{cast=false,redo,recording,startsAt}:Cast){
+async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,replay:boolean,{cast=false,redo,recording,startsAt,at}:Cast){
   // Development only: ?playback records every race first and then shows the recording.
   if(import.meta.env.DEV && !recording && config.version===newest.ruleset && new URLSearchParams(location.search).has('playback')){
     const [{recordInWorker},{unpack}]=await Promise.all([import('../recording/recordInWorker'),import('../recording/pack')])
@@ -130,11 +175,16 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   const {me}=lineup
   if(me>=0 && lineup.looks[me]?.paint.model!==config.cars[me].model)lineup.looks[me]={paint:playerLook(config.cars[me].model)}
   line=replay?timeline(sim,config,names):undefined
+  // The crash report's entries, the same as on the results page, are marked on a replay's seek bar.
+  const marks=replay?incidentMarks(reportFor(sim,config,lineup.names,me)):[]
   if(pausedAt!==undefined)holdSound(false)
   pausedAt=undefined
   current=structuredClone(config)
   recorded=recording
   race=freshRace()
+  feed=new HintFeed(lineup.names,partsOf(race))
+  allHints=showAll(me,storedAll())
+  watch()
   dress()
   active=snap=true
   mode=1
@@ -146,18 +196,20 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   beginSound()
   if(last<performance.now()){
     const target=(performance.now()-last)*hz/1000
-    while(!race.done && race.tick<target)race.step()
+    fastForward(target)
+    feed.reset(race.tick/hz)
     seekSound(0)
   }
   main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${config.mode==='chaos'?'<div id="finishCount" role="timer" hidden></div><div id="fate" role="status" hidden></div>':''}${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
-    <div id="paused" hidden>暫停中</div>${line?scrubBar(line,-(broadcast?.lead??3)):''}
-    <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="abortRace">${home.room && !replay?'離開比賽':'中斷比賽'}</button>
+    <div id="paused" hidden>暫停中</div><div id="hints" aria-live="polite"></div>${line?scrubBar(line,-(broadcast?.lead??3),marks):''}
+    <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="allHints" aria-pressed="${allHints}" title="提示所有車的狀況，不只${me<0?'跟拍的車':'自己的車'}">顯示全場</button><button id="abortRace">${home.room && !replay?'離開比賽':'中斷比賽'}</button>
     <details id="debug"><summary>Debug　[D]</summary>
       <label><input type="checkbox" id="hitboxes"> 顯示碰撞框</label>
       <table><thead><tr><th>車輛 / 零件</th><th>速度<br>km/h</th><th>目標<br>km/h</th>
       <th>加速度<br>m/s²</th><th>累積<br>m</th><th>橫移 m<br>內− 外+</th><th>實際<br>重量</th><th>碰撞框 m<br>寬 × 長</th><th>碰撞</th><th>胎量</th><th>抓地力<br>倍率</th><th>抓地力<br>使用率</th></tr></thead><tbody></tbody></table>
     </details></div>`
   main.querySelector<HTMLButtonElement>('#pauseRace')?.addEventListener('click',togglePause)
+  main.querySelector<HTMLButtonElement>('#allHints')!.onclick=toggleHints
   wireScrub()
   main.querySelector<HTMLButtonElement>('#abortRace')!.onclick=()=>{
     closePreview()
@@ -167,6 +219,7 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   hud()
   // Captions would sit in the same place, so then the next race tells.
   if(!replay && !broadcast)raceHint(raceHintText,12)
+  if(replay && at!==undefined)seek(at)
 }
 function togglePause(){
   if(!active || !replaying || race.done)return
@@ -189,7 +242,7 @@ function togglePause(){
 const raceSeconds=()=>((pausedAt??performance.now())-last)/1000
 const kindNames={crash:'碰撞',pass:'超車',skill:'技能',fate:'突發事件'}
 // Lap starts and highlights sit over the slider where its thumb would be at that time.
-function scrubBar(line:Timeline,start:number){
+function scrubBar(line:Timeline,start:number,incidents:IncidentMark[]){
   const at=(t:number)=>((t-start)/(line.duration-start)).toFixed(4)
   const laps=line.laps.map(({lap,t})=>{
     const last=lap===current!.laps
@@ -198,6 +251,9 @@ function scrubBar(line:Timeline,start:number){
   const marks=line.moments.map(m=>{
     const label=`${timeLabel(m.t)} ${kindNames[m.kind]}：${m.lines.join('、')}`
     return `<button class="mark ${m.kind}" style="--at:${at(m.t)}" data-t="${m.t}" title="${label}" aria-label="跳到 ${label}"></button>`
+  }).join('')+incidents.map(m=>{
+    const label=html(`肇事報告 ${m.title}`)
+    return `<button class="incidentMark" style="--at:${at(m.t)}" data-t="${m.t}" data-seek="${m.seek}" data-kind="${m.kind}" title="${label}" aria-label="跳到 ${label}"></button>`
   }).join('')
   return `<div id="scrub" role="group" aria-label="重播進度">
     <span class="now">${timeLabel(start)}</span>
@@ -226,6 +282,8 @@ function wireScrub(){
   })
   // A highlight starts a moment early, so the lead-up is seen.
   bar.querySelectorAll<HTMLButtonElement>('.mark').forEach(mark=>mark.onclick=()=>seek(Number(mark.dataset.t)-1.5))
+  // A report entry starts 3 s early, as from the results page.
+  bar.querySelectorAll<HTMLButtonElement>('.incidentMark').forEach(mark=>mark.onclick=()=>seek(Number(mark.dataset.seek)))
 }
 // A press on the slider that never moves it fires no change, so letting go anywhere ends the hold.
 window.addEventListener('pointerup',()=>main.querySelector('#scrub')?.classList.remove('held'))
@@ -245,8 +303,14 @@ function seek(seconds:number){
   if(!active || !replaying || !line || race.done)return
   seconds=Math.max(-(broadcast?.lead??3),Math.min((line.ticks-1)/hz,seconds))
   const target=Math.max(0,Math.floor(seconds*hz))
-  if(target<race.tick)race=freshRace()
-  while(!race.done && race.tick<target)race.step()
+  if(target<race.tick){
+    race=freshRace()
+    detector.attach(race,hz,current!)
+  }
+  // What was skipped over is not told; what happens from the new time on is.
+  fastForward(target)
+  feed.reset(seconds)
+  main.querySelector('#hints')?.replaceChildren()
   last=(pausedAt??performance.now())-seconds*1000
   snap=true
   seekSound(Math.min(4,Math.max(0,Math.ceil(-seconds))))
@@ -521,7 +585,7 @@ function frame(now:number){
   if(active){
     const tick=Math.floor((clock-last)*hz/1000)
     const old=race.tick
-    while(!race.done && race.tick<tick)race.step()
+    while(!race.done && race.tick<tick)step()
     // 4 is the wait before the countdown (the opening): red lights, no number, no beep.
     count=Math.min(4,Math.max(0,Math.ceil((last-clock)/1000)))
     const banner=main.querySelector('#countdown')

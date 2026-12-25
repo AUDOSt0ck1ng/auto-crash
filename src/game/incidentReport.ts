@@ -1,6 +1,6 @@
 import type {Simulator} from '../../rulesets/index.ts'
 import type {RaceConfig} from './race.ts'
-import {detect,type CauseId,type Detected,type Incident,type IncidentKind} from './incidents.ts'
+import {detect,type CauseId,type Detected,type Incident,type IncidentKind,type PartInfo} from './incidents.ts'
 
 // The crash report on the results page: a few incidents of one car, told with fixed templates, and a
 // build tip from what caused them. Rule based and deterministic, no DOM and no network here.
@@ -76,9 +76,9 @@ const clean=['全程乾乾淨淨，保險公司感到失望。','零事故完賽
 const weight:Record<IncidentKind,number>={spin:5,wall:4,rearEnded:4,interrupted:4,lead:4,lostLead:4,launch:4,land:4,spikes:4,
   side:3,rearHit:3,fate:3,slip:2,pass:1,passed:1,pitPart:0,drift:0,turbo:0}
 // Passes and lead changes in the first seconds are the grid sorting itself out.
-const settle=5
+export const settle=5
 // The same thing again with the same car this soon is one incident.
-const repeat=3
+export const repeat=3
 const most=5,least=3,perKind=2
 
 // m:ss, the time on the race clock.
@@ -156,4 +156,22 @@ function tip(entries:ReportEntry[],seed:number,part:Omit<Fill,'other'>){
 // Re-runs the race of a record on its own ruleset and writes its report.
 export function reportFor(sim:Simulator,config:RaceConfig,names:string[],me:number):Report{
   return report({detected:detect(sim,config),config,names,me})
+}
+
+// The short form for a hint on screen while the race runs: what happened, after its main cause when
+// there is one ("抓地力透支→原地轉圈"). Same causes and nouns as the report. Drifts are too common to tell.
+const short:Record<IncidentKind,string>={
+  spin:'原地轉圈',slip:'輪胎溜冰',wall:'親吻護欄',drift:'',turbo:'渦輪增壓 發動！',
+  rearHit:'追撞 {other}',rearEnded:'被 {other} 追撞',side:'和 {other} 擦撞',
+  pass:'超車 {other}！',passed:'被 {other} 超車',lead:'搶下領先！',lostLead:'領先被 {other} 搶走',
+  interrupted:'技能被打斷',pitPart:'進站抽到新零件',launch:'被撞上天',land:'和 {other} 空中相撞',spikes:'踩中道刺',fate:'被命運點名'
+}
+export const told=(kind:IncidentKind)=>short[kind]!==''
+// named puts the car's name in front, for hints about every car.
+export function hintText(incident:Incident,names:readonly string[],parts:readonly PartInfo[],named=false):string{
+  const {name,penalty}=parts[incident.carId]??{name:'零件',penalty:0}
+  const f:Fill={other:incident.otherId===undefined?undefined:names[incident.otherId],part:name,penalty}
+  const cause=incident.causes[0]
+  const head=cause && cause!=='luck' && incident.kind!=='turbo'?`${fill(why[cause].noun,f)}→`:''
+  return `${named?`${names[incident.carId]??''}：`:''}${head}${fill(short[incident.kind],f)}`
 }
