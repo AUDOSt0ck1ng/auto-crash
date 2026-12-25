@@ -1,4 +1,4 @@
-// 愛因斯坦: shaggy cream coat, dark folded ears, tongue out and a watch on the collar.
+// 白色長毛狗: shaggy cream coat, dark folded ears, tongue out and a watch on the collar.
 // Run with: node tools/pets/einstein.mjs
 import * as T from 'three'
 import {ball,chunk,clip,cube,hull,mirror,paint,tint,writePet} from './kit.mjs'
