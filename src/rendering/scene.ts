@@ -20,7 +20,9 @@ import {buildMap} from './maps'
 import {chaosScene} from './chaosScene'
 import {airHeight,shake,tumble,stamp} from './hitPose.ts'
 import {demoClock,flipPose} from './flipPose.ts'
-import {chaseFeel,surge,windStreaks} from './speedFeel.ts'
+import {chaseFeel,surge,windStreaks,vignetteMax} from './speedFeel.ts'
+import {speedBlurPass} from './speedBlur.ts'
+import {speedBlur} from '../ui/speedBlur.ts'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
 export const stockColors:readonly string[]=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
 // The body colour each car wears now.
@@ -29,6 +31,9 @@ const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,ant
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(54,1,.08,600)
 const drawSpeedLines=speedLines(scene),drawWind=windStreaks(scene)
 const lessMotion=matchMedia('(prefers-reduced-motion:reduce)')
+const drawBlurred=speedBlurPass(renderer)
+// The chase view's edge blur as shown, easing towards what the speed asks for.
+let blurred=0
 // Keep the track below the fog threshold and clip clouds above the trees.
 const overhead=new T.OrthographicCamera(-1,1,1,-1,45,70)
 overhead.position.set(-radius,60,0)
@@ -636,6 +641,11 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     // Where the road divides they stay on the car's side of it.
     return pose(d,course.split(d)?Math.sign(followed.x)*Math.min(6.4,Math.abs(side)):side)
   })
+  // A car in the air, hit or spinning is shown sharp, so the crash reads clearly.
+  const calm=!followed.air && !followed.knock && !followed.spin
+  const blurWanted=chasing && speedBlur && calm?feel.blur:0
+  blurred=!chasing || !speedBlur || lessMotion.matches || snap?blurWanted
+    :T.MathUtils.damp(blurred,blurWanted,blurWanted<blurred?9:3,dt)
   const car=cars[id].root, aspect=camera.aspect
   if(mode===0){
     const wanted=Math.max(1,1.36/aspect),scale=Math.min(wanted,1.35)
@@ -683,5 +693,6 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
   if(shift || wider>1)camera.setViewOffset(innerWidth,innerHeight,innerWidth*(1-wider)/2,innerHeight*(1-wider)/2-shift*wider,innerWidth*wider,innerHeight*wider)
   else if(camera.view)camera.clearViewOffset()
   camera.updateProjectionMatrix()
-  renderer.render(scene,camera)
+  if(blurred>.003)drawBlurred(scene,camera,blurred,vignetteMax*blurred)
+  else renderer.render(scene,camera)
 }

@@ -12,6 +12,7 @@ import {formatLoss,modelCatalog,skinsFor} from './looks'
 import {rollPart,growthRules} from '../game/vehicles'
 import {soundButton} from '../audio/sound'
 import {themes,theme,setTheme,type Theme} from '../ui/theme'
+import {speedBlurRow,wireSpeedBlur} from '../ui/speedBlur'
 import {main,ui,closeMenu,toggleMenu} from '../ui/chrome'
 import {names} from '../game/lineup'
 import type {StartRace} from '../game/raceController'
@@ -165,6 +166,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
           ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}
         </div>
+        ${speedBlurRow()}
         <button id="tour" aria-haspopup="dialog">${ui.eye}導覽</button>
         <button id="about" aria-haspopup="dialog">${ui.info}關於遊戲</button>
       </div>
@@ -310,6 +312,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     closeMenu()
     casterDialog()
   }
+  wireSpeedBlur(main)
   main.querySelectorAll<HTMLButtonElement>('.themes button').forEach(button=>{
     button.onclick=()=>{
       setTheme(button.dataset.pick as Theme)
