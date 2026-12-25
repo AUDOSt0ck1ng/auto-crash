@@ -1,5 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {Box3,Vector3} from 'three'
 import {parseSkinCard} from '../src/garage/skinCard.ts'
 import {buildShell} from '../src/rendering/inflatableShell.ts'
 
@@ -39,5 +40,68 @@ test('links run in opposite directions above and below the axle and return after
     shell.roll(4+Math.PI)
     near(z(0),-1)
     near(z(10),1)
+  }finally{shell.dispose()}
+})
+
+const hinge={kind:'hinge',pivot:[.2,1.8,0],axis:'z',angle:Math.PI/2}
+const door={at:[1,1,0],rotate:[0,0,0],mirror:true,rings:part.rings}
+const doors={...card,shell:[part,{...door,motion:hinge}]}
+const vertices=mesh=>{
+  mesh.updateWorldMatrix(true,false)
+  const p=mesh.geometry.getAttribute('position')
+  return Array.from({length:p.count},(_,i)=>new Vector3().fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld))
+}
+const centre=mesh=>new Box3().setFromPoints(vertices(mesh)).getCenter(new Vector3())
+const meshes=shell=>{
+  const found=[]
+  shell.mesh.traverse(node=>{if(node!==shell.mesh && node.isMesh)found.push(node)})
+  return found
+}
+
+test('hinge settings survive import and reject unusable values',()=>{
+  assert.deepEqual(parseSkinCard(doors).shell,doors.shell)
+  for(const change of [{pivot:undefined},{pivot:[0,1]},{pivot:[0,9,0]},{axis:'w'},{axis:undefined},{angle:NaN},{angle:4},{angle:0}]){
+    assert.throws(()=>parseSkinCard({...card,shell:[{...door,motion:{...hinge,...change}}]}),JSON.stringify(change))
+  }
+  assert.throws(()=>parseSkinCard({...doors,model:'duck',body:'duck'}))
+})
+
+test('a mirrored pair of doors rests in place and swings outwards on both sides',()=>{
+  const shell=buildShell(parseSkinCard(doors).shell)
+  const near=(mesh,x,y)=>{
+    const at=centre(mesh)
+    assert.ok(Math.abs(at.x-x)<1e-5 && Math.abs(at.y-y)<1e-5,`${at.x}, ${at.y}`)
+  }
+  try{
+    shell.repaint(card.defaults)
+    const [right,left]=meshes(shell)
+    near(right,1,1)
+    near(left,-1,1)
+    shell.open(1)
+    // A quarter turn about (.2, 1.8) takes (1, 1) to (1, 2.6).
+    near(right,1,2.6)
+    near(left,-1,2.6)
+    assert.equal(right.geometry,left.geometry)
+    // Driving on does not disturb the doors.
+    shell.roll(3)
+    near(right,1,2.6)
+    shell.open(0)
+    near(right,1,1)
+  }finally{shell.dispose()}
+})
+
+test('doors ease towards the dash, hold while paused and snap on a reset',()=>{
+  const shell=buildShell(parseSkinCard(doors).shell)
+  const y=()=>centre(meshes(shell)[0]).y
+  try{
+    shell.swing(1,1/60)
+    const start=y()
+    assert.ok(start>1 && start<2)
+    shell.swing(1,0)
+    assert.equal(y(),start)
+    for(let i=0;i<60;i++)shell.swing(1,1/60)
+    assert.ok(Math.abs(y()-2.6)<.01)
+    shell.swing(0,0,true)
+    assert.ok(Math.abs(y()-1)<1e-5)
   }finally{shell.dispose()}
 })

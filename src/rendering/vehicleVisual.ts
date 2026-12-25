@@ -7,7 +7,7 @@ type Palette=Paint['colors']
 export interface VehicleVisual {
   root?:Object3D
   pending?:boolean
-  rollingShell?:{parts:ShellPart[],pitch:number,roll(distance:number):void}
+  rollingShell?:{parts:ShellPart[],pitch:number,roll(distance:number):void,swing(target:number,dt:number,reset?:boolean):void}
   dress(parts:ShellPart[]|undefined,palette:Palette):Box3|undefined
   update?(car:Race['cars'][number],tick:number,time:number,dt:number,index:number):void
   undress():void

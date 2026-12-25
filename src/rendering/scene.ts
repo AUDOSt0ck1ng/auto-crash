@@ -2,6 +2,7 @@ import {bodyFactory,duckAsset} from './bodyFactory'
 import {lazy,visualSlot,type VehicleVisual} from './vehicleVisual'
 import {vehicleShadow} from './vehicleShadow'
 import {dashTrail,speedLines} from './dash'
+import {chargeFx,gathering,afterglow} from './chargeFx'
 import * as T from 'three'
 import {carShell} from './carShell'
 import type {Seat} from '../garage/riders'
@@ -295,7 +296,7 @@ function createCar(color:string,id:number){
     })
   }
   const rider=crew(body)
-  const dash=dashTrail(chassis)
+  const dash=dashTrail(chassis),charge=chargeFx(chassis)
   let visual:VehicleVisual
   const mount=visualSlot()
   let dressed:Body|undefined,shadowParts:ShellPart[]|undefined
@@ -314,6 +315,7 @@ function createCar(color:string,id:number){
     if(dressed!==model){
       const bounds=dressBody(model,stock,{...modelLooks[model].defaults,body:color,rim:modelLooks[model].defaults.rim!})
       dash.fit(bounds,vehicleDynamics[model].tracks.length===1)
+      charge.fit(false,false)
     }
     const custom=visual.rollingShell
     const replaced=!!custom
@@ -329,7 +331,7 @@ function createCar(color:string,id:number){
     gear.update(model,replaced,distance,dt,reset)
     shadow.fit(visual.pending?'duck-loading':shadowParts??model,visual.root,wheels)
   }
-  return {ground,shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,undress,get visual(){return visual},trail:driftTrail(root,wheels),dash,chassis,root,body,miss,wheels,entry,exit}
+  return {ground,shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,undress,get visual(){return visual},trail:driftTrail(root,wheels),dash,charge,chassis,root,body,miss,wheels,entry,exit}
 }
 const cars=colors.slice(0,4).map(createCar)
 // Only chaos races need more than four cars, so the rest are built when one starts.
@@ -348,7 +350,9 @@ export function applyPaint(id:number,{model:kind,skin,rider,seat:own,passengers=
   const first=seat===undefined?own??look?.rider:seat??undefined
   car.rider.set([{rider,seat:first},...passengers])
   const shell=look?.shell??bodyShell[model]
-  car.dash.fit(car.dressBody(model,shell,palette),vehicleDynamics[model].tracks.length===1)
+  const bounds=car.dressBody(model,shell,palette)
+  car.dash.fit(bounds,vehicleDynamics[model].tracks.length===1)
+  car.charge.fit(look?.dashEffect==='charge',look?.warpEffect==='charge',bounds)
 }
 // Back to the stock look, so nothing of an earlier race stays on the car.
 export function resetPaint(id:number){
@@ -460,6 +464,8 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   const dash=dt?T.MathUtils.smoothstep(time,.15,.45)*(1-T.MathUtils.smoothstep(Math.abs(Math.sin(phase)),.32,.72))
     *(1-T.MathUtils.smoothstep(flip,0,.12)+T.MathUtils.smoothstep(flip,.88,1)):0
   cars[0].dash.draw(dash,time)
+  cars[0].charge.draw(dash,0,time)
+  cars[0].visual.rollingShell?.swing(dash,dt,!dt)
   studioLines(dash,time)
   for(const car of cars)car.trail(null,0)
   const {chassis,ground}=cars[0]
@@ -583,13 +589,16 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const {root,body,entry,exit}=cars[i]
     root.scale.setScalar(1)
     const time=race.tick/hz
+    let warp=0
     if(c.charge && !race.done){
       const q=1-c.charge/rules.chargeTicks
+      warp=gathering(q)
       const gate=pose(c.d+7*(1-q*q),c.x)
       entry.show(gate.pos,gate.yaw,time,.18+.92*Math.sqrt(q),.95)
       root.scale.setScalar(Math.min(1,(1-q)*10))
     }else if(c.jumpTick>=0 && !race.done){
       const elapsed=(race.tick-c.jumpTick)/hz
+      warp=afterglow(elapsed)
       if(elapsed<.85){
         const from=pose(c.entryD,c.entryX),to=pose(c.exitD,c.exitX)
         const fade=1-elapsed/.85
@@ -635,6 +644,8 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     const dash=c.rocket && !race.done ? Math.min(1,c.rocket/20) : c.dashLeft && !race.done && !Number.isFinite(c.time)
       ? T.MathUtils.smoothstep(Math.min(race.dashDuration-c.dashLeft,c.dashLeft)/hz,0,.18):0
     cars[i].dash.draw(dash,time)
+    cars[i].charge.draw(dash,warp,time)
+    cars[i].visual.rollingShell?.swing(Math.max(dash,warp),dt,newRace)
     if(mode===1 && i===id)chaseDash=dash
     body.rotation.x=-Math.max(c.boost?motion.boostPitch:0,motion.dashPitch*dash)
     cars[i].rider.move(distance,body.rotation.z,-body.rotation.x,worn[i]?.model===c.model,swayTime())

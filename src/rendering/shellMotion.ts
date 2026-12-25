@@ -1,7 +1,8 @@
 import * as T from 'three'
 import type {ShellPart} from '../garage/looks'
 
-type Motion=NonNullable<ShellPart['motion']>
+// Hinged parts follow the skills instead of the road. See hingedPart.
+type Motion=Exclude<NonNullable<ShellPart['motion']>,{kind:'hinge'}>
 interface Drive {
   pitch?:number
   roll(distance:number):void

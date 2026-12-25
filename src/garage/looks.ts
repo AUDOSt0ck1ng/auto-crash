@@ -22,6 +22,7 @@ export type ShellPart={
   smoothSides?:number
   outline?:[number,number][]
   motion?:{kind:'wheel',radius:number}|{kind:'track',radius:number,halfLength:number,count:number}
+    |{kind:'hinge',pivot:[number,number,number],axis:'x'|'y'|'z',angle:number}
     |{kind:'couplingRod',radius:number,offset:number}
   at:[number,number,number],rotate:[number,number,number],mirror:boolean,
   rings:[number,number,number,number,Zone|'black'|'white'][]
@@ -29,6 +30,9 @@ export type ShellPart={
 export type Skin=Template & {
   readonly rider?:import('./riders.ts').Seat
   readonly shell?:ShellPart[]
+  // What each skill looks like on top of its usual effects, chosen separately. See chargeFx.ts.
+  readonly dashEffect?:'charge'
+  readonly warpEffect?:'charge'
   readonly id:string,readonly model:Model,readonly name:string
   readonly author?:string,readonly description?:string
 }
