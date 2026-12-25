@@ -469,7 +469,7 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   body.position.y=motion.bounce*Math.sin(distance*motion.frequency)
   body.rotation.set(-motion.dashPitch*dash,0,motion.roll*turn)
   // The turntable only rolls slowly, so hurry the rocking along as if at racing speed.
-  cars[0].rider.move(distance,body.rotation.z,-body.rotation.x,true,sway===undefined?undefined:sway+1.5*time)
+  cars[0].rider.move(distance,body.rotation.z,-body.rotation.x,true,sway===undefined?undefined:sway+6*time)
   const comparing=referenceYaw!==undefined,long=model==='growth'
   const offset=comparing?(long?3.65:2.95):0
   // Show the camera the underside, whichever side of the car it is on.

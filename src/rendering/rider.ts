@@ -69,7 +69,7 @@ function driver(parent:T.Group){
     model.rotation.set(-pitch*.45,0,lean*.65)
     if(tail)tail.rotation.y=base+.18*Math.sin(distance*1.4)
     // Time keeps it rocking while parked, distance makes it faster with speed. No time, no rocking.
-    if(swaying)swaying.rotation.z=time===undefined?0:.1*Math.sin(time*2.6+distance*.08)
+    if(swaying)swaying.rotation.z=time===undefined?0:.1*Math.sin(time*2.6+distance*.4)
   }
   return {set,move,get model(){return model}}
 }
