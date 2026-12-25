@@ -11,7 +11,7 @@ export const colors={
   white:[.094,.51,.70],cream:[.281,.8,.8],orange:[.469,.76,.97],
   dark:[.844,.76,.97],pink:[.031,.8,.8],red:[.594,.8,.97],
   // Our own, in the row the kit leaves empty.
-  rust:[.031,.01,.24],bark:[.094,.01,.24],ink:[.156,.01,.24],mist:[.219,.01,.24]
+  rust:[.031,.01,.24],bark:[.094,.01,.24],ink:[.156,.01,.24],mist:[.219,.01,.24],ivory:[.281,.01,.24]
 }
 
 // Smooth shading weighted by face area, with hard edges past the crease angle.
