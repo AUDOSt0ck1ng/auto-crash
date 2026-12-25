@@ -6,13 +6,10 @@ import type {TrackId} from './courses.ts'
 // Teams, points and settings of a chaos race. Cars 0-3 are the player's team, 4-7 the rivals.
 export const chaosCars=8
 export type Team=0|1
-// The circuits open to chaos races: their usual lap count, and roughly how long a lap takes the leader. Their pads are in
+// Chaos races on each circuit: the usual lap count, and roughly how long a lap takes the leader. Their pads are in
 // pads.ts.
-export const chaosTracks={forest:{laps:10,seconds:15},'industrial-a':{laps:3,seconds:52}} as const satisfies Partial<Record<TrackId|'forest',{laps:number,seconds:number}>>
+export const chaosTracks={forest:{laps:10,seconds:15},'industrial-a':{laps:3,seconds:52},'night-market-c':{laps:3,seconds:51}} as const satisfies Record<TrackId|'forest',{laps:number,seconds:number}>
 export type ChaosTrack=keyof typeof chaosTracks
-export const isChaosTrack=(track:string):track is ChaosTrack=>Object.hasOwn(chaosTracks,track)
-// Where a chaos race runs when this circuit is chosen: the forest, unless the circuit is open to it.
-export const chaosTrack=(track:string|undefined):ChaosTrack=>track!==undefined&&isChaosTrack(track)?track:'forest'
 // Roughly how often the die is rolled in a race. None is rolled on the last lap.
 export function rollCount(laps:number,every:number,track:ChaosTrack='forest'){return Math.floor((laps-1)*chaosTracks[track].seconds/every)}
 
@@ -44,6 +41,5 @@ export function chaosConfig(seed:number,laps:number,player:{model:CarConfig['mod
 export function checkChaos(config:RaceConfig){
   checkTuning(config.chaos)
   if(config.cars.length!==chaosCars)throw new RangeError('Chaos races need eight cars')
-  if(config.track!==undefined && !isChaosTrack(config.track))throw new RangeError('This circuit is not open to chaos races')
   if(config.cars.some(c=>c.skill))throw new RangeError('Racing skills are not allowed in chaos races')
 }

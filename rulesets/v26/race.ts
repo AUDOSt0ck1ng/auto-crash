@@ -6,7 +6,7 @@ import {pitRules,pitLine,shouldPit,stopSeconds} from './pit.ts'
 import {drawPart,fitPart,startGear,type PitPart} from './pitParts.ts'
 import {growthRules,turbo,parts,resolveCar,type CarConfig} from './vehicles.ts'
 import {RaceEvents} from './events.ts'
-import {chaosTrack,checkChaos,teamOf} from './chaosSetup.ts'
+import {checkChaos,teamOf} from './chaosSetup.ts'
 import {fullTuning,type ChaosTuning} from './chaosTuning.ts'
 import {dangerCost,hold,tempt,touchDisasters,type Fate} from './disasters.ts'
 import {bumperRules,bumpRear,bumpSide,calm,coast,coasting} from './bumper.ts'
@@ -678,7 +678,7 @@ export class Race {
       if(config.chaos!==undefined)throw new RangeError('Only chaos races have chaos settings')
     }
     this.tuning=fullTuning(config.chaos)
-    this.pads=this.chaos?padsOn(chaosTrack(config.track),this.tuning.pads):[]
+    this.pads=this.chaos?padsOn(config.track??'forest',this.tuning.pads):[]
     this.contacts=new Uint8Array(this.stride**2)
     this.encounters=new Uint32Array(this.stride**2)
     this.seed=config.seed

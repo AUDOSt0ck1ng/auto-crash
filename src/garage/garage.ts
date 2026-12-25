@@ -3,7 +3,7 @@ import {currentTrack} from '../game/track'
 import {Race,draw,solo,equipmentSeed,hz,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
 import {duckDashRegen} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
-import {changedTuning,chaosCars,chaosConfig,chaosTrack,chaosTracks,isChaosTrack,rollCount} from '../game/chaos'
+import {changedTuning,chaosCars,chaosConfig,chaosTracks,rollCount} from '../game/chaos'
 import {loadTuning,settingsPanel} from './chaosSettings.ts'
 import {colors,applyPaint,loadTrack} from '../rendering/scene'
 import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
@@ -33,14 +33,14 @@ const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0]
 const carModels:CarConfig['model'][]=['standard','standard','duck','standard']
 let carCount=maxCars,lapCount=defaultLaps
 let track:TrackId|undefined
-// Chaos mode keeps a lap count for each of its circuits; racing gets its circuit back.
-let chaos=false,raceTrack:TrackId|undefined
+// Chaos mode keeps a lap count for each circuit.
+let chaos=false
 let raceLaps:number=defaultLaps
-const chaosLaps={forest:chaosTracks.forest.laps as number,'industrial-a':chaosTracks['industrial-a'].laps as number}
-const usualLaps=()=>chaosTracks[chaosTrack(track)].laps
+const chaosLaps:Partial<Record<TrackId|'forest',number>>={}
+const usualLaps=()=>chaosTracks[track??'forest'].laps
 function setLaps(laps:number){
   lapCount=laps
-  if(chaos)chaosLaps[chaosTrack(track)]=laps
+  if(chaos)chaosLaps[track??'forest']=laps
   else raceLaps=laps
 }
 let tuning=loadTuning()
@@ -141,7 +141,7 @@ function updateGrid(){
 function showChaos(){
   for(const selector of ['#gridSize','#shuffleCars','.columns','#skills'])main.querySelector<HTMLElement>(selector)!.hidden=chaos
   for(const selector of ['.chaosNote','.advanced'])main.querySelector<HTMLElement>(selector)!.hidden=!chaos
-  const circuit=chaosTrack(track),seconds=lapCount*chaosTracks[circuit].seconds,rolls=rollCount(lapCount,tuning.every,circuit)
+  const circuit=track??'forest',seconds=lapCount*chaosTracks[circuit].seconds,rolls=rollCount(lapCount,tuning.every,circuit)
   main.querySelector('.lapTime')!.textContent=chaos?`約 ${Math.floor(seconds/60)?Math.floor(seconds/60)+' 分 ':''}${seconds%60?seconds%60+' 秒':''}`.trim()+`・約擲 ${rolls} 次骰子`:''
   const hint=main.querySelector<HTMLElement>('.lapHint')!
   hint.hidden=!chaos||lapCount>=usualLaps()||rolls>=3
@@ -149,11 +149,6 @@ function showChaos(){
   hint.querySelector('button')!.textContent=`改成 ${usualLaps()} 圈`
   for(const button of main.querySelectorAll<HTMLButtonElement>('[data-mode]'))
     button.setAttribute('aria-pressed',String(chaos===(button.dataset.mode==='chaos')))
-  for(const id of cityIds){
-    const button=main.querySelector<HTMLButtonElement>(`[data-track=${id}]`)!
-    button.disabled=chaos && !isChaosTrack(id)
-    button.querySelector('small')!.textContent=button.disabled?'之後開放':`${Math.round(cityTracks[id].course.length)} m`
-  }
 }
 // Parts give each model its own numbers, so the offered cards follow the chosen car.
 let updateParts=()=>{}
@@ -223,7 +218,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     <div class="trackChoices circuits" role="group" aria-label="選擇賽道">
       <span>${ui.pin}賽道</span>
       <button data-track="forest">${currentTrack.name}<small>${Math.round(currentTrack.length)} m</small></button>
-      ${cityIds.map(id=>`<button data-track="${id}">${cityTracks[id].name}<small></small></button>`).join('')}
+      ${cityIds.map(id=>`<button data-track="${id}">${cityTracks[id].name}<small>${Math.round(cityTracks[id].course.length)} m</small></button>`).join('')}
     </div>
     <div class="actions"><button id="team" aria-haspopup="dialog"></button>
     <button id="friends" aria-haspopup="dialog">${ui.friends}和朋友一起玩</button>
@@ -279,7 +274,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   const trackButtons=main.querySelectorAll<HTMLButtonElement>('[data-track]')
   const showLaps=()=>{picker.value=String(lapCount)}
   const selectTrack=()=>{
-    lapCount=chaos?chaosLaps[chaosTrack(track)]:raceLaps
+    lapCount=chaos?chaosLaps[track??'forest']??usualLaps():raceLaps
     for(const button of trackButtons){
       button.setAttribute('aria-pressed',String((track??'forest')===button.dataset.track))
     }
@@ -317,8 +312,6 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     const next=button.dataset.mode==='chaos'
     if(next===chaos)return
     chaos=next
-    if(chaos)raceTrack=track
-    track=chaos?track && isChaosTrack(track)?track:undefined:raceTrack
     selectTrack()
   }
   main.querySelector<HTMLButtonElement>('#records')!.onclick=()=>{

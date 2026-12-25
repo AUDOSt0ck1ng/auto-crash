@@ -188,13 +188,6 @@ test('a chaos race keeps teams together and leaves racing skills out',()=>{
   assert.equal(race.config.track,'industrial-a')
   new Race(structuredClone(race.config))
 })
-test('a chaos race on a circuit that is not open to it runs in the forest',()=>{
-  const g=setup(),all=g.crowd(2)
-  g.act(all[0],'settings',{settings:{mode:'chaos',track:'night-market-c'}})
-  const race=g.begin()
-  assert.equal(race.config.track,undefined)
-  new Race(structuredClone(race.config))
-})
 test('fewer cars than players still seats every player',()=>{
   const g=setup(),all=g.crowd(4)
   g.act(all[0],'settings',{settings:{cars:1}})
