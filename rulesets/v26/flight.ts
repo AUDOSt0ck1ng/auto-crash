@@ -23,7 +23,10 @@ export function launch(c:Car,race:Race,kind:'blast'|'again'|'storm'='blast'){
   c.airFromD=c.d
   c.airToD=c.d-min-rng()*(max-min)
   c.airFromX=c.x
-  c.airToX=lanes[Math.floor(rng()*lanes.length)]
+  // Where the road divides the branches lie far apart, so a flight in or out of there keeps to its side.
+  const {split}=race.course,side=split(c.airFromD)||split(c.airToD)?c.branch||Math.sign(c.x)||1:0
+  const open=side?lanes.filter(lane=>lane*side>0):lanes
+  c.airToX=open[Math.floor(rng()*open.length)]
   c.drifting=c.skidding=c.spinNext=false
   // It may cross the same pad again on its way back up.
   c.padPass=-1

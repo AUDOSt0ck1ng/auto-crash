@@ -1,5 +1,5 @@
 import {hz,type Race} from './race.ts'
-import {calm} from './bumper.ts'
+import {calm,walls} from './bumper.ts'
 import {topSpeed,startRush} from './pads.ts'
 import {teamOf} from './chaosSetup.ts'
 
@@ -22,7 +22,7 @@ export function dashTarget(c:Car,race:Race):Car|undefined{
   let best:Car|undefined,nearest=Infinity
   for(const o of race.cars){
     const ahead=race.gap(o.d-c.d),across=Math.abs(o.x-c.x),mate=teamOf(o.id)===teamOf(c.id)
-    if(o===c || !racing(o) || ahead<=0 || ahead>=Math.min(nearest,reach) || mate && across>=path)continue
+    if(o===c || !racing(o) || race.separated(c,o) || ahead<=0 || ahead>=Math.min(nearest,reach) || mate && across>=path)continue
     if(!mate && (speed-o.v)*lock<ahead)continue
     nearest=ahead
     best=mate?undefined:o
@@ -39,9 +39,9 @@ function clearRun(c:Car,race:Race){
 // Steers a rushing car at its target. Called every tick of the rush.
 export function veer(c:Car,race:Race){
   const o=race.cars[c.prey]
-  if(!o || !racing(o) || race.gap(o.d-c.d)<=0)return
-  const step=chaosDash.veer/hz
-  c.x=Math.max(-c.edge+.01,Math.min(c.edge-.01,c.x+Math.max(-step,Math.min(step,o.x-c.x))))
+  if(!o || !racing(o) || race.separated(c,o) || race.gap(o.d-c.d)<=0)return
+  const step=chaosDash.veer/hz,[low,high]=walls(c,race)
+  c.x=Math.max(low+.01,Math.min(high-.01,c.x+Math.max(-step,Math.min(step,o.x-c.x))))
 }
 // Called once a tick for the cars on the road, in the order they run.
 export function chargeDash(field:readonly Car[],race:Race){

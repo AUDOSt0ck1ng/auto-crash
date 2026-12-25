@@ -1,5 +1,5 @@
 import {draw,maxLaps,solo,laps as defaultLaps,type RaceConfig} from '../game/race.ts'
-import {chaosConfig,checkTuning} from '../game/chaos.ts'
+import {chaosConfig,chaosTrack,checkTuning} from '../game/chaos.ts'
 import {models,parts,type CarConfig} from '../game/vehicles.ts'
 import {trackIds} from '../../rulesets/v26/courses.ts'
 import {drawGrid} from '../garage/gridDraw.ts'
@@ -200,9 +200,10 @@ function start(room:Room,host:Member,ctx:Context){
   const any=(count:number)=>ctx.random()%count
   const base:RaceConfig=chaotic?chaosConfig(seed,laps,{model:ids[any(ids.length)],part:any(parts.length)})
     :solo(seed,any(parts.length),Math.max(cars,field.length),laps)
+  const circuit=chaotic?chaosTrack(track):track
+  if(circuit!=='forest')base.track=circuit
   if(chaotic){if(chaos)base.chaos=chaos}
   else{
-    if(track!=='forest')base.track=track
     for(const car of base.cars)car.model=ids[any(ids.length)]
   }
   const order:(Member|undefined)[]=chaotic?[0,1].flatMap(team=>{

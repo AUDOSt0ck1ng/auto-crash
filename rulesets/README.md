@@ -39,15 +39,17 @@ v26 起，`race.ts` 只透過 `course.ts` 的 `Course` 介面讀取賽道，不�
 
 ## 惡搞模式
 
-比賽設定帶 `mode:'chaos'` 就是惡搞模式：8 台車、兩隊各 4 台，目前只在森林。省略 `mode` 是競速型。設計見 [惡搞模式](../docs/superpowers/specs/2026-12-24-chaos-mode-design.md)。
+比賽設定帶 `mode:'chaos'` 就是惡搞模式：8 台車、兩隊各 4 台，可在 `chaosSetup.ts` 的 `chaosTracks` 列出的賽道進行，目前是森林和 A 工業港。省略 `mode` 是競速型。設計見 [惡搞模式](../docs/superpowers/specs/2026-12-24-chaos-mode-design.md)。
 
 - `chaosSetup.ts`：隊伍、名次積分、終點倒數秒數，以及設定的產生與檢查。
 - `chaosTuning.ts`：玩家可調的設定、範圍與預設值。比賽設定的 `chaos` 只存改過的項目，規則一律讀 `race.tuning`。
 - `bumper.ts`：碰撞彈飛、失控滑行與打轉。
 - `disasters.ts`：突發事件。`race.fate` 是目前的事件，結束後清空。處理秒數與間隔下限在 `chaosTuning.ts`。
-- `pads.ts`：加速板位置、暴衝與撞飛。
+- `pads.ts`：各賽道的加速板位置與倍數、暴衝與撞飛。
 - `dash.ts`：每台車都有的衝鋒，依名次充能、鎖定敵車，沒有目標時追距離。
 - `flight.ts`：被撞飛後的飛行與落地。
+
+開放新賽道時，在 `chaosTracks` 加上預設圈數和單圈秒數，在 `pads.ts` 加上加速板位置。分岔路段的左右邊界一律用 `bumper.ts` 的 `walls`。單圈超過 `fateRules.long` 時，道刺和彈簧風暴會出現在車陣前方，否則多半沒有車碰得到。
 
 這些檔案需要對外的匯出走 `src/game/chaos.ts`，不可加進 `race.ts` 或 `rules.ts`，因為所有版本的匯出必須相同。
 

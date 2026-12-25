@@ -1,5 +1,5 @@
 import {hz,random,type Race} from './race.ts'
-import {lanes} from './track.ts'
+import {lanes,length as forestLap} from './track.ts'
 import {launch} from './flight.ts'
 import {fateSeconds,type FateId} from './chaosTuning.ts'
 import type {Pad} from './pads.ts'
@@ -15,6 +15,9 @@ export const fateRules={named:2,acts:4,
   // A storm covers `stretch` metres with a row of boards every `row`, and spares a car it threw for `spare` seconds.
   stretch:110,row:10,spare:2.7,
   // How far ahead drivers see spikes and boards, and how much they avoid them.
+  // On a circuit longer than `long`, spikes and storms lie this far ahead of the middle of the field, or hardly anybody
+  // would meet them in time.
+  long:800,spikesAhead:[100,320],stormAhead:[40,200],
   spikeLook:70,spikeCost:40,boardLook:28,boardCost:12} as const
 export type Fate={
   // Which roll this is, its tick, the face that came up, what that face says, and what happens instead if that is impossible.
@@ -102,8 +105,9 @@ function carry(race:Race,fate:Fate){
   const c=race.cars[fate.carId]
   c.held=c.accused=false
   if(fate.verdict!=='denied' || isFinite(c.time))return
-  // Just past the line, so rounding never counts it in the lap before.
-  const start=Math.floor(c.d/race.trackLength)*race.trackLength+.1
+  // Back to the start of the lap, but never further than a lap of the forest. Just past the line, so rounding never
+  // counts it in the lap before.
+  const start=Math.max(Math.floor(c.d/race.trackLength)*race.trackLength+.1,c.d-forestLap)
   let d=start,x:number|undefined
   // The first free spot from the line on.
   for(;d<start+60 && x===undefined;d+=x===undefined?6:0)
@@ -112,22 +116,38 @@ function carry(race:Race,fate:Fate){
   place(c,d,x??c.x,race)
   c.v=0
 }
+// Metres into the lap from which `ahead` is counted on a long circuit, or undefined where the whole lap is in reach.
+function middle(race:Race){
+  const field=race.order.filter(running)
+  if(race.trackLength>fateRules.long && field.length)return field[field.length>>1].d
+}
+const within=(race:Race,d:number,from:number)=>(((d-from)%race.trackLength)+race.trackLength)%race.trackLength
 const clear=(race:Race,d:number,x:number,metres:number)=>race.pads.every(p=>Math.abs(p.d-d)>=metres || Math.abs(p.x-x)>=1.7)
 function laySpikes(race:Race,fate:Fate){
   const rng=draws(race,fate.index,0x5350494b),spots:number[]=[]
-  const open=[...lanes]
+  const open=[...lanes],from=middle(race),[near,far]=fateRules.spikesAhead
   fate.lanes=[0,1].map(()=>open.splice(Math.floor(rng()*open.length),1)[0])
-  for(let d=30;d<race.trackLength-30;d+=5)if(fate.lanes.every(x=>clear(race,d,x,12)))spots.push(d)
-  fate.at=spots[Math.floor(rng()*spots.length)]
+  for(let d=30;d<race.trackLength-30;d+=5){
+    // Where the road divides, each branch keeps a lane open.
+    if(race.course.split(d) && fate.lanes[0]*fate.lanes[1]>0)continue
+    if(fate.lanes.every(x=>clear(race,d,x,12)))spots.push(d)
+  }
+  const reached=from===undefined?spots:spots.filter(d=>{const ahead=within(race,d,from);return ahead>=near && ahead<=far})
+  const choice=reached.length?reached:spots
+  fate.at=choice[Math.floor(rng()*choice.length)]
 }
 function layBoards(race:Race,fate:Fate){
   const {stretch,row}=fateRules,rng=draws(race,fate.index,0x53505247)
   // Far enough in that nobody is thrown back over the line.
-  const from=70+rng()*(race.trackLength-stretch-90),boards:Pad[]=[]
+  const first=70,last=race.trackLength-stretch-20,draw=rng(),field=middle(race),[near,far]=fateRules.stormAhead
+  const from=field===undefined?first+draw*(last-first)
+    :Math.max(first,Math.min(last,within(race,field+near+draw*(far-near),0))),boards:Pad[]=[]
   for(let d=from;d<=from+stretch;d+=row){
     const open=[...lanes]
     for(let n=1+Math.floor(rng()*2);n>0;n--){
       const x=open.splice(Math.floor(rng()*open.length),1)[0]
+      // Never both lanes of a branch.
+      if(race.course.split(d) && boards.some(b=>b.d===d && b.x*x>0))continue
       if(clear(race,d,x,6))boards.push({d,x})
     }
   }

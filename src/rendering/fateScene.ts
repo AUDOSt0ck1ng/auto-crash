@@ -4,7 +4,7 @@ import {fateAge,fateRules,fateSeconds,spikesUp} from '../game/chaos'
 import {carSign} from './carSign'
 
 // What the die puts on the road: spikes, spring boards, and a spotlight and a sign over a car being sent back.
-type Pose=(d:number,x:number)=>{pos:T.Vector3,yaw:number}
+type Pose=(d:number,x:number)=>{pos:T.Vector3,yaw:number,pitch:number}
 function stripes(a:string,b:string){
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=128
@@ -72,9 +72,9 @@ export function fateScene(scene:T.Scene){
     spikes.forEach(({root,teeth},i)=>{
       root.visible=i<fate.lanes.length
       if(!root.visible)return
-      const {pos,yaw}=pose(fate.at,fate.lanes[i]),up=spikesUp(race)
+      const {pos,yaw,pitch}=pose(fate.at,fate.lanes[i]),up=spikesUp(race)
       root.position.copy(pos)
-      root.rotation.y=yaw
+      root.rotation.set(-pitch,yaw,0,'YXZ')
       // The marked strip blinks until the teeth shoot up.
       if(!up)root.visible=age*4%1<.65
       teeth.visible=up
@@ -85,9 +85,9 @@ export function fateScene(scene:T.Scene){
     boards.forEach(({root,lid,coil},i)=>{
       root.visible=i<fate.boards.length
       if(!root.visible)return
-      const {pos,yaw}=pose(fate.boards[i].d,fate.boards[i].x),height=(.38+.07*Math.sin(age*9+i))*grown
+      const {pos,yaw,pitch}=pose(fate.boards[i].d,fate.boards[i].x),height=(.38+.07*Math.sin(age*9+i))*grown
       root.position.copy(pos)
-      root.rotation.y=yaw
+      root.rotation.set(-pitch,yaw,0,'YXZ')
       coil.scale.y=height
       lid.position.y=.16+height
     })

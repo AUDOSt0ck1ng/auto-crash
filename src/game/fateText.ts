@@ -4,7 +4,7 @@ import type {Race} from './race.ts'
 // Words for the events of the die. No DOM here.
 export const fateText:Record<FateId,{name:string,note:string}>={
   none:{name:'平安無事',note:'什麼事都沒發生'},
-  back:{name:'遣返起點',note:'前四名抽一台，抗議失敗就回到這圈起點'},
+  back:{name:'遣返起點',note:'前四名抽一台，抗議失敗就往回送，最多 490 公尺'},
   swap:{name:'時空干涉',note:'全員隨機交換位置'},
   spikes:{name:'道刺危機',note:'封住兩條車道，踩中輪胎 −50 還會漏氣'},
   springs:{name:'彈簧風暴',note:'一整段路冒出彈簧板'},

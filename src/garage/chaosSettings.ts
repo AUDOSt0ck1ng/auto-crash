@@ -45,7 +45,7 @@ export function settingsPanel(panel:HTMLElement,tuning:ChaosTuning,onChange:(tun
     }).join('')}${title==='突發事件'?`<p class="everyNote" role="status" hidden></p>
       <div class="dice" data-setting="dice" role="group" aria-label="骰面">${chaosDefaults.dice.map((_,i)=>
         `<label>${i+1}<select aria-label="骰面 ${i+1}">${fateIds.map(id=>`<option value="${id}">${fateText[id].name}</option>`).join('')}</select></label>`).join('')}</div>
-      <small class="odds"></small>`:''}${title==='撞飛'?'<label data-setting="blastMates">暴衝也撞飛隊友<input type="checkbox"></label>':''}${title==='計分'
+      <small class="odds"></small>`:''}${title==='加速板'?'<small>工業港路長，加速板為 3 倍</small>':''}${title==='撞飛'?'<label data-setting="blastMates">暴衝也撞飛隊友<input type="checkbox"></label>':''}${title==='計分'
       ?`<div class="points" data-setting="points" role="group" aria-label="各名次分數">${chaosDefaults.points.map((_,i)=>
         `<label>第 ${i+1}<input type="number" min="0" max="${mostPoints}" step="1" inputmode="numeric"></label>`).join('')}</div>`:''}</fieldset>`).join('')}
     <button class="resetSettings">恢復預設</button>`

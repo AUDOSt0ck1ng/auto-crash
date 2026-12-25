@@ -13,7 +13,7 @@ function summary(record:RaceRecord){
   const {config,results}=record,{me,names,humans}=lineupOf(record)
   const people=humans?`${humans.filter(Boolean).length} 人 · `:''
   if(config.mode==='chaos'){
-    return `${people}惡搞 · ${teamResult(record,'勝 ',':')} · ${config.laps} 圈${config.chaos?' · 自訂設定':''} · 冠軍 ${names[results[0].id]} ${results[0].time.toFixed(3)} s`
+    return `${people}惡搞 · ${config.track?cityTracks[config.track].name+' · ':''}${teamResult(record,'勝 ',':')} · ${config.laps} 圈${config.chaos?' · 自訂設定':''} · 冠軍 ${names[results[0].id]} ${results[0].time.toFixed(3)} s`
   }
   const winner=results[0],place=results.findIndex(r=>r.id===me)+1
   return `${people}${config.track?cityTracks[config.track].name+' · ':''}${config.cars.length} 台 · ${config.laps} 圈 · 冠軍 ${names[winner.id]} ${winner.time.toFixed(3)} s${place?` · 你第 ${place} 名`:''}`
