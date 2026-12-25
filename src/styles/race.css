@@ -49,7 +49,8 @@ main:has(.preview)>.garage{display:none}
 #abortRace{position:absolute;right:4px;top:4px;padding:4px 8px;font-size:13px;color:var(--bad);box-shadow:none;z-index:1}
 #pauseRace{position:absolute;right:88px;top:4px;padding:4px 8px;font-size:13px;box-shadow:none;z-index:1}
 #pauseRace[aria-pressed=true]{background:var(--selected);border-color:var(--selected-edge)}
-.raceTools:has(#pauseRace) #debug summary{padding-right:220px}
+.raceTools #debug summary{padding-right:180px}
+.raceTools:has(#pauseRace) #debug summary{padding-right:300px}
 #paused{position:absolute;left:50%;top:39%;transform:translate(-50%,-50%);font:var(--display);font-size:clamp(32px,6vh,60px);color:var(--accent);-webkit-text-stroke:3px var(--outline);paint-order:stroke fill}
 #paused[hidden]{display:none}
 /* Debug panel: themed like every other panel. Its size never follows the data: columns have fixed
@@ -114,3 +115,13 @@ main:has(#countdown) aside{visibility:hidden}
 /* The flash of a hard crash, over the picture and under everything else. */
 .impactFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
 .impactFlash[hidden]{display:none}
+.results .crashReport .jump{display:block;width:100%;margin:0;padding:3px 6px;text-align:left;font:inherit;font-weight:500;background:none;border:none;box-shadow:none;border-radius:var(--radius-sm)}
+.results .crashReport .jump:hover,.results .crashReport .jump:focus-visible{background:var(--selected)}
+/* Incident hints: short lines that pop up for a moment when something happens to a car. */
+#hints{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#hints p{margin:0;padding:5px 14px;background:var(--panel);color:var(--text);border:var(--edge);border-left:5px solid var(--team,var(--accent));border-radius:var(--radius);box-shadow:var(--lift-sm);font:800 17px var(--ui);white-space:nowrap;animation:hintPop 1.5s ease-out both}
+@keyframes hintPop{0%{opacity:0;transform:scale(.7)}10%{opacity:1;transform:scale(1.08)}18%{transform:scale(1)}80%{opacity:1}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){#hints p{animation:none}}
+#allHints{position:absolute;right:202px;top:4px;padding:4px 8px;font-size:13px;box-shadow:none;z-index:1}
+.raceTools:not(:has(#pauseRace)) #allHints{right:88px}
+#allHints[aria-pressed=true]{background:var(--selected);border-color:var(--selected-edge)}
