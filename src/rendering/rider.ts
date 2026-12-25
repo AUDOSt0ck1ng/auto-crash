@@ -15,6 +15,9 @@ function animal(id:Rider){
   return pending
 }
 
+// Animals that rock from side to side, even while the car stands still.
+const swayers=new Set<Rider>(['malayan-night-heron'])
+
 function pose(root:T.Group,seat:Seat){
   root.position.fromArray(seat.position)
   root.scale.setScalar(seat.scale)
@@ -31,7 +34,7 @@ function pose(root:T.Group,seat:Seat){
 
 function driver(parent:T.Group){
   let selected:Rider|undefined,anchor:Seat|undefined,model:T.Group|undefined
-  let tail:T.Object3D|undefined,base=0
+  let tail:T.Object3D|undefined,base=0,swaying:T.Object3D|undefined
   function set(seat?:Seat,id?:Rider){
     if(selected===id&&seat===anchor){
       if(model&&seat){
@@ -41,7 +44,7 @@ function driver(parent:T.Group){
       return
     }
     if(model)parent.remove(model)
-    model=tail=undefined
+    model=tail=swaying=undefined
     selected=id
     anchor=seat
     if(!seat||!id||!Object.hasOwn(riders,id))return
@@ -52,6 +55,7 @@ function driver(parent:T.Group){
       model=clone
       tail=model.getObjectByName('tail')
       base=tail?.rotation.y??0
+      swaying=swayers.has(id!)?model.getObjectByName('body'):undefined
       parent.add(model)
     }
     animal(id).then(mount).catch(error=>{
@@ -59,11 +63,13 @@ function driver(parent:T.Group){
       console.warn('動物駕駛載入失敗',error)
     })
   }
-  function move(distance:number,lean:number,pitch:number,visible=true){
+  function move(distance:number,lean:number,pitch:number,visible=true,time?:number){
     if(!model)return
     model.visible=visible
     model.rotation.set(-pitch*.45,0,lean*.65)
     if(tail)tail.rotation.y=base+.18*Math.sin(distance*1.4)
+    // Time keeps it rocking while parked, distance makes it faster with speed. No time, no rocking.
+    if(swaying)swaying.rotation.z=time===undefined?0:.1*Math.sin(time*2.6+distance*.08)
   }
   return {set,move,get model(){return model}}
 }

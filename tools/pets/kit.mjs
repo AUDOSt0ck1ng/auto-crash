@@ -9,7 +9,9 @@ const v=(x,y,z)=>new T.Vector3(x,y,z)
 // Columns of Textures/colormap.png: [u, top v, bottom v]. Shaded ones darken towards the bottom.
 export const colors={
   white:[.094,.51,.70],cream:[.281,.8,.8],orange:[.469,.76,.97],
-  dark:[.844,.76,.97],pink:[.031,.8,.8],red:[.594,.8,.97]
+  dark:[.844,.76,.97],pink:[.031,.8,.8],red:[.594,.8,.97],
+  // Our own, in the row the kit leaves empty.
+  rust:[.031,.01,.24],bark:[.094,.01,.24],ink:[.156,.01,.24],mist:[.219,.01,.24]
 }
 
 // Smooth shading weighted by face area, with hard edges past the crease angle.
@@ -64,6 +66,28 @@ export function mirror(geometry){
   return g
 }
 
+// Tapered tube through [y,z,rx,ry] stops, running from tail to head.
+export function loft(stops,steps=26,sides=18){
+  const line=new T.CatmullRomCurve3(stops.map(([y,z])=>new T.Vector3(0,y,z)))
+  const size=new T.CatmullRomCurve3(stops.map(([,,a,b])=>new T.Vector3(a,b,0)))
+  const rings=[],mid=[]
+  for(let i=0;i<=steps;i++){
+    const t=i/steps,c=line.getPoint(t),r=size.getPoint(t),ahead=line.getTangent(t),up=new T.Vector3(0,ahead.z,-ahead.y)
+    mid.push(c)
+    rings.push(Array.from({length:sides},(_,k)=>{
+      const a=2*Math.PI*k/sides
+      return c.clone().add(new T.Vector3(r.x*Math.cos(a),0,0)).addScaledVector(up,r.y*Math.sin(a))
+    }))
+  }
+  const out=[],face=(...p)=>out.push(...p.flatMap(q=>q.toArray()))
+  for(let i=0;i<steps;i++)for(let k=0;k<sides;k++){
+    const n=(k+1)%sides,a=rings[i][k],b=rings[i][n],c=rings[i+1][k],d=rings[i+1][n]
+    face(a,b,c);face(b,d,c)
+  }
+  rings[0].forEach((p,k)=>face(mid[0],rings[0][(k+1)%sides],p))
+  rings[steps].forEach((p,k)=>face(mid[steps],p,rings[steps][(k+1)%sides]))
+  return new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(out,3))
+}
 // The kit's body cube: 24 corners of a rounded block standing on y=0.
 export function cube(grow=0){
   const points=[]
@@ -108,7 +132,7 @@ export function tint(geometry,color,low,high){
 }
 
 // Eyes come straight from the kit, so every pet keeps the same look.
-function kitEyes(){
+function kitEyes(height){
   const bytes=readFileSync(new URL('fox.glb',pets)),length=bytes.readUInt32LE(12)
   const data=JSON.parse(bytes.subarray(20,20+length)),bin=bytes.subarray(28+length)
   function read(id){
@@ -133,7 +157,9 @@ function kitEyes(){
     g.setIndex(read(indices))
     return {name,at:translation,parts:[g.toNonIndexed()]}
   }
-  return {...node('eyes'),children:[node('pupil-left'),node('pupil-right')]}
+  const eyes=node('eyes')
+  if(height)eyes.at=[eyes.at[0],height,eyes.at[2]]
+  return {...eyes,children:[node('pupil-left'),node('pupil-right')]}
 }
 
 // Merge equal corners, so the file stays as small as the kit's own.
@@ -153,7 +179,8 @@ function pack(parts){
 }
 
 // Write public/pets/<id>.glb. The game needs a node named body, and swings one named tail.
-export function writePet(id,{body,leg,tail}){
+// Birds stand on two legs. eyeHeight moves the eyes up to make room for a big bill.
+export function writePet(id,{body,leg,tail,twoLegs=false,eyeHeight}){
   const nodes=[],meshes=[],accessors=[],bufferViews=[],chunks=[]
   let size=0
   function store(values,type,Type,componentType,target){
@@ -186,10 +213,10 @@ export function writePet(id,{body,leg,tail}){
     if(children.length)node.children=children.map(add)
     return index
   }
-  const legs=[['back-right',-1,-1],['front-right',-1,1],['front-left',1,1],['back-left',1,-1]]
+  const legs=(twoLegs?[['front-right',-1,0],['front-left',1,0]]:[['back-right',-1,-1],['front-right',-1,1],['front-left',1,1],['back-left',1,-1]])
     .map(([name,x,z])=>({name:'leg-'+name,at:[x*.25,.3,z*.25],parts:leg}))
   add({name:'animal-'+id,children:[{name:'root',children:[
-    ...legs,{name:'body',at:[0,.18125,0],parts:body,children:[kitEyes(),{name:'tail',...tail}]}
+    ...legs,{name:'body',at:[0,.18125,0],parts:body,children:[kitEyes(eyeHeight),{name:'tail',...tail}]}
   ]}]})
   const data={
     asset:{version:'2.0',generator:'auto-crash tools/pets'},scene:0,scenes:[{name:'animal-'+id,nodes:[0]}],

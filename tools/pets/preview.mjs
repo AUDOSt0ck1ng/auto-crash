@@ -55,7 +55,10 @@ try{
   if(Object.hasOwn(riders,ids[0])){
     await page.setViewportSize({width:1100,height:700})
     const loaded=page.waitForResponse(response=>response.url().endsWith('/pets/'+ids[0]+'.glb'))
+    // Skip the tours and the title screen.
+    await page.addInitScript(()=>globalThis.localStorage.setItem('autoCrash.tours','["garage","hangar"]'))
     await page.goto(home)
+    await page.getByText('自己開',{exact:true}).click()
     await page.click('#paint')
     await page.locator('.fleet button',{hasText:'微型'}).click()
     await page.getByRole('button',{name:'外觀造型'}).click()

@@ -33,6 +33,8 @@ const renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas')!,ant
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(54,1,.08,600)
 const drawSpeedLines=speedLines(scene),drawWind=windStreaks(scene),impact=impactFx(scene)
 const lessMotion=matchMedia('(prefers-reduced-motion:reduce)')
+// Clock for animals that rock on their own. Without one they stay upright.
+const swayTime=()=>lessMotion.matches?undefined:performance.now()/1000
 const drawBlurred=speedBlurPass(renderer)
 // The chase view's edge blur as shown, easing towards what the speed asks for.
 let blurred=0
@@ -443,9 +445,9 @@ const flipBounds=new T.Box3()
 const flipSize=new T.Vector3()
 const studioCamera=new T.PerspectiveCamera(36,1,.1,150)
 export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number,zoom:number,time=0,dt=0,referenceYaw?:number){
-  renderStudio(template(kind,skin).body,area.getBoundingClientRect(),yaw,zoom,.88,time,dt,referenceYaw)
+  renderStudio(template(kind,skin).body,area.getBoundingClientRect(),yaw,zoom,.88,time,dt,referenceYaw,swayTime())
 }
-function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom:number,aim:number,time=0,dt=0,referenceYaw?:number){
+function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom:number,aim:number,time=0,dt=0,referenceYaw?:number,sway?:number){
   if(!width||!height)return
   cars.forEach(({root},i)=>root.visible=i===0)
   const {root,body}=cars[0]
@@ -466,7 +468,8 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   const motion=vehicleDynamics[model]
   body.position.y=motion.bounce*Math.sin(distance*motion.frequency)
   body.rotation.set(-motion.dashPitch*dash,0,motion.roll*turn)
-  cars[0].rider.move(distance,body.rotation.z,-body.rotation.x)
+  // The turntable only rolls slowly, so hurry the rocking along as if at racing speed.
+  cars[0].rider.move(distance,body.rotation.z,-body.rotation.x,true,sway===undefined?undefined:sway+1.5*time)
   const comparing=referenceYaw!==undefined,long=model==='growth'
   const offset=comparing?(long?3.65:2.95):0
   // Show the camera the underside, whichever side of the car it is on.
@@ -634,7 +637,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     cars[i].dash.draw(dash,time)
     if(mode===1 && i===id)chaseDash=dash
     body.rotation.x=-Math.max(c.boost?motion.boostPitch:0,motion.dashPitch*dash)
-    cars[i].rider.move(distance,body.rotation.z,-body.rotation.x,worn[i]?.model===c.model)
+    cars[i].rider.move(distance,body.rotation.z,-body.rotation.x,worn[i]?.model===c.model,swayTime())
   })
   chaos.update(race,pose,cars.map(car=>car.root),mode===1 && !countdown?id:-1)
   // A hard crash on the followed car holds the last picture for a moment; the race runs on.
