@@ -67,11 +67,10 @@ let race:Race
 let offer:{seed:number,offers:readonly number[]}|undefined
 const shown:{hover?:number,focus?:number,pick?:number}={}
 function showCompare(){
-  const card=main.querySelector<HTMLElement>('#carCard'),box=main.querySelector<HTMLElement>('#partCompare')
-  if(!card||!box)return
+  const box=main.querySelector<HTMLElement>('#partCompare')
+  if(!box)return
   const slot=shown.hover??shown.focus??shown.pick
   const config=offer && slot!==undefined?configured(offer.seed,offer.offers[slot]):undefined
-  card.classList.toggle('comparing',Boolean(config))
   box.hidden=!config
   box.innerHTML=config?comparisonHtml(compareCar(config.cars[0]),noSkillBonus(config)):''
 }
@@ -193,11 +192,11 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         <div class="carHead"><button aria-label="上一款車">${ui.prev}</button><div id="modelName" aria-live="polite"></div><button aria-label="下一款車">${ui.next}</button></div>
         <div id="modelStats"></div>
         <div id="modelNums"></div>
-        <div id="partCompare" aria-live="polite" hidden></div>
         <label class="skinPick" hidden>造型<select id="skin"></select></label>
         <details><summary>詳細數據</summary><div id="modelMore"></div></details>
         <button id="paint" aria-haspopup="dialog" title="格納庫">${ui.wrench}<span>格納庫</span></button>
       </div>
+      <div id="partCompare" aria-live="polite" hidden></div>
     </div>
     <section class="tray"><div class="label"><strong>選擇一個零件</strong><button id="refresh">${ui.refresh}免費刷新</button></div>
     <div class="cards"></div>
