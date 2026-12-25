@@ -43,12 +43,10 @@ export function gates(on:boolean,lessMotion:boolean,chase:boolean,followed:boole
     graded:on && !lessMotion
   }
 }
-// How much the chase camera's shake is scaled: light knocks a little calmer, heavy ones far stronger.
-// Switched off it shakes as it always did; less motion keeps it still.
+// How much the chase camera's shake is scaled: heavy hits far stronger. Light knocks, the switch off
+// and less motion all shake as they always did.
 export function shakeScale(toss:number,strength:number,on:boolean,lessMotion:boolean){
-  if(lessMotion)return 0
-  if(!on)return 1
-  return toss<hardHit?.8:1+1.6*strength
+  return on && !lessMotion && toss>=hardHit?1+1.6*strength:1
 }
 export function chaseShake(c:Car,on:boolean,lessMotion:boolean){
   if(!c.knock)return 0
@@ -112,8 +110,8 @@ export function sparkPool(scene:T.Scene){
       spot.position.set(pos[j],pos[j+1],pos[j+2])
       ahead.set(pos[j]+vel[j],pos[j+1]+vel[j+1],pos[j+2]+vel[j+2])
       spot.lookAt(ahead)
-      if(debris[i])spot.scale.setScalar(.16*scale*(.4+.6*fade))
-      else spot.scale.set(.035*scale,.035*scale,Math.max(.08,.03*Math.hypot(vel[j],vel[j+1],vel[j+2]))*scale*fade)
+      if(debris[i])spot.scale.setScalar(.2*scale*(.4+.6*fade))
+      else spot.scale.set(.06*scale,.06*scale,Math.max(.12,.045*Math.hypot(vel[j],vel[j+1],vel[j+2]))*scale*fade)
       spot.updateMatrix()
       mesh.setMatrixAt(n,spot.matrix)
       mesh.setColorAt(n,debris[i]?grit:hot)
@@ -210,7 +208,7 @@ export function impactFx(scene:T.Scene){
         holdUntil=-1
         flashAt=-Infinity
       }
-      sparks.draw(dt,mode===2?4:1)
+      sparks.draw(dt,mode===2?6:1)
       flash(chase && !lessMotion?flashLevel(flashStrength,now-flashAt):0)
       const hold=chase && !started && now<holdUntil
       return {hold}

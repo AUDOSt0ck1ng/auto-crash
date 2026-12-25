@@ -50,12 +50,12 @@ test('less motion and the switch decide which effects run',()=>{
   // Switched off: nothing.
   assert.deepEqual(gates(false,false,true,true),{hold:false,flash:false,sparks:false,graded:false})
 })
-test('heavy hits shake far more, light ones no more than before, and less motion not at all',()=>{
+test('heavy hits shake far more; light ones, the switch off and less motion shake as before',()=>{
   assert.equal(shakeScale(20,.5,false,false),1)
-  assert.ok(shakeScale(10,0,true,false)<=1)
+  assert.equal(shakeScale(10,0,true,false),1)
   assert.ok(shakeScale(topHit,1,true,false)>=2)
-  assert.equal(shakeScale(topHit,1,true,true),0)
-  assert.equal(shakeScale(10,0,false,true),0)
+  assert.equal(shakeScale(topHit,1,true,true),1)
+  assert.equal(shakeScale(10,0,false,true),1)
   const car={knock:30,knockTicks:30,toss:topHit,flat:'',air:0}
   assert.ok(chaseShake(car,true,false)>2*chaseShake(car,false,false)*.99)
   assert.equal(chaseShake({...car,knock:0},true,false),0)
