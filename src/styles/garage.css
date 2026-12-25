@@ -86,3 +86,7 @@ footer #sound .icon{width:16px;height:16px}
   .trackChoices span{display:none}
   .trackChoices button{flex-wrap:wrap;font-size:13px;gap:3px}
 }
+.impactToggle{border-top:var(--edge);margin-top:4px;padding:10px 4px 4px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.impactToggle small{font-size:12px}
+.impactToggle button{padding:7px 14px;font-size:13px;box-shadow:none}
+.impactToggle button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
