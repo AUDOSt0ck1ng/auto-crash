@@ -64,9 +64,8 @@ async function chaosFlow(browser,errors){
   await page.click('[data-track=industrial-a]')
   await page.click('[data-mode=chaos]')
   assert.equal(await page.getAttribute('[data-mode=chaos]','aria-pressed'),'true')
-  // The harbour stays chosen and has its own lap count; the night market is not open yet.
+  // The harbour stays chosen, and each circuit has its own lap count.
   assert.equal(await page.getAttribute('[data-track=industrial-a]','aria-pressed'),'true')
-  assert.ok(await page.isDisabled('[data-track=night-market-c]'))
   assert.equal(await laps('4'),'4')
   await page.click('#done')
   assert.deepEqual(await race(),{inside:true,rows:8})
@@ -117,8 +116,10 @@ async function chaosFlow(browser,errors){
   assert.match(await page.textContent('.teamScore'),/預估.*我方.*敵方/s)
   await page.click('#abortRace')
   await page.waitForSelector('#paint')
+  await page.click('[data-track=night-market-c]')
+  assert.match(await page.textContent('#team'),/8 台 · 3 圈/)
   await page.click('[data-mode=race]')
-  assert.equal(await page.getAttribute('[data-track=industrial-a]','aria-pressed'),'true')
+  assert.equal(await page.getAttribute('[data-track=night-market-c]','aria-pressed'),'true')
   await page.click('[data-track=forest]')
   assert.doesNotMatch(await page.textContent('#team'),/自訂/)
   assert.equal(await page.locator('.advanced:not([hidden])').count(),0)

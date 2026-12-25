@@ -59,7 +59,7 @@ test('nobody is hit in the first three seconds, then the bumping starts',()=>{
 test('invalid chaos settings are refused',()=>{
   const bad=change=>{const c=setup();change(c);return ()=>new Race(c)}
   assert.throws(bad(c=>{c.cars.length=4;c.grid=[0,1,2,3]}),RangeError)
-  assert.throws(bad(c=>{c.track='night-market-c'}),RangeError)
+  assert.throws(bad(c=>{c.track='moon'}),RangeError)
   assert.throws(bad(c=>{c.cars[5].skill='dash'}),RangeError)
   assert.throws(bad(c=>{c.mode='other'}),RangeError)
   assert.throws(()=>new Race({...setup(),mode:undefined}),RangeError)
@@ -396,6 +396,42 @@ test('drivers want a pad that is faster or aims at a rival, and avoid ramming a 
   assert.ok(!takes(100,{lead:true}))
   assert.ok(!takes(100,{model:'growth'}))
   assert.ok(takes(100,{model:'growth',foe:true}))
+})
+test('another pad during a rush starts its time over',()=>{
+  const {race,a}=rusher()
+  race.pads=[{d:40,x:-1.6},{d:80,x:-1.6}]
+  const full=chaosDefaults.rush*hz
+  let ticks=0,again=0
+  race.events.on('OnRush',()=>{again++})
+  race.step()
+  while(a.rocket){
+    const {rocket}=a
+    race.step()
+    ticks++
+    if(a.rocket>rocket)assert.ok(a.rocket===full && a.d>76 && a.d<84)
+  }
+  assert.equal(again,2)
+  assert.ok(ticks>full+.5*hz && ticks<2*full,`${ticks}`)
+  // A hunt has longer left than a pad gives, and keeps its prey.
+  const hunt=rusher()
+  Object.assign(hunt.a,{rocket:2.4*hz,lunge:true,prey:4})
+  hunt.race.step()
+  assert.ok(hunt.a.rocket>2.3*hz && hunt.a.lunge && hunt.a.prey===4)
+})
+test('a pad hit in the middle of a drift still shoots the car forward at once',()=>{
+  for(const thrown of [false,true]){
+    const {race,a}=jumper(1,false,'standard')
+    race.pads=[{d:170,x:-1.6}]
+    Object.assign(a,{d:167.1,v:22,curve:true,drifting:true,slideStart:-1.6,slideFrom:150,knock:thrown?9:0})
+    race.step()
+    assert.ok(a.rocket>0)
+    for(let i=0;i<.3*hz;i++){const {v}=a;race.step();assert.ok(a.v>v,`${a.v}`)}
+    assert.ok(a.v>45 && a.drifting)
+    // Then the drift scrubs the speed off again.
+    const top=a.v
+    while(a.rocket)race.step()
+    assert.ok(a.v<top)
+  }
 })
 test('a pad before a bend does not change where the leader goes',()=>{
   const aim=(x,pads)=>{

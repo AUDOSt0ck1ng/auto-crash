@@ -124,17 +124,26 @@ function middle(race:Race){
 const within=(race:Race,d:number,from:number)=>(((d-from)%race.trackLength)+race.trackLength)%race.trackLength
 const clear=(race:Race,d:number,x:number,metres:number)=>race.pads.every(p=>Math.abs(p.d-d)>=metres || Math.abs(p.x-x)>=1.7)
 function laySpikes(race:Race,fate:Fate){
-  const rng=draws(race,fate.index,0x5350494b),spots:number[]=[]
+  const rng=draws(race,fate.index,0x5350494b)
   const open=[...lanes],from=middle(race),[near,far]=fateRules.spikesAhead
   fate.lanes=[0,1].map(()=>open.splice(Math.floor(rng()*open.length),1)[0])
-  for(let d=30;d<race.trackLength-30;d+=5){
-    // Where the road divides, each branch keeps a lane open.
-    if(race.course.split(d) && fate.lanes[0]*fate.lanes[1]>0)continue
-    if(fate.lanes.every(x=>clear(race,d,x,12)))spots.push(d)
+  const find=()=>{
+    const spots:number[]=[]
+    for(let d=30;d<race.trackLength-30;d+=5){
+      // Where the road divides, each branch keeps a lane open.
+      if(race.course.split(d) && fate.lanes[0]*fate.lanes[1]>0)continue
+      if(from!==undefined && (within(race,d,from)<near || within(race,d,from)>far))continue
+      if(fate.lanes.every(x=>clear(race,d,x,12)))spots.push(d)
+    }
+    return spots
   }
-  const reached=from===undefined?spots:spots.filter(d=>{const ahead=within(race,d,from);return ahead>=near && ahead<=far})
-  const choice=reached.length?reached:spots
-  fate.at=choice[Math.floor(rng()*choice.length)]
+  let spots=find()
+  if(!spots.length){
+    // The road ahead is divided all the way: one lane of each branch instead.
+    fate.lanes=[fate.lanes[0],-fate.lanes[1]]
+    spots=find()
+  }
+  fate.at=spots[Math.floor(rng()*spots.length)]
 }
 function layBoards(race:Race,fate:Fate){
   const {stretch,row}=fateRules,rng=draws(race,fate.index,0x53505247)
