@@ -43,6 +43,18 @@ footer #sound .icon{width:16px;height:16px}
 #carCard details{padding:4px 16px 10px}
 #carCard summary{cursor:pointer;color:var(--muted);font-size:12px;font-weight:700}
 #modelMore small{margin-top:4px;font-size:12px}
+/* Beside the car card and never taller than it, so showing it cannot move the part cards under the pointer. */
+.dockRow{position:relative}
+#partCompare{position:absolute;bottom:0;top:0;left:calc(min(300px,62%) + 12px);width:min(330px,calc(38% - 12px));overflow:auto;
+  display:grid;align-content:start;gap:3px;padding:12px 14px;font-size:13px;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift);pointer-events:auto}
+#partCompare[hidden]{display:none}
+#partCompare div{display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:8px}
+#partCompare small{color:var(--muted);font-size:12px;white-space:nowrap}
+#partCompare span{margin-left:auto;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#partCompare .better{color:var(--good)}
+#partCompare .worse{color:var(--bad)}
+#partCompare .compareTitle{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;font-weight:700}
+#partCompare .noSkill{color:var(--info)}
 #paint{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-top:var(--edge);border-radius:0;box-shadow:none;background:none;font-size:14px}
 #paint:hover{background:var(--card)}
 .trackChip{display:flex;align-items:flex-start;gap:8px;padding:8px 14px 9px 10px;font-size:15px;font-weight:900}

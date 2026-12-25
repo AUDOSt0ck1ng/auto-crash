@@ -24,6 +24,7 @@ import {openHangar,replayHangarTour} from './hangar'
 import {garageTour} from './tours'
 import {playTour,seen} from '../ui/tour'
 import {partCards,partText} from './partCards'
+import {compareCar,comparisonHtml,noSkillBonus} from './partCompare'
 import {showDraw} from './drawDialog'
 import {playWithFriends} from '../room/session'
 import type {RoomCar,Settings} from '../room/protocol'
@@ -64,6 +65,17 @@ export function keepCar({model,skill}:RoomCar){
   skills[0]=skill
 }
 let race:Race
+// The part offer on screen, and which card the comparison follows: hover, then focus, then the pick.
+let offer:{seed:number,offers:readonly number[]}|undefined
+const shown:{hover?:number,focus?:number,pick?:number}={}
+function showCompare(){
+  const box=main.querySelector<HTMLElement>('#partCompare')
+  if(!box)return
+  const slot=shown.hover??shown.focus??shown.pick
+  const config=offer && slot!==undefined?configured(offer.seed,offer.offers[slot]):undefined
+  box.hidden=!config
+  box.innerHTML=config?comparisonHtml(compareCar(config.cars[0]),noSkillBonus(config)):''
+}
 function carPickers(){
   const picker=main.querySelector('#skills')!
   picker.replaceChildren(...names.slice(0,carCount).map((name,i)=>{
@@ -82,7 +94,10 @@ function carPickers(){
       updateGrid()
     }
     select.value=skills[i]??''
-    select.onchange=()=>{skills[i]=choices[select.selectedIndex]}
+    select.onchange=()=>{
+      skills[i]=choices[select.selectedIndex]
+      showCompare()
+    }
     return label
   }))
 }
@@ -112,6 +127,7 @@ function updateGrid(){
   main.querySelectorAll('#gridSize button').forEach((button,i)=>{
     button.setAttribute('aria-pressed',String(i+1===carCount))
   })
+  showCompare()
 }
 // Parts of the garage that differ between racing and chaos mode.
 function showChaos(){
@@ -184,6 +200,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         <details><summary>詳細數據</summary><div id="modelMore"></div></details>
         <button id="paint" aria-haspopup="dialog" title="格納庫">${ui.wrench}<span>格納庫</span></button>
       </div>
+      <div id="partCompare" aria-live="polite" hidden></div>
     </div>
     <section class="tray"><div class="label"><strong>選擇一個零件</strong><button id="refresh">${ui.refresh}免費刷新</button></div>
     <div class="cards"></div>
@@ -355,6 +372,10 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     go.disabled=true
     const raceSeed=seed()
     const offers=draw(seed()),roll=(index:number)=>rollPart(index,equipmentSeed(raceSeed,0),carModels[0])
+    offer={seed:raceSeed,offers}
+    delete shown.hover
+    delete shown.focus
+    delete shown.pick
     updateParts=()=>offers.forEach((index,slot)=>{
       cards.children[slot].querySelector('.partText')!.firstElementChild!.outerHTML=partText(roll(index))
     })
@@ -362,6 +383,8 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     cards.replaceChildren(...partCards(offers,roll,i=>rollPart(i,19),(slot,button)=>{
       cards.querySelector('.selected')?.classList.remove('selected')
       button.classList.add('selected')
+      shown.pick=slot
+      showCompare()
       go.disabled=false
       go.onclick=async()=>{
         const config=configured(raceSeed,offers[slot])
@@ -374,7 +397,11 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         }
         showDraw(config,start)
       }
+    },(via,slot)=>{
+      shown[via]=slot
+      showCompare()
     }))
+    showCompare()
   }
   main.querySelector<HTMLButtonElement>('#refresh')!.onclick=refresh
   main.querySelector('#records')!.after(soundButton)

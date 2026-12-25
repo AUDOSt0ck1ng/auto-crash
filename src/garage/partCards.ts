@@ -11,7 +11,9 @@ export function partText(p:Part){
   return '<span><b>'+p.quality+'</b> '+p.name+'<small>'+p.effect+'</small></span>'
 }
 // The three parts on offer. roll gives a part its numbers for the chosen car.
-export function partCards(offers:readonly number[],roll:(index:number)=>Part,sample:(index:number)=>Part,pick:(slot:number,button:HTMLButtonElement)=>void){
+// preview hears which card the pointer or keyboard focus is on, undefined once it leaves.
+export function partCards(offers:readonly number[],roll:(index:number)=>Part,sample:(index:number)=>Part,pick:(slot:number,button:HTMLButtonElement)=>void,
+  preview?:(via:'hover'|'focus',slot:number|undefined)=>void){
   // Overlap samples in one grid cell so the tallest description sets the row height.
   const samples=document.createElement('span')
   samples.className='partSamples'
@@ -23,6 +25,12 @@ export function partCards(offers:readonly number[],roll:(index:number)=>Part,sam
     button.innerHTML=`<svg viewBox="0 0 40 40"><path d="${icons[index]}"/></svg><span class="partText">${partText(p)}</span>`
     if(slot===0)button.lastElementChild!.append(samples)
     button.onclick=()=>pick(slot,button)
+    if(preview){
+      button.onpointerenter=()=>preview('hover',slot)
+      button.onpointerleave=()=>preview('hover',undefined)
+      button.onfocus=()=>preview('focus',slot)
+      button.onblur=()=>preview('focus',undefined)
+    }
     return button
   })
 }
