@@ -43,10 +43,11 @@ export function gates(on:boolean,lessMotion:boolean,chase:boolean,followed:boole
     graded:on && !lessMotion
   }
 }
-// How much the chase camera's shake is scaled: heavy hits far stronger. Light knocks, the switch off
-// and less motion all shake as they always did.
+// How much the chase camera's shake is scaled: heavy hits far stronger. Light knocks and the switch off
+// shake as they always did; less motion does not shake at all.
 export function shakeScale(toss:number,strength:number,on:boolean,lessMotion:boolean){
-  return on && !lessMotion && toss>=hardHit?1+1.6*strength:1
+  if(lessMotion)return 0
+  return on && toss>=hardHit?1+1.6*strength:1
 }
 export function chaseShake(c:Car,on:boolean,lessMotion:boolean){
   if(!c.knock)return 0
@@ -84,20 +85,29 @@ export function hitWatcher(){
 
 // Sparks and bits of bodywork, from a fixed pool: a hit never makes new geometry or materials.
 const pool=192,life=.5,gravity=14
-export function sparkPool(scene:T.Scene){
-  const mesh=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xffffff,toneMapped:false}),pool)
+// Sparks glow: added onto the picture and drawn over the cars, since they fly from where the bodies touch
+// and would hide inside them. The bits of bodywork are plain and dark.
+function pooled(scene:T.Scene,material:T.Material){
+  const mesh=new T.InstancedMesh(new T.BoxGeometry(1,1,1),material,pool)
   mesh.frustumCulled=false
   mesh.renderOrder=6
   mesh.count=0
+  mesh.visible=false
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  mesh.setColorAt(0,new T.Color())
   scene.add(mesh)
+  return mesh
+}
+export function sparkPool(scene:T.Scene){
+  const glow=pooled(scene,new T.MeshBasicMaterial({color:0xffffff,toneMapped:false,blending:T.AdditiveBlending,transparent:true,depthWrite:false,depthTest:false}))
+  const bits=pooled(scene,new T.MeshBasicMaterial({color:0xffffff,toneMapped:false}))
   const pos=new Float32Array(pool*3),vel=new Float32Array(pool*3),age=new Float32Array(pool).fill(life),span=new Float32Array(pool).fill(life)
-  const debris=new Uint8Array(pool),hot=new T.Color(0xffd46b),grit=new T.Color(0x3a3f4f)
-  for(let i=0;i<pool;i++)mesh.setColorAt(i,hot)
+  // Yellow hot at first, cooling to orange; above 1 so the added light saturates.
+  const debris=new Uint8Array(pool),white=new T.Color(1.5,1.1,.35),orange=new T.Color(1.3,.42,.04),grit=new T.Color(0x3a3f4f)
   let next=0,alive=0
-  const spot=new T.Object3D(),ahead=new T.Vector3()
+  const spot=new T.Object3D(),ahead=new T.Vector3(),hot=new T.Color()
   const draw=(dt:number,scale:number)=>{
-    let n=0
+    let n=0,m=0
     for(let i=0;i<pool;i++){
       if(age[i]>=span[i])continue
       age[i]+=dt
@@ -110,19 +120,26 @@ export function sparkPool(scene:T.Scene){
       spot.position.set(pos[j],pos[j+1],pos[j+2])
       ahead.set(pos[j]+vel[j],pos[j+1]+vel[j+1],pos[j+2]+vel[j+2])
       spot.lookAt(ahead)
-      if(debris[i])spot.scale.setScalar(.2*scale*(.4+.6*fade))
-      else spot.scale.set(.06*scale,.06*scale,Math.max(.12,.045*Math.hypot(vel[j],vel[j+1],vel[j+2]))*scale*fade)
-      spot.updateMatrix()
-      mesh.setMatrixAt(n,spot.matrix)
-      mesh.setColorAt(n,debris[i]?grit:hot)
-      n++
+      if(debris[i]){
+        spot.scale.setScalar(.2*scale*(.4+.6*fade))
+        spot.updateMatrix()
+        bits.setMatrixAt(m,spot.matrix)
+        bits.setColorAt(m++,grit)
+      }else{
+        spot.scale.set(.12*scale,.12*scale,Math.max(.25,.08*Math.hypot(vel[j],vel[j+1],vel[j+2]))*scale*(.4+.6*fade))
+        spot.updateMatrix()
+        glow.setMatrixAt(n,spot.matrix)
+        glow.setColorAt(n++,hot.lerpColors(orange,white,fade*fade).multiplyScalar(.35+.65*fade))
+      }
     }
-    alive=n
-    mesh.count=n
-    mesh.visible=n>0
-    if(n){
-      mesh.instanceMatrix.needsUpdate=true
-      mesh.instanceColor!.needsUpdate=true
+    alive=n+m
+    for(const [mesh,count] of [[glow,n],[bits,m]] as const){
+      mesh.count=count
+      mesh.visible=count>0
+      if(count){
+        mesh.instanceMatrix.needsUpdate=true
+        mesh.instanceColor!.needsUpdate=true
+      }
     }
   }
   return {
@@ -139,7 +156,7 @@ export function sparkPool(scene:T.Scene){
         vel[i*3+2]=Math.sin(a)*v
         pos.set([at.x,at.y,at.z],i*3)
         age[i]=0
-        span[i]=life*(.7+.3*r(4))
+        span[i]=life*(.8+.2*r(4))
       }
     },
     draw,
@@ -208,7 +225,7 @@ export function impactFx(scene:T.Scene){
         holdUntil=-1
         flashAt=-Infinity
       }
-      sparks.draw(dt,mode===2?6:1)
+      sparks.draw(dt,mode===2?4:1)
       flash(chase && !lessMotion?flashLevel(flashStrength,now-flashAt):0)
       const hold=chase && !started && now<holdUntil
       return {hold}

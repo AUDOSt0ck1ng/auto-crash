@@ -1,6 +1,6 @@
 // Screenshots of the 撞擊特效: finds a hard crash in a chaos race, replays it and stops the clock just
-// before the hit, at the hit (freeze and flash) and a moment later (sparks), in the chase view and the
-// overview. Usage: node tests/impact-browser.mjs [folder], by default docs/images/impact.
+// before the hit, at the hit (freeze and flash) and a moment later (sparks), in the chase view as it
+// starts and turned to the side by dragging (自由跟拍). Usage: node tests/impact-browser.mjs [folder], by default docs/images/impact.
 import {skipTours} from './skipTours.mjs'
 import assert from 'node:assert/strict'
 import {mkdirSync,writeFileSync} from 'node:fs'
@@ -63,7 +63,9 @@ async function webp(page,png){
   },png.toString('base64')))
 }
 
-async function shoot(browser,crash,view){
+// view is 'chase' (the camera as it starts) or 'orbit' (dragged round to look at the crash from the
+// side and above); turn sets how far.
+async function shoot(browser,crash,view,turn={x:0,y:0}){
   const page=await browser.newPage({viewport:{width:960,height:540}}),errors=[]
   await skipTours(page)
   page.setDefaultTimeout(30000)
@@ -86,7 +88,13 @@ async function shoot(browser,crash,view){
   const follow=names[crash.hit.id]
   for(let i=0;i<8 && !(await page.textContent('footer')).includes(follow);i++)await page.keyboard.press('Tab')
   assert.ok((await page.textContent('footer')).includes(follow),`Cannot follow ${follow}`)
-  if(view==='overview')await page.keyboard.press('2')
+  if(turn.x || turn.y){
+    // Right-drag turns the chase camera round the car.
+    await page.mouse.move(480,200)
+    await page.mouse.down({button:'right'})
+    await page.mouse.move(480+turn.x,200+turn.y,{steps:8})
+    await page.mouse.up({button:'right'})
+  }
   await page.locator('#scrub input').blur()
   const shots={}
   const stopAt=async(speed,ms,name)=>{
@@ -107,7 +115,8 @@ async function shoot(browser,crash,view){
   await stopAt(1,lead-250,'before')
   // Slowed down ten times, so frames come close together around the hit.
   await stopAt(.1,270,'impact')
-  await stopAt(.1,180,'sparks')
+  // Just after the freeze and the flash are over, while the sparks burn brightest.
+  await stopAt(.1,110,'sparks')
   assert.deepEqual(errors,[])
   await page.close()
   return shots
@@ -125,8 +134,9 @@ try{
   assert.equal(chase.before.flash,0)
   assert.ok(chase.impact.flash>0,'No flash at the hit in the chase view')
   assert.equal(chase.sparks.flash,0)
-  const overview=await shoot(browser,crash,'overview')
-  assert.ok(Object.values(overview).every(shot=>!shot.flash),'The overview never flashes')
+  const orbit=await shoot(browser,crash,'orbit',{x:-190,y:70})
+  assert.ok(orbit.impact.flash>0,'No flash at the hit in the orbited chase view')
+  assert.equal(orbit.sparks.flash,0)
 }finally{
   await browser.close()
   await server.close()
