@@ -18,41 +18,35 @@
 
 ![再選一個零件](images/guide/garage-2.webp)
 
-### 3. 模式和賽道
+### 3. 比賽設定
 
-「競速」比誰先到終點，「惡搞」是 4 對 4 互撞，還會擲骰子出事。
+模式、賽道、車數和圈數都在這裡。「競速」比誰先到終點，「惡搞」是 4 對 4 互撞，還會擲骰子出事。
 
-![模式和賽道](images/guide/garage-3.webp)
+![比賽設定](images/guide/garage-3.webp)
 
-### 4. 比賽設定
-
-改車數和圈數，也能替每台車指定車款與技能。
-
-![比賽設定](images/guide/garage-4.webp)
-
-### 5. 和朋友一起玩
+### 4. 和朋友一起玩
 
 開一間房，把房號傳給朋友，最多 8 個人。
 
-![和朋友一起玩](images/guide/garage-5.webp)
+![和朋友一起玩](images/guide/garage-4.webp)
 
-### 6. 格納庫
+### 5. 格納庫
 
 換外觀、找動物當駕駛、收藏車輛卡都在這裡。第一次進去會再帶你逛一圈。
 
-![格納庫](images/guide/garage-6.webp)
+![格納庫](images/guide/garage-5.webp)
 
-### 7. 其他都在選單裡
+### 6. 其他都在選單裡
 
 比賽紀錄和重播、聲音、實況轉播、介面風格，想重看就按「導覽」。
 
-![其他都在選單裡](images/guide/garage-7.webp)
+![其他都在選單裡](images/guide/garage-6.webp)
 
-### 8. 開始比賽
+### 7. 開始比賽
 
 選好零件，這顆就會亮。上場後車子自己開、自己撞，你負責看戲。
 
-![開始比賽](images/guide/garage-8.webp)
+![開始比賽](images/guide/garage-7.webp)
 
 ## 格納庫
 

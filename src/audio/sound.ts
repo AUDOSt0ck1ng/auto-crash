@@ -27,7 +27,9 @@ function updateButton(){
   const waiting=inGarage && !muted && !playing
   soundButton.querySelector('.muted')!.setAttribute('display',muted?'inline':'none')
   soundButton.querySelector('.loud')!.setAttribute('display',muted?'none':'inline')
-  soundButton.querySelector('span')!.textContent=muted?'聲音 關':waiting?'點擊開啟聲音':'聲音 開'
+  soundButton.querySelector('.label')!.textContent=muted?'聲音 關':waiting?'點擊開啟聲音':'聲音 開'
+  // The short form a switch row in the menu shows.
+  soundButton.querySelector('.state')!.textContent=muted?'關':waiting?'點擊開啟':'開'
   soundButton.setAttribute('aria-pressed',String(!muted && !waiting))
 }
 function syncMusic(){
@@ -82,7 +84,7 @@ soundButton.id='sound'
 soundButton.title='音樂與音效開關 (M)'
 soundButton.innerHTML=`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/>
   <g class="muted"><path d="M16 9.5l5 5M21 9.5l-5 5"/></g>
-  <g class="loud"><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></g></svg><span></span>`
+  <g class="loud"><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></g></svg><span class="label"></span><span class="state"></span>`
 function volume(){
   syncMusic()
   if(ctx)master.gain.setTargetAtTime(muted||document.hidden?0:.62,ctx.currentTime,.015)

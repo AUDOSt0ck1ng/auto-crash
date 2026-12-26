@@ -5,8 +5,7 @@ export const raceHintText='車子會自己開，你負責看戲。按這裡切�
 export const garageTour:readonly Step[]=[
   {target:'#carCard',title:'先挑一台車',text:'按左右箭頭換車款。每台車的極速、彎速和耐撞程度都不同，旁邊看得到數字。'},
   {target:'.tray>.label,.cards',title:'再選一個零件',text:'三選一，選好才能開賽。都不喜歡就按「免費刷新」，刷幾次都不用錢。'},
-  {target:'.trackChoices',title:'模式和賽道',text:'「競速」比誰先到終點，「惡搞」是 4 對 4 互撞，還會擲骰子出事。'},
-  {target:'#team',title:'比賽設定',text:'改車數和圈數，也能替每台車指定車款與技能。'},
+  {target:'#team',title:'比賽設定',text:'模式、賽道、車數和圈數都在這裡。「競速」比誰先到終點，「惡搞」是 4 對 4 互撞，還會擲骰子出事。'},
   {target:'#friends',title:'和朋友一起玩',text:'開一間房，把房號傳給朋友，最多 8 個人。'},
   {target:'#paint',title:'格納庫',text:'換外觀、找動物當駕駛、收藏車輛卡都在這裡。第一次進去會再帶你逛一圈。'},
   {target:'#menuButton',title:'其他都在選單裡',text:'比賽紀錄和重播、聲音、實況轉播、介面風格，想重看就按「導覽」。'},

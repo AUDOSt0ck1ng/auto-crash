@@ -18,11 +18,12 @@ export function showResults(record:RaceRecord,save:boolean,table:string,start:St
   const teams=record.config.mode==='chaos'?outcome(record.results,record.config):undefined
   const lineup=lineupOf(record)
   const title=teams?teamResult(record,'獲勝　',' : '):'最終排名'
-  main.innerHTML=`<section class="results${teams?' pack':''}"><strong>${title}</strong>${teams?.tied?'<small>同分，先衝線者勝</small>':''}${table}
-    <section class="crashReport" aria-label="肇事報告" aria-busy="true"><strong>肇事報告</strong><p class="pending">鑑識人員趕往現場中…</p></section>
-    <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replayed?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small>
-    <div class="resultActions"><button id="replay">重播此場</button><button id="exportRecord">匯出</button></div>
-    <button class="go">${room?'回房間再來一場':'重新開始'}</button></section>`
+  // The ranking and what to do next come first; the crash report waits behind its own button.
+  main.innerHTML=`<section class="results${teams?' pack':''}"><strong>${title}</strong>${teams?.tied?'<small>同分，先衝線者勝</small>':''}<div class="ranking">${table}</div>
+    <div class="resultActions"><button id="replay">看重播</button><button id="exportRecord">匯出資料</button></div>
+    <button class="go">${room?'回房間再來一場':'重新開始'}</button>
+    <details class="crashReport"><summary>肇事報告</summary><div class="reportBody" aria-busy="true"><p class="pending">鑑識人員趕往現場中…</p></div></details>
+    <small class="seed">${record.config.cars.length} 台 · ${record.config.laps} 圈${replayed?' · 重播不存入最近紀錄':saved?' · 已存入比賽紀錄':' · 瀏覽器無法儲存，請匯出 JSON'}</small></section>`
   const note=main.querySelector('.results .seed')!
   void favorites().then(store=>store.list()).then(known=>{
     main.querySelector('.resultActions')?.append(favoriteButton(record,known??[],message=>{note.textContent=message},undefined,true))
@@ -56,12 +57,19 @@ export function showResults(record:RaceRecord,save:boolean,table:string,start:St
   main.querySelector<HTMLButtonElement>('.results .go')!.onclick=leave
   // An entry replays the race from a little before it.
   const jump=(t:number)=>start(record.config,!replayed,lineup,true,{at:seekTarget(t)})
-  fillReport(main.querySelector<HTMLElement>('.results .crashReport')!,record,lineup.names,lineup.me,jump)
+  // Worked out the first time it is opened: it re-runs the race.
+  const report=main.querySelector<HTMLDetailsElement>('.results .crashReport')!
+  report.addEventListener('toggle',()=>{
+    if(report.open && !report.dataset.filled){
+      report.dataset.filled='1'
+      fillReport(report,record,lineup.names,lineup.me,jump)
+    }
+  })
   main.querySelector('.results')!.append(soundButton)
 }
 
 // The report re-runs the race, so it comes in after the page is drawn. A page left meanwhile is not touched.
-function fillReport(section:HTMLElement,record:RaceRecord,names:string[],me:number,jump:(t:number)=>void){
+function fillReport(section:HTMLDetailsElement,record:RaceRecord,names:string[],me:number,jump:(t:number)=>void){
   setTimeout(async()=>{
     try{
       const sim=await simulator(record.config.version)
@@ -73,9 +81,8 @@ function fillReport(section:HTMLElement,record:RaceRecord,names:string[],me:numb
   },50)
 }
 // Each entry keeps its race time in data-t and is a button that replays the race from just before it.
-function drawReport(section:HTMLElement,report:Report,names:string[],jump:(t:number)=>void){
-  const title=document.createElement('strong')
-  title.textContent=`肇事報告 · ${names[report.carId]??''}`
+function drawReport(section:HTMLDetailsElement,report:Report,names:string[],jump:(t:number)=>void){
+  section.querySelector('summary')!.textContent=`肇事報告 · ${names[report.carId]??''}`
   const list=document.createElement('ol')
   for(const entry of report.entries){
     const item=document.createElement('li')
@@ -98,6 +105,7 @@ function drawReport(section:HTMLElement,report:Report,names:string[],jump:(t:num
     p.textContent=text!
     return p
   })
-  section.replaceChildren(title,...(report.entries.length?[list]:[]),...lines)
-  section.removeAttribute('aria-busy')
+  const body=section.querySelector('.reportBody')!
+  body.replaceChildren(...(report.entries.length?[list]:[]),...lines)
+  body.removeAttribute('aria-busy')
 }

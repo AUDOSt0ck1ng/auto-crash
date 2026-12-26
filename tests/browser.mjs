@@ -39,8 +39,14 @@ async function chaosFlow(browser,errors){
   assert.equal(await page.getAttribute('dialog.aboutGame a','href'),'https://github.com/AUDOSt0ck1ng/auto-crash')
   await page.click('dialog.aboutGame .go')
   await page.waitForSelector('dialog.aboutGame',{state:'hidden'})
+  // Mode, track, cars and laps all live in the race settings dialog.
+  const settings=async()=>{if(!await page.isVisible('#lapCount'))await page.click('#team')}
+  const pick=async selector=>{
+    await settings()
+    await page.click(selector)
+  }
   const laps=async value=>{
-    await page.click('#team')
+    await settings()
     if(value){
       await page.fill('#lapCount',value)
       await page.press('#lapCount','Tab')
@@ -70,8 +76,10 @@ async function chaosFlow(browser,errors){
     await page.waitForSelector('aside.mini')
     return rows
   }
-  await page.click('[data-track=industrial-a]')
-  await page.click('[data-mode=chaos]')
+  // The garage itself no longer shows the mode and track rows.
+  assert.equal(await page.isVisible('[data-mode=chaos]'),false)
+  await pick('[data-track=industrial-a]')
+  await pick('[data-mode=chaos]')
   assert.equal(await page.getAttribute('[data-mode=chaos]','aria-pressed'),'true')
   // The harbour stays chosen, and each circuit has its own lap count.
   assert.equal(await page.getAttribute('[data-track=industrial-a]','aria-pressed'),'true')
@@ -82,8 +90,8 @@ async function chaosFlow(browser,errors){
   assert.equal(await held(),8)
   await page.click('#abortRace')
   await page.waitForSelector('#paint')
-  assert.match(await page.textContent('#team'),/8 台 · 4 圈/)
-  await page.click('[data-track=forest]')
+  assert.match(await page.textContent('#team'),/惡搞 · A 工業港.*8 台 · 4 圈/)
+  await pick('[data-track=forest]')
   assert.equal(await laps(),'10')
   assert.equal(await page.isVisible('.lapHint'),false)
   assert.equal(await page.isVisible('#skills'),false)
@@ -139,14 +147,15 @@ async function chaosFlow(browser,errors){
   assert.equal(await page.locator('aside .row').count(),1)
   await page.click('#abortRace')
   await page.waitForSelector('#paint')
-  await page.click('[data-track=night-market-c]')
+  await pick('[data-track=night-market-c]')
   assert.match(await page.textContent('#team'),/8 台 · 3 圈/)
-  await page.click('[data-mode=race]')
+  await pick('[data-mode=race]')
   assert.equal(await page.getAttribute('[data-track=night-market-c]','aria-pressed'),'true')
-  await page.click('[data-track=forest]')
+  await pick('[data-track=forest]')
   assert.doesNotMatch(await page.textContent('#team'),/自訂/)
   assert.equal(await page.locator('.advanced:not([hidden])').count(),0)
   assert.match(await page.textContent('#team'),/4 台 · 3 圈/)
+  await page.click('#done')
   assert.deepEqual(await race(),{inside:true,rows:4})
   assert.equal(await page.locator('aside .row').count(),1)
   assert.equal(await held(),4)
@@ -154,9 +163,10 @@ async function chaosFlow(browser,errors){
   // District C can be chosen, builds its scene and starts a race.
   await page.click('#abortRace')
   await page.waitForSelector('#paint')
-  await page.click('[data-track=night-market-c]')
+  await pick('[data-track=night-market-c]')
   assert.equal(await page.getAttribute('[data-track=night-market-c]','aria-pressed'),'true')
   assert.equal(await page.getAttribute('[data-track=forest]','aria-pressed'),'false')
+  await page.click('#done')
   assert.deepEqual(await race(),{inside:true,rows:4})
   assert.equal(await page.locator('aside .row').count(),1)
   assert.equal(await held(),4)

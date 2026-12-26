@@ -451,10 +451,15 @@ const raceRow=(c:Car,place:number)=>`<div class="${rowClass(c.id)}"><b>${place}<
 const tireLine=(c:Car)=>`<div class="tire" style="--rubber:var(${c.tire>=80?'--good':c.tire>=50?'--warn':'--bad'})">
       胎量 ${Math.round(c.tire)}%${c.temperature===undefined?'':' · '+temperatureState(c.temperature)+' '+Math.round(c.temperature)+'°C'}${c.model==='growth'?' · 成長 '+Math.round(c.growth*100)+'%':''}${c.pits?' · 進站 '+c.pits+' 次':''}<span><span style="width:${c.tire}%"></span></span>
     </div>`
-function board(results=false){
-  if(race.chaos)return chaosBoard(results)
+function board(){
+  if(race.chaos)return chaosBoard(false)
   return race.order.map((c,i)=>`${raceRow(c,i+1)}
-    ${tireLine(c)}${results?`<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name} · ${c.spec.equipment.effect}</small>`:''}${pitParts(c)}${skillStatus(c)}`).join('')
+    ${tireLine(c)}${pitParts(c)}${skillStatus(c)}`).join('')
+}
+// The results screen: place, colour, name and time only. Chaos rows keep their points.
+function finalBoard(){
+  if(race.chaos)return chaosBoard(true)
+  return race.order.map((c,i)=>`<div class="${rowClass(c.id)}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${who(c.id)}<small>${status(c)}</small></div>`).join('')
 }
 // Chaos cars carry no racing skill: their skill bar is the dash charge.
 function skillBar(c:Car){
@@ -552,7 +557,7 @@ function closePreview(){
   resetOrbit()
   canvas.classList.remove('orbit')
   main.querySelector('.preview')?.remove()
-  main.querySelector('#records')?.after(soundButton)
+  main.querySelector('#soundRow')?.append(soundButton)
   mode=id=0
   zoom=1
   snap=true
@@ -688,7 +693,7 @@ function frame(now:number){
       active=false
       held.clear()
       const record=createRecord(current!,race,undefined,lineup.looks[lineup.me]?.paint,lineup)
-      showResults(record,saving,board(true),start,()=>home.open(),broadcast,home.room)
+      showResults(record,saving,finalBoard(),start,()=>home.open(),broadcast,home.room)
     }else if(Math.floor(old/6)!==Math.floor(tick/6)){
       standings()
     }

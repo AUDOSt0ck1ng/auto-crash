@@ -95,7 +95,7 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 #paintEditor[open]{display:grid;grid-template-columns:minmax(0,1fr) min(390px,47vw);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"header header" "stage panel" "fleet panel"}
 #paintEditor .topbar{grid-area:header;position:relative;z-index:4;--gutter:max(16px,calc((100% - 960px)/2));background:var(--solid);border-bottom:var(--edge);align-items:center}
 [data-theme]:not([data-theme=pitwall]) #paintEditor .topbar{padding:14px clamp(12px,3vw,32px) 20px}
-#paintEditor #menuList>:not(#sound,.themes,#tour){display:none}
+#paintEditor .menuGroup>:not(.menuHead,#soundRow,.themes,#tour){display:none}
 #leaveHangar{margin-left:auto;margin-right:10px;font-size:14px;padding:8px 12px}
 .turntable{grid-area:stage}
 .palette{grid-area:panel;min-height:0;align-content:start;scrollbar-gutter:stable}
