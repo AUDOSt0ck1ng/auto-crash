@@ -10,9 +10,10 @@
 #menuButton .icon{width:24px;height:24px}
 #menuList{position:absolute;right:0;top:62px;z-index:2;width:260px;padding:6px;display:flex;flex-direction:column;gap:2px;pointer-events:auto}
 #menuList[hidden]{display:none}
-#menuList>button{display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;box-shadow:none;padding:11px 10px;font-size:15px}
-#menuList>button:hover{background:var(--card)}
+#menuList>button,.menuGroup>button{display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;box-shadow:none;padding:11px 10px;font-size:15px}
+#menuList>button:hover,.menuGroup>button:hover{background:var(--card)}
 #sound{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+#sound .state{display:none}
 #menuList #sound{display:flex;justify-content:flex-start;gap:10px}
 footer #sound{gap:4px}
 footer #sound .icon{width:16px;height:16px}
@@ -103,6 +104,36 @@ footer #sound .icon{width:16px;height:16px}
   .trackChoices span{display:none}
   .trackChoices button{flex-wrap:wrap;font-size:13px;gap:3px}
 }
+/* The garage menu: settings as switch rows (label left, switch right), then the tools. */
+#menuList:has(.menuGroup){width:280px;max-height:calc(100vh - 90px);overflow:auto}
+.menuGroup{display:flex;flex-direction:column;gap:0}
+.menuGroup+.menuGroup{border-top:var(--edge);margin-top:6px;padding-top:4px}
+.menuHead{padding:8px 10px 4px;font-size:11px;font-weight:900;letter-spacing:2px;color:var(--muted)}
+#menuList .menuGroup>.toggleRow,#menuList .menuGroup>.themes{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:4px 6px 4px 10px;border:0}
+#menuList .menuGroup>div>small{flex:1;display:flex;align-items:center;gap:6px;font-size:15px;color:var(--text)}
+#menuList .menuGroup>.themes>small{flex:none}
+.menuGroup .segments{margin-left:auto;display:flex;gap:2px;padding:2px;background:var(--card);border-radius:var(--radius-sm)}
+.menuGroup .segments button{padding:5px 7px;font-size:12px;white-space:nowrap;box-shadow:none;border:0;background:none}
+.menuGroup .segments button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.menuGroup .rowTool{flex:none;width:34px;height:34px;padding:0;display:grid;place-items:center;background:none;border:0;box-shadow:none;color:var(--muted)}
+.menuGroup .rowTool:hover{color:var(--text);background:var(--card)}
+.menuGroup .rowTool .icon{width:20px;height:20px}
+/* One switch for every setting: a pill with a knob, the word beside it. */
+#menuList .menuGroup .toggleRow>button:not(.rowTool){position:relative;flex:none;display:flex;align-items:center;justify-content:flex-end;gap:0;min-width:64px;height:30px;padding:0 10px 0 32px;border-radius:15px;font-size:13px;font-weight:700;box-shadow:none;white-space:nowrap;background:var(--btn);color:var(--muted)}
+#menuList .menuGroup .toggleRow>button:not(.rowTool)::before{content:"";position:absolute;left:4px;top:50%;width:22px;height:22px;border-radius:50%;background:var(--muted);transform:translateY(-50%)}
+#menuList .menuGroup .toggleRow>button[aria-pressed=true]:not(.rowTool){justify-content:flex-start;padding:0 32px 0 12px;background:var(--accent);color:var(--on-accent)}
+#menuList .menuGroup .toggleRow>button[aria-pressed=true]:not(.rowTool)::before{left:auto;right:4px;background:var(--on-accent)}
+#menuList .menuGroup .toggleRow>button:disabled{opacity:.5;cursor:default}
+.menuGroup #sound .icon,.menuGroup #sound .label{display:none}
+.menuGroup #sound .state{display:inline}
+/* Race settings dialog: mode and track first, as in a room. */
+dialog .trackChoices{margin:16px 0 0}
+dialog .trackChoices button{min-height:44px}
+/* In chaos mode the car count is hidden: the lap row keeps its distance from the tracks. */
+dialog .circuits+#gridSize[hidden]+.lapSetting{margin-top:20px}
+#team span{display:block;font-size:15px}
+#team .sep{display:none}
+#team span+span{font-size:14px;color:var(--muted)}
 .impactToggle{border-top:var(--edge);margin-top:4px;padding:10px 4px 4px;display:flex;justify-content:space-between;align-items:center;gap:6px}
 .impactToggle small{font-size:12px}
 .impactToggle button{padding:7px 14px;font-size:13px;box-shadow:none}

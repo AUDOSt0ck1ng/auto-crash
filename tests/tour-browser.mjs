@@ -45,7 +45,7 @@ async function play([theme,size]){
   await page.addInitScript(theme=>localStorage.setItem('autoCrash.theme',theme),theme)
   await page.goto(server.resolvedUrls.local[0])
   await page.click('#goAlone')
-  assert.equal((await walk(page,name+'-garage',small)).length,8)
+  assert.equal((await walk(page,name+'-garage',small)).length,7)
   // Once is enough, until asked for again. Escape leaves it.
   await page.reload()
   await page.click('#goAlone')

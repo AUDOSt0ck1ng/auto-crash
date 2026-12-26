@@ -124,8 +124,10 @@ main:has(#countdown) aside{visibility:hidden}
 .results .seed{display:block;margin-top:10px}
 .resultActions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .resultActions button{padding-inline:6px;white-space:nowrap}
-.crashReport{margin-top:14px;padding:10px 12px;background:var(--card);border-radius:var(--radius-sm);font:500 14px/1.5 var(--ui)}
-.crashReport strong{display:block;margin-bottom:4px;font-size:16px}
+.crashReport{margin-top:12px;background:var(--card);border-radius:var(--radius-sm);font:500 14px/1.5 var(--ui)}
+.crashReport summary{cursor:pointer;padding:9px 12px;font-weight:700;font-size:15px}
+.crashReport .reportBody{padding:0 12px 10px}
+.crashReport .reportBody>p:first-child{margin-top:0}
 .crashReport ol{margin:0;padding:0;list-style:none}
 .crashReport li{margin-top:4px}
 .crashReport time{font-family:var(--num);font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink)}

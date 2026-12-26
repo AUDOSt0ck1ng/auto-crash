@@ -121,7 +121,8 @@ function updateGrid(){
   const marker=main.querySelector<HTMLElement>('#skills em')
   if(marker)marker.style.background=colors[0]
   race.cars.forEach(c=>{c.model=carModels[c.id]})
-  main.querySelector('#team')!.innerHTML=`<small>比賽設定</small>${chaos?chaosCars:carCount} 台 · ${lapCount} 圈${chaos && changedTuning(tuning)?' · 自訂':''}`
+  const place=track?cityTracks[track].name:currentTrack.name
+  main.querySelector('#team')!.innerHTML=`<small>比賽設定</small><span>${chaos?'惡搞':'競速'} · ${place}<i class="sep"> · </i></span><span>${chaos?chaosCars:carCount} 台 · ${lapCount} 圈${chaos && changedTuning(tuning)?' · 自訂':''}</span>`
   showChaos()
   const {spec,ratios}=modelCatalog[carModels[0]]
   main.querySelector('#modelName')!.innerHTML=`<em style="background:${colors[0]}"></em><strong>${names[0]}</strong><small>${spec.name}</small>`
@@ -183,18 +184,22 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     <div class="menu">
       <button id="menuButton" aria-label="選單" aria-expanded="false" aria-controls="menuList">${ui.menu}</button>
       <div id="menuList" hidden>
-        <button id="preview">${ui.camera}預覽鏡頭</button>
-        <button id="records" aria-haspopup="dialog">${ui.clock}比賽紀錄</button>
-        <button id="casterOpen" aria-haspopup="dialog">${ui.mic}實況轉播設定</button>
-        <div class="broadcast"><small>實況轉播</small><button id="casterToggle" aria-pressed="false" aria-label="實況轉播開關">關</button></div>
-        <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
-          ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}
-        </div>
-        ${speedBlurRow()}
-        ${debugRow()}
-        <div class="impactToggle"><small>撞擊特效</small><button id="impactToggle" aria-pressed="${impactFx}" aria-label="撞擊特效開關">${impactFx?'開':'關'}</button></div>
-        <button id="tour" aria-haspopup="dialog">${ui.eye}導覽</button>
-        <button id="about" aria-haspopup="dialog">${ui.info}關於遊戲</button>
+        <section class="menuGroup" aria-labelledby="menuSettings"><small class="menuHead" id="menuSettings">設定</small>
+          <div class="toggleRow" id="soundRow"><small>聲音</small></div>
+          <div class="toggleRow impactToggle"><small>撞擊特效</small><button id="impactToggle" aria-pressed="${impactFx}" aria-label="撞擊特效開關">${impactFx?'開':'關'}</button></div>
+          ${speedBlurRow()}
+          <div class="toggleRow broadcast"><small>實況轉播</small><button id="casterOpen" class="rowTool" aria-haspopup="dialog" aria-label="實況轉播設定" title="實況轉播設定">${ui.gear}</button><button id="casterToggle" aria-pressed="false" aria-label="實況轉播開關">關</button></div>
+          <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
+            <span class="segments">${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}</span>
+          </div>
+          ${debugRow()}
+        </section>
+        <section class="menuGroup" aria-labelledby="menuTools"><small class="menuHead" id="menuTools">功能</small>
+          <button id="preview">${ui.camera}預覽鏡頭</button>
+          <button id="records" aria-haspopup="dialog">${ui.clock}比賽紀錄</button>
+          <button id="tour" aria-haspopup="dialog">${ui.eye}導覽</button>
+          <button id="about" aria-haspopup="dialog">${ui.info}關於遊戲</button>
+        </section>
       </div>
     </div>
   </div>
@@ -212,22 +217,22 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     </div>
     <section class="tray"><div class="label"><strong>選擇一個零件</strong><button id="refresh">${ui.refresh}免費刷新</button></div>
     <div class="cards"></div>
-    <div class="trackChoices" role="group" aria-label="選擇模式">
-      <span>${ui.go}模式</span>
-      <button data-mode="race">競速</button>
-      <button data-mode="chaos">惡搞<small>4v4 碰碰車</small></button>
-    </div>
-    <div class="trackChoices circuits" role="group" aria-label="選擇賽道">
-      <span>${ui.pin}賽道</span>
-      <button data-track="forest">${currentTrack.name}<small>${Math.round(currentTrack.length)} m</small></button>
-      ${cityIds.map(id=>`<button data-track="${id}">${cityTracks[id].name}<small>${Math.round(cityTracks[id].course.length)} m</small></button>`).join('')}
-    </div>
     <div class="actions"><button id="team" aria-haspopup="dialog"></button>
     <button id="friends" aria-haspopup="dialog">${ui.friends}和朋友一起玩</button>
     <button class="go" disabled>開始比賽${ui.go}</button></div></section>
   </div></div>
   <dialog aria-labelledby="teamTitle">
   <strong id="teamTitle">比賽設定</strong>
+  <div class="trackChoices" role="group" aria-label="選擇模式">
+    <span>${ui.go}模式</span>
+    <button data-mode="race">競速</button>
+    <button data-mode="chaos">惡搞<small>4v4 碰碰車</small></button>
+  </div>
+  <div class="trackChoices circuits" role="group" aria-label="選擇賽道">
+    <span>${ui.pin}賽道</span>
+    <button data-track="forest">${currentTrack.name}<small>${Math.round(currentTrack.length)} m</small></button>
+    ${cityIds.map(id=>`<button data-track="${id}">${cityTracks[id].name}<small>${Math.round(cityTracks[id].course.length)} m</small></button>`).join('')}
+  </div>
   <div id="gridSize" role="group" aria-label="參賽總車數（含玩家）">
     <small>參賽車數（含你）</small>
     ${Array.from({length:maxCars},(_,i)=>`<button>${i+1}</button>`).join('')}
@@ -411,7 +416,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     showCompare()
   }
   main.querySelector<HTMLButtonElement>('#refresh')!.onclick=refresh
-  main.querySelector('#records')!.after(soundButton)
+  main.querySelector('#soundRow')!.append(soundButton)
   main.querySelector<HTMLButtonElement>('#preview')!.onclick=()=>{
     closeMenu()
     previewCamera()

@@ -29,7 +29,8 @@ for(const blocked of [false,true])test('menu startup, autoplay blocked='+blocked
   const button={setAttribute(){},click(){this.onclick()},contains:node=>node===button,
     set innerHTML(_){builds++},
     querySelector:selector=>parts.get(selector)??parts.set(selector,{textContent:'',setAttribute(){}}).get(selector)}
-  const label=()=>button.querySelector('span').textContent
+  const label=()=>button.querySelector('.label').textContent
+  const state=()=>button.querySelector('.state').textContent
   const exports={}
   const window=Object.assign(new EventTarget(),{AudioContext})
   const document=Object.assign(new EventTarget(),{createElement:()=>button})
@@ -37,6 +38,8 @@ for(const blocked of [false,true])test('menu startup, autoplay blocked='+blocked
   exports.enterGarage()
   await new Promise(resolve=>setImmediate(resolve))
   assert.equal(label(),blocked?'點擊開啟聲音':'聲音 開')
+  // The menu's switch row shows the short form.
+  assert.equal(state(),blocked?'點擊開啟':'開')
   assert.equal(!active,blocked)
   if(blocked){
     button.click()

@@ -70,7 +70,11 @@ async function play({theme,size,mode,seat}){
   await page.clock.install()
   await page.goto(url+'?players='+seat)
   await page.waitForSelector('.cards button')
-  if(mode==='chaos')await page.click('[data-mode=chaos]')
+  if(mode==='chaos'){
+    await page.click('#team')
+    await page.click('[data-mode=chaos]')
+    await page.click('#done')
+  }
   await begin(page)
   const cars=mode==='chaos'?8:4,me=seat==='watch'?-1:Number(seat)
   const drawn=await all(page,'#gridDraw li strong')
