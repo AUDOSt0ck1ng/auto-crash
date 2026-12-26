@@ -12,4 +12,6 @@ dialog.tour::backdrop{background:transparent;backdrop-filter:none}
 .tourButtons .back:disabled{visibility:hidden}
 .raceHint{position:absolute;left:50%;bottom:calc(3% + 78px);transform:translateX(-50%);width:max-content;max-width:min(560px,92vw);margin:0;padding:8px 16px;text-align:center;font-size:15px;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius-sm);box-shadow:var(--lift-sm);pointer-events:none}
 .raceHint+footer{outline:3px solid var(--accent);outline-offset:3px}
+/* The race footer wraps to two rows on a phone. */
+@media(max-width:620px){.raceHint{bottom:calc(3% + 112px)}}
 @media(prefers-reduced-motion:reduce){.tour .spot,.tour .tourCard{transition:none}}

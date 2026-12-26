@@ -45,9 +45,13 @@ let cleared=clearRadius
 // Keep the track below the fog threshold and clip clouds above the trees.
 const overhead=new T.OrthographicCamera(-1,1,1,-1,45,70)
 overhead.position.set(-radius,60,0)
+// The status panel is only held open for a moment: the view keeps clear of the small panel and does not jump.
+let smallPanel:DOMRect|undefined
 function overview(){
   const w=innerWidth,h=innerHeight
-  const panel=document.querySelector('aside')?.getBoundingClientRect()
+  const aside=document.querySelector('aside')
+  if(!aside?.classList.contains('full'))smallPanel=aside?.getBoundingClientRect()
+  const panel=smallPanel
   const bottom=document.querySelector('footer')?.getBoundingClientRect().top??h
   const left=w>=h ? (panel?.right??0) : 0
   const top=w<h ? (panel?.bottom??0) : 0
