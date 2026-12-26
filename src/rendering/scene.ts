@@ -3,6 +3,7 @@ import {lazy,visualSlot,type VehicleVisual} from './vehicleVisual'
 import {vehicleShadow} from './vehicleShadow'
 import {dashTrail,speedLines} from './dash'
 import {chargeFx,gathering,afterglow} from './chargeFx'
+import {birdTrail} from './birdTrail'
 import {skinSmoke} from './skinSmoke'
 import * as T from 'three'
 import {carShell} from './carShell'
@@ -171,8 +172,9 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
     }
     marks.instanceMatrix.needsUpdate=true
   }
-  return (c:Race['cars'][number]|null,tick:number)=>{
-    marks.visible=!!c && (c.drifting || c.skidding)
+  return (c:Race['cars'][number]|null,tick:number,footprints=false)=>{
+    const sliding=!!c && (c.drifting || c.skidding)
+    marks.visible=sliding&&!footprints
     if(!c || tick<last){
       for(const puff of puffs){
         puff.sprite.visible=false
@@ -182,7 +184,7 @@ function driftTrail(root:T.Group,wheels:T.Group[]){
       if(!c)return
     }
     const {tracks}=vehicleDynamics[modelLooks[c.model].body]
-    if(marks.visible && tick-last>=10){
+    if(sliding && tick-last>=10){
       last=tick
       const rear=wheels.filter(wheel=>wheel.position.z<0)
       for(const track of tracks){
@@ -300,6 +302,7 @@ function createCar(color:string,id:number){
       puff.material.opacity=(.18+.52*pressure)*(1-age)**1.5
     })
   }
+  const prints=birdTrail(scene,root)
   const rider=crew(body)
   const dash=dashTrail(chassis),charge=chargeFx(chassis),smoke=skinSmoke(body,smokeTexture)
   let visual:VehicleVisual
@@ -315,13 +318,14 @@ function createCar(color:string,id:number){
   }
   // The next frame dresses it again as a stock car.
   function undress(){dressed=undefined}
-  function showModel(model:Body,distance=0,dt=0,reset=false){
+  function showModel(model:Body,distance=0,dt=0,reset=false,rush=0){
     const stock=bodyShell[model]
     if(dressed!==model){
       const bounds=dressBody(model,stock,{...modelLooks[model].defaults,body:color,rim:modelLooks[model].defaults.rim!})
       dash.fit(bounds,vehicleDynamics[model].tracks.length===1)
       charge.fit(false,false)
       smoke.fit()
+      prints.fit()
     }
     const custom=visual.rollingShell
     const replaced=!!custom
@@ -331,13 +335,13 @@ function createCar(color:string,id:number){
       const pitch=custom.parts===growthShell?2*Math.PI*.49/8:custom.pitch
       if(reset||(!dt&&travel!==0)||!Number.isFinite(pitch)||(custom.parts===growthShell && Math.abs(travel)>5))beltDistance=distance
       else beltDistance+=Math.sign(travel)*treadStep(Math.abs(travel),pitch,dt)
-      custom.roll(beltDistance)
+      custom.roll(beltDistance,rush,reset||(!dt&&travel!==0))
     }
     lastDistance=distance
     gear.update(model,replaced,distance,dt,reset)
     shadow.fit(visual.pending?'duck-loading':shadowParts??model,visual.root,wheels)
   }
-  return {ground,shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,undress,get visual(){return visual},trail:driftTrail(root,wheels),dash,charge,smoke,chassis,root,body,miss,wheels,entry,exit}
+  return {ground,prints,get travel(){return beltDistance},shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,undress,get visual(){return visual},trail:driftTrail(root,wheels),dash,charge,smoke,chassis,root,body,miss,wheels,entry,exit}
 }
 const cars=colors.slice(0,4).map(createCar)
 // Only chaos races need more than four cars, so the rest are built when one starts.
@@ -360,6 +364,7 @@ export function applyPaint(id:number,{model:kind,skin,rider,seat:own,passengers=
   car.dash.fit(bounds,vehicleDynamics[model].tracks.length===1)
   car.charge.fit(look?.dashEffect==='charge',look?.warpEffect==='charge',bounds)
   car.smoke.fit(look?.smoke)
+  car.prints.fit(look)
 }
 // Back to the stock look, so nothing of an earlier race stays on the car.
 export function resetPaint(id:number){
@@ -466,16 +471,16 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   const {drive,flip}=demoClock(time)
   const phase=drive*Math.PI/4
   const turn=Math.sin(phase)**3
-  cars[0].showModel(model,distance,dt,!dt)
-  cars[0].steam(time,dt?18:0,dt ? .65 : .05)
-  cars[0].smoke.draw(time,dt?18:0)
   const dash=dt?T.MathUtils.smoothstep(time,.15,.45)*(1-T.MathUtils.smoothstep(Math.abs(Math.sin(phase)),.32,.72))
     *(1-T.MathUtils.smoothstep(flip,0,.12)+T.MathUtils.smoothstep(flip,.88,1)):0
+  cars[0].showModel(model,distance,dt,!dt,dash)
+  cars[0].steam(time,dt?18:0,dt ? .65 : .05)
+  cars[0].smoke.draw(time,dt?18:0)
   cars[0].dash.draw(dash,time)
   cars[0].charge.draw(dash,0,time)
   cars[0].visual.rollingShell?.swing(dash,dt,!dt)
   studioLines(dash,time)
-  for(const car of cars)car.trail(null,0)
+  for(const car of cars){car.trail(null,0);car.prints.clear()}
   const {chassis,ground}=cars[0]
   chassis.position.set(0,0,0)
   chassis.rotation.set(0,.36*turn,0)
@@ -584,7 +589,7 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
   scene.fog=environment.fog
   const newRace=smokeRace!==race
   if(newRace){
-    for(const car of cars)car.trail(null,0)
+    for(const car of cars){car.trail(null,0);car.prints.clear()}
     smokeRace=race
   }
   cars.forEach(({root,entry,exit,outline},i)=>{
@@ -625,7 +630,9 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     // Cars that ran out of time stay where they stopped.
     const coast=c.retired?0:Math.min(1,Math.max(0,race.tick/hz-c.time)/1.5)
     const distance=gridPosition(c.d)+(i<4?18:10)*coast*(2-coast)
-    cars[i].showModel(look,distance,dt,newRace)
+    const dash=c.rocket && !race.done ? Math.min(1,c.rocket/20) : c.dashLeft && !race.done && !Number.isFinite(c.time)
+      ? T.MathUtils.smoothstep(Math.min(race.dashDuration-c.dashLeft,c.dashLeft)/hz,0,.18):0
+    cars[i].showModel(look,distance,dt,newRace,dash)
     cars[i].visual.update?.(c,race.tick,time,dt,i)
     cars[i].steam(race.tick/hz,c.v,c.growth??0)
     cars[i].smoke.draw(race.tick/hz,c.v)
@@ -643,15 +650,14 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     chassis.position.y=height
     chassis.rotation.x=c.air?(c.chain?1:3)*Math.PI*2*(1-c.air/c.airTicks):0
     chassis.rotation.z=tumble(c)
-    cars[i].trail(c,race.tick)
+    cars[i].trail(c,race.tick,cars[i].prints.enabled)
+    cars[i].prints.draw(cars[i].travel,time,!c.air&&height<.05&&!warp&&!c.spin&&!countdown,cars[i].visual.rollingShell?.strideBonus)
     const motion=vehicleDynamics[modelLooks[c.model].body]
     body.position.y=motion.bounce*Math.sin(c.d*motion.frequency+i)
       +motion.wallLift*Math.max(0,1-(race.tick-c.wallTick)/motion.wallTicks)
       +motion.impactLift*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
     cars[i].shadow.lift(body.position.y+height)
     body.rotation.z=T.MathUtils.damp(body.rotation.z,(city?c.curve:isBend(c.d))?motion.roll*outward:0,motion.rollDamping,dt)
-    const dash=c.rocket && !race.done ? Math.min(1,c.rocket/20) : c.dashLeft && !race.done && !Number.isFinite(c.time)
-      ? T.MathUtils.smoothstep(Math.min(race.dashDuration-c.dashLeft,c.dashLeft)/hz,0,.18):0
     cars[i].dash.draw(dash,time)
     cars[i].charge.draw(dash,warp,time)
     cars[i].visual.rollingShell?.swing(Math.max(dash,warp),dt,newRace)

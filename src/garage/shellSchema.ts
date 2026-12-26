@@ -40,7 +40,13 @@ export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']
     if(part.motion!==undefined){
       const {kind,radius,halfLength,count,pivot,axis,angle}=part.motion??{}
       if(body==='duck')throw Error('這種車身不支援會動的部件')
-      if(kind==='hinge'){
+      if(kind==='stride'){
+        const {strideLength,lift,phase,fast}=part.motion
+        if(!vector(pivot)||!bounded(angle)||angle<=0||angle>Math.PI/2||!bounded(lift)||lift<0||
+          (fast!==undefined&&typeof fast!=='boolean')||!Number.isFinite(strideLength)||strideLength<.5||strideLength>32||!bounded(phase)||phase<0||phase>=1)
+          throw Error('模型踏步無效')
+        motion={kind,pivot:[...pivot],angle,lift,strideLength,phase,...(fast!==undefined&&{fast})}
+      }else if(kind==='hinge'){
         if(!vector(pivot)||!['x','y','z'].includes(axis)||!bounded(angle)||!angle||Math.abs(angle)>Math.PI)
           throw Error('模型鉸鏈無效')
         motion={kind,pivot:[...pivot],axis,angle}
