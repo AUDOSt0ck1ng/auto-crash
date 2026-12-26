@@ -129,6 +129,8 @@ npm run dev
 | `npm run preview` | 建置後在本機預覽，包含本機後端                           |
 | `npm run balance` | 執行[無畫面平衡模擬](skills/race-balance/SKILL.md) |
 
+其他指令（導覽、連線房間與重播測試、規則版本凍結、部署等）見[貢獻指南](CONTRIBUTING.md)、[規則版本指南](rulesets/README.md)和 `package.json`。
+
 
 回報比賽問題時，請附上重現步驟和可公開的比賽 JSON。提交修改前請執行測試與建置。
 
@@ -139,7 +141,7 @@ npm run dev
 本專案的原創程式碼與文件採用 [MIT License](LICENSE)。第三方套件與素材沿用各自的授權。
 
 - Three.js 採 MIT，透過 Fontsource 使用的 Barlow Condensed、Lilita One 和 Noto Sans TC 採 SIL OFL 1.1。
-- Kenney Racing Kit 2.0 採 [CC0](assets/art/racing-kit/License.txt)。詳見[美術來源](assets/art/SOURCES.md)。
-- 音效由[合成程式](tools/gen-sfx.py)產生。背景音樂與轉檔紀錄見[音訊來源](assets/audio/SOURCES.md)。
+- Kenney 素材包皆採 CC0：[Racing Kit 2.0](assets/art/racing-kit/License.txt)、[City Kit Industrial 2.0](assets/art/industrial/License.txt)、[City Kit Commercial 2.1](assets/art/commercial/License.txt)、[City Kit Roads 2.2](assets/art/roads/License.txt)、[Mini Shop 2.1](assets/art/shop/License.txt) 和 [Cube Pets 3.0](public/pets/License.txt)。詳見[美術來源](assets/art/SOURCES.md)。
+- 展示台以外的音效由[合成程式](tools/gen-sfx.py)產生。背景音樂與轉檔紀錄見[音訊來源](assets/audio/SOURCES.md)。
 
-鴨子模型由作者提供照片，使用 ChatGPT 輔助建模。選單音樂由作者使用 Claude Code 製作。飄移煙霧貼圖使用 ChatGPT 為本遊戲生成。上述素材的製作來源與授權分開記錄，請勿直接套用程式碼的 MIT 授權。
+鴨子模型由作者提供照片，使用 ChatGPT 輔助建模，`public/` 的 duck-car.png 與 favicon.png 由此模型算圖。選單音樂、格納庫音樂和展示台音效由作者使用 Claude Code 製作。飄移煙霧貼圖使用 ChatGPT 為本遊戲生成。柴犬、黑冠麻鷺和白色長毛狗三隻 cube 動物為自製。上述素材的製作來源與授權分開記錄，請勿直接套用程式碼的 MIT 授權。

@@ -1,9 +1,9 @@
 ---
 name: race-balance
-description: 在車車自走棋專案跑模擬、批次試跑、比較車款、零件、起跑位勝率或驗證改版平衡時使用。適用於 headless balance simulation，不含瀏覽器操作測試。
+description: 在全自動肇事專案跑模擬、批次試跑、比較車款、零件、起跑位勝率或驗證改版平衡時使用。適用於 headless balance simulation，不含瀏覽器操作測試。
 ---
 
-# 車車自走棋平衡測試
+# 全自動肇事平衡測試
 
 在有 package.json 的專案根目錄使用 Node 24 執行既有模擬器。PowerShell 使用 npm.cmd。用 `npm run balance -- --help` 確認參數。沿用遊戲的 draw、solo 和 Race，避免另寫一套競速邏輯。
 
