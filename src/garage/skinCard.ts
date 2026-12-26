@@ -36,6 +36,13 @@ function readSmoke(value:unknown):Pick<Skin,'smoke'>{
     (scale!==undefined&&!(Number.isFinite(scale)&&scale>=.2&&scale<=3)))throw Error('冒煙設定無效')
   return {smoke:{position:[...position],...(mirror&&{mirror}),...(scale!==undefined&&{scale})}}
 }
+function readFootprint(value:Skin['footprint'],shell:Skin['shell']):Pick<Skin,'footprint'>{
+  if(value===undefined)return {}
+  const {kind,scale,color,fade}=value??{}
+  if(kind!=='bird'||!Number.isFinite(scale)||scale<.05||scale>2||typeof color!=='string'||!/^#[0-9a-f]{6}$/.test(color)||
+    !Number.isFinite(fade)||fade<.1||fade>5||!shell?.some(p=>p.motion?.kind==='stride'))throw Error('足跡設定無效')
+  return {footprint:{kind,scale,color,fade}}
+}
 function readEffects({dashEffect,warpEffect,smoke}:Skin):Pick<Skin,'dashEffect'|'warpEffect'|'smoke'>{
   for(const effect of [dashEffect,warpEffect])if(effect!==undefined&&effect!=='charge')throw Error('技能特效無效')
   return {...(dashEffect&&{dashEffect}),...(warpEffect&&{warpEffect}),...readSmoke(smoke)}
@@ -52,8 +59,9 @@ export function parseSkinCard(raw:unknown):SkinCard{
   if(paintable.length!==zones.length||!zones.every(z=>paintable.includes(z)&&typeof defaults[z]==='string'))
     throw Error('可塗裝區域須符合車身')
   if(paintable.some(z=>typeof z!=='string'))throw Error('模型色區格式錯誤')
+  const parts=shell===undefined?undefined:parseShell(shell,zones,body)
   const card:SkinCard={...ref,version,...readSeat((raw as SkinCard).rider),...readEffects(raw as SkinCard),description:description.trim(),body,paintable:[...zones],defaults:{...defaults},
-    ...(shell===undefined?{}:{shell:parseShell(shell,zones,body)})}
+    ...(parts&&{shell:parts}),...readFootprint((raw as SkinCard).footprint,parts)}
   const issue=problems([card])[0]
   if(issue)throw Error(issue)
   if(shell?.some(part=>'ref' in part)&&new TextEncoder().encode(JSON.stringify(card)).length>16384)
@@ -64,7 +72,7 @@ export async function saveVariant(paint:Paint,name:string,id='local-'+crypto.ran
   const base=findSkin(paint.skin??starterId(paint.model))
   const look=base??modelLooks[paint.model]
   const card=parseSkinCard({id,name,version:1,revision:1,model:paint.model,body:look.body,
-    paintable:look.paintable,defaults:paint.colors,shell:base?.shell,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,smoke:base?.smoke,rider:seat===undefined?base?.rider:seat??undefined})
+    paintable:look.paintable,defaults:paint.colors,shell:base?.shell,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,footprint:base?.footprint,smoke:base?.smoke,rider:seat===undefined?base?.rider:seat??undefined})
   await installSkin(card)
   return card
 }
@@ -80,7 +88,7 @@ export async function asLook(paint:Paint,name:string){
   const id='legacy-'+paint.model+'-'+hash.toString(36)
   const existing=installed(id)
   if(existing&&(existing.model!==paint.model||existing.shell!==look.shell&&JSON.stringify(existing.shell)!==JSON.stringify(look.shell)||
-    JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||JSON.stringify(existing.smoke)!==JSON.stringify(look.smoke)||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
+    JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||JSON.stringify(existing.footprint)!==JSON.stringify(look.footprint)||JSON.stringify(existing.smoke)!==JSON.stringify(look.smoke)||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
     return {...paint,skin:(await saveVariant(paint,name.slice(0,40))).id}
   }
   if(!existing)await saveVariant(paint,name.slice(0,40),id)

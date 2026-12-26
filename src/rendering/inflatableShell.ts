@@ -1,6 +1,6 @@
 import {bindMotion} from './shellMotion.ts'
 import * as T from 'three'
-import type {ShellPart} from '../garage/looks'
+import type {ShellPart,Stride} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 
 // Loft each part through its rings. All pieces share one mesh and deformation
@@ -150,25 +150,73 @@ function hingedPart(part:ShellPart,{pivot,axis,angle}:Hinge){
     dispose(){for(const {source} of sides)source.dispose()}}
 }
 
-function movingPart(part:ShellPart,motion:Exclude<Motion,Hinge>){
+function movingPart(part:ShellPart,motion:Exclude<Motion,Hinge|Stride>){
   const source=piece(part,motion.kind==='track'?motion.count:undefined,part.opacity)
   const drive=bindMotion(source.mesh,part,motion)
   return {mesh:source.mesh,repaint:source.repaint,roll:drive.roll,pitch:drive.pitch,
     dispose(){drive.dispose?.();source.dispose()}}
 }
 
+// Batch the thigh, shin and toes of each leg so they share one transform and draw.
+function strideParts(parts:ShellPart[]){
+  const groups=new Map<string,{motion:Stride,parts:ShellPart[]}>()
+  for(const part of parts){
+    const motion=part.motion
+    if(motion?.kind!=='stride')continue
+    const key=JSON.stringify([motion,part.opacity])
+    let group=groups.get(key)
+    if(!group)groups.set(key,group={motion,parts:[]})
+    group.parts.push({...part,motion:undefined})
+  }
+  const soles=new Map<string,number[]>()
+  const legs=Array.from(groups.values(),({motion,parts})=>{
+    const source=piece(parts,undefined,parts[0].opacity)
+    const {pivot:[,y,z],strideLength,lift,angle,phase}=motion
+    const {mesh}=source
+    // Sample the sole once, including long toes that would otherwise clip the road.
+    const positions=mesh.geometry.getAttribute('position')
+    const key=JSON.stringify(motion)
+    const sole=soles.get(key)??Array<number>(17).fill(Infinity)
+    soles.set(key,sole)
+    for(let i=0;i<sole.length;i++){
+      const a=angle*(i/8-1),cos=Math.cos(a),sin=Math.sin(a)
+      let low=sole[i]
+      for(let j=0;j<positions.count;j++)
+        low=Math.min(low,positions.getY(j)*cos-(positions.getZ(j)-z)*sin)
+      sole[i]=low
+    }
+    function roll(distance:number){
+      const t=2*Math.PI*(distance/strideLength+phase)
+      const swing=-Math.cos(t),a=angle*swing
+      const sample=8*(1+swing),i=Math.min(15,Math.floor(sample))
+      const floor=T.MathUtils.lerp(sole[i],sole[i+1],sample-i)
+      // Keep the supporting foot level. Only lift it on the return stroke.
+      mesh.rotation.x=a
+      mesh.position.set(0,sole[8]-floor+z*Math.sin(a)+lift*Math.max(0,-Math.sin(t))**2,
+        z*(1-Math.cos(a))-y*Math.sin(a))
+    }
+    // Limit rapid cycles with the same visual travel filter as tracks.
+    // At 60 fps the filter allows 0.44 pitch per frame, at most ~12 fast cycles/s.
+    return {...source,fast:motion.fast,roll,pitch:strideLength*(motion.fast?.46:.18)}
+  })
+  for(const leg of legs)leg.roll(0)
+  return legs
+}
+
 export function buildShell(parts:ShellPart[]){
   let disposed=false
   const fixed=piece(parts)
-  const moving=parts.flatMap(p=>p.motion&&p.motion.kind!=='hinge'?[movingPart(p,p.motion)]:[])
+  const moving=parts.flatMap(p=>p.motion&&p.motion.kind!=='hinge'&&p.motion.kind!=='stride'?[movingPart(p,p.motion)]:[])
+  const legs=strideParts(parts)
+  const animated=[...moving,...legs]
   const doors=parts.flatMap(p=>p.motion?.kind==='hinge'?[hingedPart(p,p.motion)]:[])
-  const pitch=Math.min(Infinity,...moving.map(m=>m.pitch??Infinity))
-  for(const part of moving)fixed.mesh.add(part.mesh)
+  const pitch=Math.min(Infinity,...animated.map(m=>m.pitch??Infinity))
+  for(const part of animated)fixed.mesh.add(part.mesh)
   for(const door of doors)fixed.mesh.add(door.root)
   // See-through parts need a material of their own, one per opacity.
   const glass=[...new Set(parts.flatMap(p=>!p.motion&&p.opacity!==undefined?[p.opacity]:[]))].map(opacity=>piece(parts,undefined,opacity))
   for(const pane of glass)fixed.mesh.add(pane.mesh)
-  let previous=0,opened=0
+  let previous=0,opened=0,strideBonus=0
   function open(amount:number){
     if(amount===opened)return
     opened=amount
@@ -179,12 +227,17 @@ export function buildShell(parts:ShellPart[]){
     repaint(colors:Paint['colors']){
       if(disposed)return
       fixed.repaint(colors)
-      for(const part of [...moving,...doors,...glass])part.repaint(colors)
+      for(const part of [...animated,...doors,...glass])part.repaint(colors)
     },
-    roll(distance:number){
-      if(distance===previous)return
+    get strideBonus(){return strideBonus},
+    roll(distance:number,dash=0,reset=false){
+      if(distance===previous&&!reset)return
+      // Integrate only the extra distance, so ending a dash never snaps legs back.
+      if(reset)strideBonus=0
+      else if(legs.length)strideBonus+=(distance-previous)*dash*.6
       previous=distance
       for(const part of moving)part.roll(distance)
+      for(const leg of legs)leg.roll(distance+(leg.fast?strideBonus:0))
     },
     open,
     // 0 is shut and 1 wide open. Ease there, and hold still while a replay is paused.
@@ -197,6 +250,6 @@ export function buildShell(parts:ShellPart[]){
       if(disposed)return
       disposed=true
       fixed.dispose()
-      for(const part of [...moving,...doors,...glass])part.dispose()
+      for(const part of [...animated,...doors,...glass])part.dispose()
     }}
 }

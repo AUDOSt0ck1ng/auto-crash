@@ -17,6 +17,8 @@ export type Body=typeof looks[Model]
 export type Template={readonly body:Body,readonly paintable:readonly Zone[],readonly defaults:Readonly<Partial<Record<Zone,string>>>}
 // An inflatable shell is assembled from elliptical cross sections along local Y.
 // Each ring gives height, centre Z, X/Z radii and the colour at that section.
+export type Stride={kind:'stride',pivot:[number,number,number],angle:number,lift:number,strideLength:number,phase:number,fast?:boolean}
+export type Footprint={kind:'bird',scale:number,color:string,fade:number}
 export type ShellPart={
   sides?:number
   smoothSides?:number
@@ -24,6 +26,7 @@ export type ShellPart={
   opacity?:number
   outline?:[number,number][]
   motion?:{kind:'wheel',radius:number}|{kind:'track',radius:number,halfLength:number,count:number}
+    |Stride
     |{kind:'hinge',pivot:[number,number,number],axis:'x'|'y'|'z',angle:number}
     |{kind:'couplingRod',radius:number,offset:number}
   at:[number,number,number],rotate:[number,number,number],mirror:boolean,
@@ -37,6 +40,7 @@ export type Skin=Template & {
   // What each skill looks like on top of its usual effects, chosen separately. See chargeFx.ts.
   readonly dashEffect?:'charge'
   readonly warpEffect?:'charge'
+  readonly footprint?:Footprint
   readonly smoke?:Smoke
   readonly id:string,readonly model:Model,readonly name:string
   readonly author?:string,readonly description?:string

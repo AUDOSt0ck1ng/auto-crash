@@ -29,7 +29,7 @@ node skills/create-skin/scripts/skin.mjs new agile midnight-lime "午夜青檸"
 
 ### 自訂外殼
 
-使用 `shell` 時，`model` 與 `body` 必須相同。橡皮鴨（`duck`）保留底盤與車輪，會漏氣變形。標準車（`standard`）、靈活型（`agile`）、越野吉普（`jeep`）取代整車，需自行建模底座和輪組，車頭朝 +Z。參照 [parseShell](../../src/garage/skinCard.ts) 與 [buildShell](../../src/rendering/inflatableShell.ts)。先做主體輪廓，再加細節。每個部件沿局部 Y 軸依序排列截面，例如以下單一部件：
+使用 `shell` 時，`model` 與 `body` 必須相同。橡皮鴨（`duck`）保留底盤與車輪，會漏氣變形。標準車（`standard`）、靈活型（`agile`）、越野吉普（`jeep`）、成長型（`growth`）與微型（`motorcycle`）取代整車，需自行建模底座和輪組或腿部，車頭朝 +Z。參照 [parseShell](../../src/garage/shellSchema.ts) 與 [buildShell](../../src/rendering/inflatableShell.ts)。先做主體輪廓，再加細節。每個部件沿局部 Y 軸依序排列截面，例如以下單一部件：
 
 ```json
 {"at":[0,0.8,0],"rotate":[0,0,0],"mirror":false,"rings":[[-0.6,0,0,0,"body"],[0,0,0.9,1.3,"body"],[0.6,0,0,0,"body"]]}
@@ -57,11 +57,25 @@ node skills/create-skin/scripts/skin.mjs check example/agile/midnight-lime/midni
 
 ### 行駛動畫
 
-標準車、靈活型、越野吉普的部件可選填 `motion`。沿 +Z 前進，左右鏡像同步。
+標準車、靈活型、越野吉普、成長型（`growth`）與微型（`motorcycle`）的自訂外殼部件可選填 `motion`。沿 +Z 前進，左右鏡像同步。
 - 車輪用 `{"kind":"wheel","radius":0.56}`，以部件的 `at` 為輪心繞 X 軸轉動。半徑為有效滾動半徑，範圍 0.05～4。可在輪轂加偏心色點顯示轉動。
 - 履帶用 `{"kind":"track","radius":0.56,"halfLength":1.12,"count":24}`。只畫一片齒板，局部 +Y 朝外，+Z 朝前。`at` 為履帶環中心，前後輪心沿 Z 各偏移 `halfLength`（大於 0 且不超過 4），半徑與輪組同步。齒距為 (4 × halfLength + 2π × radius) / count。每組至少 4 片，全車合計最多 64 片（鏡像前），每片最多 16 個截面。
 - 鉸鏈用 `{"kind":"hinge","pivot":[0.3,1.83,0],"axis":"z","angle":1.35}`，例如鷗翼門。衝刺（暴走衝鋒、惡搞暴衝）和亞空間跳躍蓄力時轉到 `angle`，結束後自動關上，不影響碰撞。`pivot` 是轉軸在車身座標的位置，`axis` 為 `x`、`y` 或 `z`，`angle` 為弧度，不可為 0，絕對值不超過 π。`mirror: true` 時左右對稱張開。同一扇門可拆成多個部件，共用同一組設定。門後要挖開車身並補上內裝，附掛在門上的零件也要設定鉸鏈。
-- 格納庫靜止。行駛時高速會限制視覺轉速以避免倒轉錯覺。
+- 格納庫預設靜止，按「行駛展示」可檢查動作。高速時會限制視覺轉速以避免倒轉錯覺。
+
+### 踏步與鳥足跡
+
+把腿建在支點正下方，腳掌平放，避免把跨步角度重複做進模型。每條腿的所有部件（含腳趾）都填相同的 `motion`。同動作、同透明度的部件會合併渲染。左右腿各用 `mirror:false`，例如：
+
+```json
+{"kind":"stride","pivot":[0.2,0.81,0],"angle":0.64,"strideLength":6.4,"lift":0.13,"phase":0}
+```
+
+另一腿把支點 X 改為 −0.2、`phase` 改為 0.5。支點是車身局部 XYZ，各軸 −4～4。腿繞 X 軸前後擺動，`angle` 是最大擺角（弧度，大於 0 且不超過 π/2），`strideLength` 是同腳兩次落地間的動畫行駛距離（0.5～32），`lift` 是回擺抬腳高度（0～4），`phase` 是起始週期比例（0 含至 1 不含）。高速會限制踏頻。需要疾跑時，在每個腿部的 `motion` 加 `"fast":true`，並將 `strideLength` 調到約 0.8。60 FPS 時每秒最多約 12 個完整循環，兩腳交替約 24 步。暴走衝鋒或惡搞暴衝時，快速踏步與足跡隨衝刺強度再加快，最高為平時的 1.6 倍。省略或填 `false` 保留原本的踏頻上限。
+
+需要足跡時，在含踏步部件的造型頂層加 `"footprint":{"kind":"bird","scale":0.52,"color":"#582c19","fade":2}`。所有欄位必填，大小 0.05～2，顏色用小寫六位色碼，淡出時間 0.1～5 秒。足跡只在賽道顯示，取代漂移與打滑的輪痕，保留煙霧。省略時沿用原本輪痕。
+
+先用 `skin.mjs check` 驗證，再從格納庫側面檢查左右腳交替、腳趾接地及腿根接縫。到賽道確認足跡交替淡出、打滑時沒有雙重痕跡、離地時不新增足跡。
 
 ### 選配技能特效
 
