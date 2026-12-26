@@ -86,7 +86,7 @@ async function shoot(browser,crash,view,turn={x:0,y:0}){
     range.dispatchEvent(new Event('input'))
   },start)
   const follow=names[crash.hit.id]
-  for(let i=0;i<8 && !(await page.textContent('footer')).includes(follow);i++)await page.keyboard.press('Tab')
+  for(let i=0;i<8 && !(await page.textContent('footer')).includes(follow);i++)await page.keyboard.press('KeyE')
   assert.ok((await page.textContent('footer')).includes(follow),`Cannot follow ${follow}`)
   if(turn.x || turn.y){
     // Right-drag turns the chase camera round the car.

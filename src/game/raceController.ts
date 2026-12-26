@@ -26,6 +26,7 @@ import {showResults} from './results'
 import {IncidentDetector,partsOf} from './incidents'
 import {reportFor} from './incidentReport'
 import {HintFeed,allKey,hintLife,incidentMarks,showAll,type IncidentMark} from './incidentHints'
+import {debugTools} from '../ui/debugSetting'
 
 let race=new Race(solo(0,0)), mode=0,id=0,zoom=1,snap=true,last=0,active=false
 // The config of the race on screen, kept untouched so the finish can be saved for replay.
@@ -123,6 +124,7 @@ export function show(next:Stage,draw:()=>void){
   for(let i=1;i<8;i++)resetPaint(i)
   setSigns(soloLineup().names,false)
   active=false
+  held.clear()
   resetOrbit()
   canvas.classList.remove('orbit')
   mode=id=0
@@ -203,11 +205,11 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${config.mode==='chaos'?'<div id="finishCount" role="timer" hidden></div><div id="fate" role="status" hidden></div>':''}${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
     <div id="paused" hidden>暫停中</div><div id="hints" aria-live="polite"></div>${line?scrubBar(line,-(broadcast?.lead??3),marks):''}
     <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="allHints" aria-pressed="${allHints}" title="提示所有車的狀況，不只${me<0?'跟拍的車':'自己的車'}">顯示全場</button><button id="abortRace">${home.room && !replay?'離開比賽':'中斷比賽'}</button>
-    <details id="debug"><summary>Debug　[D]</summary>
+    ${debugTools?`<details id="debug"><summary>Debug　[D]</summary>
       <label><input type="checkbox" id="hitboxes"> 顯示碰撞框</label>
       <table><thead><tr><th>車輛 / 零件</th><th>速度<br>km/h</th><th>目標<br>km/h</th>
       <th>加速度<br>m/s²</th><th>累積<br>m</th><th>橫移 m<br>內− 外+</th><th>實際<br>重量</th><th>碰撞框 m<br>寬 × 長</th><th>碰撞</th><th>胎量</th><th>抓地力<br>倍率</th><th>抓地力<br>使用率</th></tr></thead><tbody></tbody></table>
-    </details></div>`
+    </details>`:''}</div>`
   main.querySelector<HTMLButtonElement>('#pauseRace')?.addEventListener('click',togglePause)
   main.querySelector<HTMLButtonElement>('#allHints')!.onclick=toggleHints
   wireScrub()
@@ -215,7 +217,9 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
     closePreview()
     home.open()
   }
-  main.querySelector('details')!.ontoggle=telemetry
+  const debug=main.querySelector('details')
+  if(debug)debug.ontoggle=telemetry
+  held.clear()
   hud()
   // Captions would sit in the same place, so then the next race tells.
   if(!replay && !broadcast)raceHint(raceHintText,12)
@@ -442,12 +446,27 @@ function watchFate(){
   snap=true
   hud()
 }
+type Car=Race['cars'][number]
+const raceRow=(c:Car,place:number)=>`<div class="${rowClass(c.id)}"><b>${place}</b><em style="background:${colors[c.id]}"></em>${who(c.id)}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${status(c)}</small></div>`
+const tireLine=(c:Car)=>`<div class="tire" style="--rubber:var(${c.tire>=80?'--good':c.tire>=50?'--warn':'--bad'})">
+      胎量 ${Math.round(c.tire)}%${c.temperature===undefined?'':' · '+temperatureState(c.temperature)+' '+Math.round(c.temperature)+'°C'}${c.model==='growth'?' · 成長 '+Math.round(c.growth*100)+'%':''}${c.pits?' · 進站 '+c.pits+' 次':''}<span><span style="width:${c.tire}%"></span></span>
+    </div>`
 function board(results=false){
   if(race.chaos)return chaosBoard(results)
-  return race.order.map((c,i)=>`<div class="${rowClass(c.id)}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${who(c.id)}${c.draft>.01?'<span class="accelerate" title="尾流加速">»</span>':''}<small>${status(c)}</small></div>
-    <div class="tire" style="--rubber:var(${c.tire>=80?'--good':c.tire>=50?'--warn':'--bad'})">
-      胎量 ${Math.round(c.tire)}%${c.temperature===undefined?'':' · '+temperatureState(c.temperature)+' '+Math.round(c.temperature)+'°C'}${c.model==='growth'?' · 成長 '+Math.round(c.growth*100)+'%':''}${c.pits?' · 進站 '+c.pits+' 次':''}<span><span style="width:${c.tire}%"></span></span>
-    </div>${results?`<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name} · ${c.spec.equipment.effect}</small>`:''}${pitParts(c)}${skillStatus(c)}`).join('')
+  return race.order.map((c,i)=>`${raceRow(c,i+1)}
+    ${tireLine(c)}${results?`<small data-grade="${c.spec.equipment.grade}"><b>${c.spec.equipment.quality}</b> ${c.spec.equipment.name} · ${c.spec.equipment.effect}</small>`:''}${pitParts(c)}${skillStatus(c)}`).join('')
+}
+// Chaos cars carry no racing skill: their skill bar is the dash charge.
+function skillBar(c:Car){
+  if(!race.chaos)return skillStatus(c)
+  if(isFinite(c.time) || !race.tuning.charge)return ''
+  const charge=Math.min(100,Math.floor(c.energy/rules.dashRules.cap*50)*2)
+  return `<small class="skill dash${charge>=100?' full':''}"><span>衝鋒充能</span><span>${charge>=100?'就緒':charge+'%'}</span><progress aria-label="衝鋒充能進度" max="100" value="${charge}"></progress></small>`
+}
+// One car as the panels show it: place, name and what it is up to, then its tires and its skill.
+function carBlock(c:Car,place:number){
+  if(!race.chaos)return `${raceRow(c,place)}${tireLine(c)}${pitParts(c)}${skillStatus(c)}`
+  return `<div class="${rowClass(c.id)}" style="--team:${teamColors[teamOf(c.id)]}"><b>${place}</b><em style="background:${colors[c.id]}"></em>${who(c.id)}${freePass(c)}<small>${status(c)}</small></div>${tireLine(c)}${skillBar(c)}`
 }
 function telemetry(){
   const debug=main.querySelector('details')
@@ -467,12 +486,29 @@ function telemetry(){
       <tr class="statuses"><td colspan="12"><div class="tags">${tags}</div></td></tr>`
   }).join('')
 }
+// What holds the full status panel open: the Tab key and the footer button, each on its own.
+const held=new Set<'key'|'touch'>()
+function hold(by:'key'|'touch',on:boolean){
+  if(held.has(by)===on)return
+  if(on)held.add(by)
+  else held.delete(by)
+  if(active)standings()
+}
+// The top-left panel: only the own car, or every car while the status panel is held.
 function standings(){
   const {laps}=race
   const lap=Math.min(laps,1+Math.floor(race.cars[own()].d/(race.trackLength??rules.length)))
-  const html=`<strong>第 ${lap} / ${laps} 圈</strong>${race.chaos?teamLine():''}${board()}`
+  const full=held.size>0,mine=race.cars[own()],place=race.order.indexOf(mine)+1
+  const html=full
+    ?`<div class="lapLine"><strong>狀態面板</strong><small>第 ${lap} / ${laps} 圈</small></div>${race.chaos?teamLine():''}${race.chaos?race.order.map((c,i)=>carBlock(c,i+1)).join(''):board()}`
+    :`<div class="lapLine"><strong>第 ${lap} / ${laps} 圈</strong><small class="place">第 ${place} 名 / 共 ${race.cars.length} 台</small></div>${race.chaos?teamLine():''}${carBlock(mine,place)}`
   const panel=main.querySelector('aside')!
   panel.classList.toggle('pack',!!race.chaos)
+  panel.classList.toggle('full',full)
+  panel.classList.toggle('mini',!full)
+  // The full panel scrolls rather than reach the buttons below it.
+  const footer=main.querySelector('footer')?.getBoundingClientRect()
+  if(footer?.height)panel.style.setProperty('--room',`${Math.max(120,footer.top-panel.getBoundingClientRect().top-10)}px`)
   finishCount()
   panel.innerHTML=html
   telemetry()
@@ -482,11 +518,35 @@ const orbit={yaw:0,pitch:0}
 function resetOrbit(){
   orbit.yaw=orbit.pitch=0
 }
+// The footer is built once per screen and then only updated, so a held button is never swapped out under the finger.
 function hud(){
   canvas.classList.toggle('orbit',mode===1)
   if(active)standings()
-  main.querySelector('footer')!.innerHTML=views.map((v,i)=>`<button class="${mode===i+1?'selected':''}">${i+1}　${v}</button>`).join('')+`<button>Tab　${names[id]}</button><small>${mode===2?'按 1 返回跟拍':'右鍵拖曳旋轉 · 滾輪縮放'}</small>`
-  main.querySelector('footer')!.append(soundButton)
+  const footer=main.querySelector<HTMLElement>('footer')!,shape=active?'race':'preview'
+  if(footer.dataset.shape!==shape){
+    footer.dataset.shape=shape
+    footer.innerHTML=views.map((v,i)=>`<button data-view="${i+1}">${i+1}　${v}</button>`).join('')
+      +'<span class="follow"><button data-step="-1" title="上一台車　Q" aria-label="上一台車">◀</button><span class="name" aria-live="polite"></span><button data-step="1" title="下一台車　E" aria-label="下一台車">▶</button></span>'
+      +(active?'<button id="statusHold" title="按住顯示所有車的狀態　Tab">狀態面板</button>':'')+'<small></small>'
+    const button=footer.querySelector<HTMLButtonElement>('#statusHold')
+    if(button)wireHold(button)
+  }
+  footer.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>b.classList.toggle('selected',Number(b.dataset.view)===mode))
+  const name=footer.querySelector('.follow .name')!
+  if(name.innerHTML!==names[id])name.innerHTML=names[id]
+  footer.querySelector('small')!.textContent=mode===2?'按 1 返回跟拍':'右鍵拖曳旋轉 · 滾輪縮放'
+  footer.append(soundButton)
+}
+// Held with a finger or the mouse: shown while pressed, gone when let go or the press is lost.
+function wireHold(button:HTMLButtonElement){
+  button.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse' && e.button!==0)return
+    e.preventDefault()
+    try{button.setPointerCapture(e.pointerId)}catch{ /* The pointer is already gone. */ }
+    hold('touch',true)
+  })
+  for(const type of ['pointerup','pointercancel','pointerleave','lostpointercapture'])button.addEventListener(type,()=>hold('touch',false))
+  button.addEventListener('contextmenu',e=>e.preventDefault())
 }
 function closePreview(){
   resetOrbit()
@@ -497,7 +557,8 @@ function closePreview(){
   zoom=1
   snap=true
 }
-function change(key:number){
+// A view chosen by key or button: 1 chase, 2 overhead. step instead moves the camera to the previous (-1) or next (1) car.
+function change(key:number,step=0){
   if(watching){
     unwatched=watching.index
     watching=undefined
@@ -507,13 +568,19 @@ function change(key:number){
     main.insertAdjacentHTML('beforeend','<div class="preview"><button id="back">‹ 返回選件　Esc</button><footer></footer></div>')
     main.querySelector<HTMLButtonElement>('#back')!.onclick=closePreview
   }
-  if(key===3) id=(id+1)%race.cars.length
-  else mode=key
+  if(step){
+    const count=race.cars.length
+    id=(id+step+count)%count
+  }else mode=key
   snap=true
   hud()
 }
+const follow=(step:number)=>change(mode,step)
 main.addEventListener('click',e=>{
-  if(e.target!==soundButton && e.target instanceof HTMLButtonElement && e.target.closest('footer'))change([...main.querySelectorAll('footer button')].indexOf(e.target)+1)
+  const button=e.target instanceof Element?e.target.closest<HTMLButtonElement>('footer button'):null
+  if(!button || button===soundButton)return
+  if(button.dataset.view)change(Number(button.dataset.view))
+  else if(button.dataset.step)follow(Number(button.dataset.step))
 })
 window.addEventListener('keydown',e=>{
   if(main.querySelector('dialog[open]') || main.querySelector('.casterWait') || e.target instanceof HTMLSelectElement)return
@@ -536,14 +603,32 @@ window.addEventListener('keydown',e=>{
     return
   }
   if(active && e.code==='KeyD' && !e.repeat){
-    const debug=main.querySelector('details')!
-    debug.open=!debug.open
+    const debug=main.querySelector('details')
+    if(debug)debug.open=!debug.open
+    return
+  }
+  // Held, not pressed: the status panel shows until Tab is let go.
+  if(active && e.key==='Tab'){
+    e.preventDefault()
+    hold('key',true)
+    return
+  }
+  if(mode && (e.code==='KeyQ' || e.code==='KeyE')){
+    e.preventDefault()
+    if(!e.repeat)follow(e.code==='KeyQ'?-1:1)
     return
   }
   if(!active && e.key==='Escape')return closePreview()
-  if(!['1','2','4','Tab'].includes(e.key) || (!mode && e.key==='Tab'))return
+  if(!['1','2','4'].includes(e.key))return
   e.preventDefault()
-  if(!e.repeat)change(e.key==='Tab'?3:e.key==='4'?2:Number(e.key))
+  if(!e.repeat)change(e.key==='4'?2:Number(e.key))
+})
+window.addEventListener('keyup',e=>{
+  if(e.key==='Tab')hold('key',false)
+})
+window.addEventListener('blur',()=>{
+  held.clear()
+  if(active)standings()
 })
 let drag:{id:number,x:number,y:number}|undefined
 canvas.addEventListener('contextmenu',e=>{
@@ -601,6 +686,7 @@ function frame(now:number){
     if(race.done){
       canvas.classList.remove('orbit')
       active=false
+      held.clear()
       const record=createRecord(current!,race,undefined,lineup.looks[lineup.me]?.paint,lineup)
       showResults(record,saving,board(true),start,()=>home.open(),broadcast,home.room)
     }else if(Math.floor(old/6)!==Math.floor(tick/6)){

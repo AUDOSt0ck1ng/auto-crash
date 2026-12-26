@@ -20,6 +20,7 @@ import {closeMenu,main,teamColors,toggleMenu,ui} from '../ui/chrome'
 import {openDialog} from '../ui/dialog'
 import {setTheme,theme,themes,type Theme} from '../ui/theme'
 import {speedBlurRow,wireSpeedBlur} from '../ui/speedBlur'
+import {debugRow,wireDebug} from '../ui/debugSetting'
 import type {Connection} from './connection'
 import {inviteLink,rememberName} from './memory'
 import {limits,type ErrorCode,type MemberView,type RoomCar,type RoomView,type Settings} from './protocol'
@@ -153,7 +154,7 @@ export class RoomScreen{
         <div class="menu">
           <button id="menuButton" aria-label="選單" aria-expanded="false" aria-controls="menuList">${ui.menu}</button>
           <div id="menuList" hidden><div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
-            ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}</div>${speedBlurRow()}</div>
+            ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}</div>${speedBlurRow()}${debugRow()}</div>
         </div>
       </div>
     </div>
@@ -171,6 +172,7 @@ export class RoomScreen{
     this.q('#menuList').prepend(soundButton)
     this.q('#menuButton').onclick=()=>toggleMenu()
     wireSpeedBlur(main)
+    wireDebug(main)
     main.querySelectorAll<HTMLButtonElement>('.themes button').forEach(button=>button.onclick=()=>{
       setTheme(button.dataset.pick as Theme)
       main.querySelectorAll('.themes button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)))

@@ -41,6 +41,26 @@ aside .row .charge.full{background:#ffd34d;box-shadow:0 0 6px #ffd34d}
 footer{left:50%;transform:translateX(-50%);bottom:3%;padding:9px;gap:6px;white-space:nowrap}
 footer small{padding:0 10px}
 footer button{box-shadow:none}
+/* Followed car: ◀ name ▶. The name is only a label. */
+.follow{display:flex;align-items:center;gap:4px}
+.follow button{min-width:34px;padding-inline:8px}
+.follow .name{display:inline-block;min-width:4.5em;max-width:9em;overflow:hidden;text-overflow:ellipsis;text-align:center;font-weight:700}
+/* Held, not clicked: no scrolling, text selection or long-press menu while the finger is on it. */
+#statusHold{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* The full panel stops above the footer and scrolls; --room is set from where the footer is. */
+aside.full{max-height:var(--room,78vh)}
+.lapLine{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lapLine .place{font-variant-numeric:tabular-nums}
+/* Without the debug panel the tool buttons have no box to size them: keep each on one line. */
+.raceTools>button{white-space:nowrap}
+@media(max-width:620px){
+footer{flex-wrap:wrap;justify-content:center;width:max-content;max-width:94vw;padding:6px;gap:4px}
+footer button{padding:7px 8px;font-size:13px}
+footer small{display:none}
+aside{padding:10px}
+aside.mini{width:min(200px,52vw)}
+aside.full{width:min(236px,60vw)}
+}
 .results{width:min(400px,94%);left:50%;bottom:50%;transform:translate(-50%,50%);padding:20px 24px}
 .results button{margin-top:12px}
 #back{position:absolute;right:3%;top:4%}
