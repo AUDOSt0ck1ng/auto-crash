@@ -164,7 +164,7 @@ tracks/                    可驗證的地圖 JSON
 ## 階段 5｜驗證與平衡
 
 1. 每一階段跑 `npm.cmd test` 和 `npm.cmd run build`。補足幾何、設定驗證、地圖切換及重播測試。
-2. 跑模擬、比較勝率或驗證平衡前，先讀 [race-balance Skill](skills/race-balance/SKILL.md)。用 Node 24、PowerShell 和共用的 `npm.cmd run balance`。先執行 `npm.cmd run balance -- --help` 確認參數。
+2. 跑模擬、比較勝率或驗證平衡前，先讀 [race-balance Skill](../skills/race-balance/SKILL.md)。用 Node 24、PowerShell 和共用的 `npm.cmd run balance`。先執行 `npm.cmd run balance -- --help` 確認參數。
 3. 原場地改版前後使用同模式、場數、選件、圈數和 Seed，分別輸出不同檔案。第一階段應無數值改變，發生差異先查明原因。
 4. 新增地圖後，為 `balance.mjs` 加入按 ID 選圖及報表的地圖版本欄位，更新說明、測試及 Skill。確認 CLI 支援後再使用新參數。
 5. 分開檢查單機抽選、固定搭配輪換起跑格、技能對抗。記錄命令、Seed、每組樣本數、對手、起跑位、圈數、勝率、平均名次、完賽時間及碰撞。另檢查技能觸發次數與實際持續時間。

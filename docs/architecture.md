@@ -16,6 +16,12 @@
 | 紀錄、收藏、匯入匯出 | [history](../src/history/) 中的 historyDialog.ts、favorites.ts 和 exportDialog.ts |
 | 主播設定、頭像、配音播放 | [commentary](../src/commentary/) 中的 casterDialog.ts、casterEditor.ts 和 broadcast.ts |
 | 背景音樂、音效、語音混音 | [sound.ts](../src/audio/sound.ts) |
+| 惡搞模式 | [chaos.ts](../src/game/chaos.ts) 轉出規則給遊戲並算隊伍勝負，[chaosSettings.ts](../src/garage/chaosSettings.ts) 是比賽設定中的進階設定面板。規則檔在 rulesets/v26，見[規則版本指南](../rulesets/README.md#惡搞模式) |
+| A 工業港、C 港邊夜市地圖 | [cityTracks.ts](../src/game/cityTracks.ts) 列出可選的城市賽道，場景在 [industrialA.ts](../src/rendering/industrialA.ts) 和 [nightMarket.ts](../src/rendering/nightMarket.ts) |
+| 維修站 | [pit.ts](../rulesets/v26/pit.ts)（進站判斷、路線與秒數），車頂看板的文字在 [pitSign.ts](../src/game/pitSign.ts)，畫面在 [pitScene.ts](../src/rendering/pitScene.ts) |
+| 新手導覽 | [tours.ts](../src/garage/tours.ts)（車庫、格納庫的步驟與文字）和 [tour.ts](../src/ui/tour.ts)（遮罩、框選與已看過紀錄） |
+| 錄製與重播 | [recording](../src/recording/) 中的 record.ts（錄製）、pack.ts（壓縮與檢查）、playback.ts（播放）和 worker.ts（背景計算） |
+| 動物駕駛 | [riders.ts](../src/garage/riders.ts)（動物清單、座位與資料檢查）、[rider.ts](../src/rendering/rider.ts)（載入與擺放模型）和 [tools/pets](../tools/pets/)（自製動物的產生程式） |
 | 主題、共用圖示、畫面樣式 | [ui](../src/ui/) 和 [樣式入口](../src/styles/style.css)，後者決定 CSS 載入順序 |
 
 ## 模擬與重播
@@ -29,5 +35,5 @@
 - 車輛卡、收藏、主播與 GitHub 登入只給在這台電腦開啟 `localhost` 的人，由 [owner.mjs](../server/owner.mjs) 判斷。其他人只能使用房間，資料存在自己的瀏覽器。
 - 公開網站放在 Cloudflare Pages，設定與轉接程式在 [worker/site](../worker/site/)，房間連線轉給上述的 Worker。合併到 `main` 不會自動部署；在 GitHub 的 Actions 執行 [Deploy](../.github/workflows/deploy.yml) 才會測試、建置並部署兩邊，需要 `CLOUDFLARE_API_TOKEN` 與 `CLOUDFLARE_ACCOUNT_ID` 兩個 secret。也可以在本機執行 `npx wrangler login` 後用 `npm run deploy`。
 - 直接提供 `dist/` 的靜態網站時，收藏使用瀏覽器儲存空間，沒有本機實況服務。最近比賽紀錄在兩種模式下都由瀏覽器保存。
-- [assets](../assets/) 存放程式引用的模型、貼圖與音訊。[public](../public/) 中的圖示與工作人員檔案會原樣複製到建置目錄。原始素材放在不入版控的 `origin/`。
+- [assets](../assets/) 存放程式引用的模型、貼圖與音訊。[public](../public/) 中的圖示、工作人員檔案與[動物駕駛模型](../public/pets/)會原樣複製到建置目錄。原始素材放在不入版控的 `origin/`。
 - [tools](../tools/) 收納平衡模擬、語音和音效工具。[tests](../tests/) 收納自動化測試與替身程式。[forest-review](../forest-review/) 保留賽道檢視工具與舊版重播基準。
