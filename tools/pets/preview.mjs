@@ -68,7 +68,7 @@ try{
   await page.click('.crewAdd:visible')
   if(Object.hasOwn(riders,ids[0]))await page.click(`[data-rider=${ids[0]}]`)
   else{
-    const card=await packAnimal(new Uint8Array(model(ids[0])),{id:ids[0],revision:1,name:ids[0],author:'',description:''})
+    const card=process.env.PET_CARD?JSON.parse(readFileSync(process.env.PET_CARD,'utf8')):await packAnimal(new Uint8Array(model(ids[0])),{id:ids[0],revision:1,name:ids[0],author:'',description:''})
     const chooser=page.waitForEvent('filechooser')
     await page.click('.animalAdd')
     await (await chooser).setFiles({name:ids[0]+'.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(card))})

@@ -4,6 +4,8 @@
 
 製作或修改現有車款的造型時，先讀取 [create-skin Skill](skills/create-skin/SKILL.md)。
 
+製作人形駕駛或替換人形表情時，先讀取 [create-humanoid Skill](skills/create-humanoid/SKILL.md)。
+
 製作或修改 cube 動物駕駛時，先讀取 [create-pet Skill](skills/create-pet/SKILL.md)。
 
 **現有車款的新造型**一律透過遊戲的「匯入造型」加入本機，公開分享時先存成車輛卡，再上傳至 GitHub，不加入內建造型清單。完成後將造型 JSON 放在專案根目錄的 `./example/<model>/<id>/<id>.json`，預覽圖與 JSON 放在同一資料夾。此資料夾不納入 Git 版本管理，測試也不可依賴其中的檔案。

@@ -8,6 +8,28 @@ import {animal,editGlb,petBytes} from './animalFixture.mjs'
 const rejects=(change,why)=>assert.throws(()=>checkAnimal(editGlb(petBytes(),change)),why)
 const body=j=>j.nodes.find(n=>n.name==='body')
 
+test('one embedded static PNG is allowed alongside the palette',()=>{
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+  const bytes=editGlb(petBytes(),j=>{
+    j.images.push({mimeType:'image/png',bufferView:j.bufferViews.length})
+    j.bufferViews.push({buffer:0,byteOffset:j.buffers[0].byteLength,byteLength:png.length})
+    j.buffers[0].byteLength+=png.length
+  })
+  const file=Buffer.concat([bytes,png])
+  file.writeUInt32LE(file.length,8)
+  const lengthAt=20+file.readUInt32LE(12)
+  file.writeUInt32LE(file.readUInt32LE(lengthAt)+png.length,lengthAt)
+  checkAnimal(file)
+  for(const change of [
+    j=>{j.images[1].uri='https://example.com/face.png'},
+    j=>{j.images.push(j.images[1])},
+    j=>{j.bufferViews.at(-1).byteLength--},
+    j=>{j.images[1].mimeType='image/svg+xml'}
+  ])assert.throws(()=>checkAnimal(editGlb(file,change)),/貼圖/)
+  file.writeUInt32BE(513,bytes.length+16)
+  assert.throws(()=>checkAnimal(file),/貼圖/)
+})
+
 test('every built-in animal fits the rules and one card',async()=>{
   assert.equal(Object.keys(riders).length,48)
   for(const id of Object.keys(riders)){

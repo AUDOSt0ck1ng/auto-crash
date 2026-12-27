@@ -1,4 +1,5 @@
-import {hasRider,riderName} from './animalCard'
+import {riderSways,setRiderSway} from './riderSway'
+import {findAnimal,hasRider,riderName} from './animalCard'
 import {animalGallery} from './animalGallery'
 import {importAnimal} from './animalImport'
 import type {CarCard} from './carCard'
@@ -119,9 +120,18 @@ export function crewEditor(host:HTMLElement,driver:Driver,own:Seat|undefined,cha
     group.className='crewMember'
     group.name='crew'
     group.open=member===open
-    group.innerHTML='<summary></summary><div class="crewBody"><button type="button" class="crewSwap">更換動物</button><div></div></div>'
+    group.innerHTML='<summary></summary><div class="crewBody"><button type="button" class="crewSwap">更換動物</button><label class="crewSway"><input type="checkbox">左右搖擺（這隻動物換車也沿用）</label><div></div></div>'
     group.querySelector('summary')!.append(...title(member,i),removeButton(member,i))
     group.querySelector<HTMLElement>('.crewSwap')!.onclick=()=>void choose(member)
+    const sway=group.querySelector<HTMLInputElement>('.crewSway input')!
+    sway.checked=riderSways(member.rider,findAnimal(member.rider)?.sway)
+    sway.dataset.sway=member.rider
+    sway.onchange=()=>{
+      setRiderSway(member.rider,sway.checked)
+      host.querySelectorAll<HTMLInputElement>('[data-sway]').forEach(input=>{
+        if(input.dataset.sway===member.rider)input.checked=sway.checked
+      })
+    }
     group.ontoggle=()=>{
       if(group.open)open=member
       else if(open===member&&group.isConnected)open=undefined

@@ -273,6 +273,8 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 .crew .crewImport{flex:none;padding:5px 12px;font-size:13px}
 .crewMissing .animalError:not(:empty){margin:0;padding:0 12px 10px}
 .crewBody{padding:8px 12px 12px;border-top:1px solid var(--line)}
+.crewBody .crewSway{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:13px;cursor:pointer}
+.crewBody .crewSway input{width:16px;height:16px;margin:0}
 .crewBody .seatEditor{margin:0}
 .crew .crewSwap{width:100%;margin:0 0 8px}
 .crew .crewAdd{width:100%;margin:0;border-style:dashed}

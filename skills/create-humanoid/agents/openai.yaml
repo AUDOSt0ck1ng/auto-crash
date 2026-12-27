@@ -1,0 +1,4 @@
+interface:
+  display_name: "製作人形駕駛"
+  short_description: "將完整臉部貼圖與立體服裝組合為全自動肇事可匯入的人形駕駛卡"
+  default_prompt: "使用 $create-humanoid 製作人形駕駛卡並驗證乘車效果。"

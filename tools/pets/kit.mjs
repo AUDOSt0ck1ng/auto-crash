@@ -181,7 +181,7 @@ function pack(parts){
 
 // Write <id>.glb where petFolder says. The game needs a node named body, and swings one named tail.
 // Birds stand on two legs. eyeHeight moves the eyes up to make room for a big bill.
-export function writePet(id,{body,leg,tail,twoLegs=false,eyeHeight}){
+export function encodePet(id,{body,leg,tail,twoLegs=false,eyeHeight,kitFace=true,print}){
   const nodes=[],meshes=[],accessors=[],bufferViews=[],chunks=[]
   let size=0
   function store(values,type,Type,componentType,target){
@@ -199,13 +199,13 @@ export function writePet(id,{body,leg,tail,twoLegs=false,eyeHeight}){
     size+=bytes.length
     return accessors.push(accessor)-1
   }
-  function add({name,at,parts,children=[]}){
+  function add({name,at,parts,children=[],material=0}){
     const node={name}
     const index=nodes.push(node)-1
     if(at)node.translation=at
     if(parts){
       const {position,normal,uv,index:order}=pack(parts)
-      node.mesh=meshes.push({name,primitives:[{material:0,attributes:{
+      node.mesh=meshes.push({name,primitives:[{material,attributes:{
         POSITION:store(position,'VEC3',Float32Array,5126,34962),
         NORMAL:store(normal,'VEC3',Float32Array,5126,34962),
         TEXCOORD_0:store(uv,'VEC2',Float32Array,5126,34962)
@@ -217,7 +217,8 @@ export function writePet(id,{body,leg,tail,twoLegs=false,eyeHeight}){
   const legs=(twoLegs?[['front-right',-1,0],['front-left',1,0]]:[['back-right',-1,-1],['front-right',-1,1],['front-left',1,1],['back-left',1,-1]])
     .map(([name,x,z])=>({name:'leg-'+name,at:[x*.25,.3,z*.25],parts:leg}))
   add({name:'animal-'+id,children:[{name:'root',children:[
-    ...legs,{name:'body',at:[0,.18125,0],parts:body,children:[kitEyes(eyeHeight),{name:'tail',...tail}]}
+    ...legs,{name:'body',at:[0,.18125,0],parts:body,children:[...(kitFace?[kitEyes(eyeHeight)]:[]),
+      ...(print?[{name:'print',parts:[print.geometry],material:1}]:[]),...(tail?[{name:'tail',...tail}]:[])]}
   ]}]})
   const data={
     asset:{version:'2.0',generator:'auto-crash tools/pets'},scene:0,scenes:[{name:'animal-'+id,nodes:[0]}],
@@ -225,11 +226,26 @@ export function writePet(id,{body,leg,tail,twoLegs=false,eyeHeight}){
     materials:[{name:'colormap',doubleSided:true,pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0}}],
     textures:[{source:0,sampler:0}],samplers:[{minFilter:9987}],images:[{uri:'Textures/colormap.png',name:'colormap'}]
   }
+  if(print){
+    const bytes=Buffer.alloc(Math.ceil(print.png.length/4)*4)
+    bytes.set(print.png)
+    data.images.push({mimeType:'image/png',bufferView:bufferViews.length})
+    bufferViews.push({buffer:0,byteOffset:size,byteLength:print.png.length})
+    chunks.push(bytes)
+    size+=bytes.length
+    data.buffers[0].byteLength=size
+    data.textures.push({source:1,sampler:0})
+    data.materials.push({name:'print',pbrMetallicRoughness:{baseColorTexture:{index:1},metallicFactor:0}})
+  }
   const text=JSON.stringify(data),json=Buffer.from(text.padEnd(text.length+(4-Buffer.byteLength(text)%4)%4))
   const word=(...values)=>Buffer.from(new Uint32Array(values).buffer)
   const total=28+json.length+size
-  const file=Buffer.concat([word(0x46546c67,2,total,json.length,0x4e4f534a),json,word(size,0x4e4942),...chunks])
+  return Buffer.concat([word(0x46546c67,2,total,json.length,0x4e4f534a),json,word(size,0x4e4942),...chunks])
+}
+
+export function writePet(id,options){
+  const file=encodePet(id,options)
   mkdirSync(petFolder(id),{recursive:true})
   writeFileSync(new URL(id+'.glb',petFolder(id)),file)
-  console.log(`${id}.glb ${(total/1024).toFixed(0)} KB`)
+  console.log(`${id}.glb ${(file.length/1024).toFixed(0)} KB`)
 }
