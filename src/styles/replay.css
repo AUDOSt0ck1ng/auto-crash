@@ -25,6 +25,8 @@
 :is(#scrub,.seatRanges) input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:var(--thumb);height:var(--thumb);margin-top:-5px;border-radius:50%;background:var(--accent);border:2px solid var(--outline)}
 :is(#scrub,.seatRanges) input[type=range]::-moz-range-thumb{width:var(--thumb);height:var(--thumb);box-sizing:border-box;border-radius:50%;background:var(--accent);border:2px solid var(--outline)}
 main:has(#scrub) #caption{bottom:clamp(170px,24vh,250px)}
+/* During a race, live or replayed, captions sit above the dashboard. */
+main:has(#dash) #caption{bottom:calc(var(--dashTop,40%) + 12px)}
 @media(max-width:760px){#scrub{bottom:calc(3% + 52px);gap:6px;padding:4px 8px 6px;font-size:12px}}
 #caption{position:absolute;left:50%;bottom:clamp(140px,20vh,220px);transform:translateX(-50%);max-width:min(720px,90%);margin:0;padding:8px 16px;text-align:center;font-size:20px;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius-sm);box-shadow:var(--lift-sm)}
 #caption[hidden]{display:none}

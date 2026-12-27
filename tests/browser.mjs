@@ -22,6 +22,23 @@ function storedSkin(page,id){
   }),id)
 }
 
+// The dashboard at the bottom centre: a number for speed, clear of the bars under it, and what
+// comes and goes near the bottom (captions, the first race's hint) above it. Both are put in for the check.
+function dashboard(page){
+  return page.evaluate(()=>{
+    const doc=globalThis.document,box=s=>doc.querySelector(s)?.getBoundingClientRect()
+    const dash=box('#dash'),low=box('#scrub')??box('footer'),footer=doc.querySelector('footer')
+    const extra=['<p class="raceHint">試</p>','<p id="caption">試</p>'].map(html=>{
+      footer.insertAdjacentHTML('beforebegin',html)
+      return footer.previousElementSibling
+    })
+    const clear=extra.every(e=>e.getBoundingClientRect().bottom<=dash.top)
+    extra.forEach(e=>e.remove())
+    return {speed:/^\d+$/.test(doc.querySelector('#dash .speed').textContent),above:dash.bottom<=low.top,clear,
+      inside:dash.left>=0 && dash.right<=globalThis.innerWidth,events:globalThis.getComputedStyle(doc.querySelector('#dash')).pointerEvents}
+  })
+}
+const placed={speed:true,above:true,clear:true,inside:true,events:'none'}
 // Switches between racing and chaos mode and starts a race in each.
 const names=['赤焰','海浪','芒果','葡萄','薄荷','櫻花','墨魚','薯條']
 async function chaosFlow(browser,errors){
@@ -64,7 +81,7 @@ async function chaosFlow(browser,errors){
     await page.click('#gridDraw button')
     await page.clock.resume()
     await page.waitForSelector('#countdown',{state:'detached'})
-    await page.waitForSelector('aside .row')
+    await page.waitForSelector('aside .lapLine')
     return box
   }
   // How many cars the status panel lists while Tab is held.
@@ -86,7 +103,7 @@ async function chaosFlow(browser,errors){
   assert.equal(await laps('4'),'4')
   await page.click('#done')
   assert.deepEqual(await race(),{inside:true,rows:8})
-  assert.equal(await page.locator('aside .row').count(),1)
+  assert.equal(await page.locator('aside .row').count(),0)
   assert.equal(await held(),8)
   await page.click('#abortRace')
   await page.waitForSelector('#paint')
@@ -126,12 +143,15 @@ async function chaosFlow(browser,errors){
   assert.equal(await page.isVisible('.lapHint'),false)
   await page.click('#done')
   assert.deepEqual(await race(),{inside:true,rows:8})
-  // The small panel: only the own car, with its tires and its dash charge as the skill bar.
-  assert.equal(await page.locator('aside.mini .row').count(),1)
-  assert.match(await page.textContent('aside .row .who'),/赤焰\(你\)/)
-  assert.equal(await page.locator('aside .tire').count(),1)
-  assert.equal(await page.locator('aside .skill progress').count(),1)
+  // The small panel: lap and place on one line, the team score under it.
+  assert.equal(await page.locator('aside.mini .row').count(),0)
+  assert.match(await page.textContent('aside .lapLine'),/^LAP 1\/10P\d\/8$/)
   assert.match(await page.textContent('.teamScore'),/預估.*我方.*敵方/s)
+  // The own car on the dashboard: its dash charge on the right ring and its team colour on the edge.
+  assert.deepEqual(await dashboard(page),placed)
+  assert.equal(await page.getAttribute('#dash','data-team'),'1')
+  assert.match(await page.textContent('#dash .skillT'),/衝鋒充能/)
+  if(process.env.SHOTS)await page.screenshot({path:`${process.env.SHOTS}/desktop-chaos.png`})
   // The status panel, held with Tab: every car in the racing format, tires and skill bar, inside the screen above the footer.
   await page.keyboard.down('Tab')
   await page.waitForSelector('aside.full')
@@ -144,7 +164,7 @@ async function chaosFlow(browser,errors){
   assert.deepEqual(full,{rows:8,tires:8,skills:8,score:true,clear:true})
   await page.keyboard.up('Tab')
   await page.waitForSelector('aside.mini')
-  assert.equal(await page.locator('aside .row').count(),1)
+  assert.equal(await page.locator('aside .row').count(),0)
   await page.click('#abortRace')
   await page.waitForSelector('#paint')
   await pick('[data-track=night-market-c]')
@@ -157,9 +177,11 @@ async function chaosFlow(browser,errors){
   assert.match(await page.textContent('.raceInfo'),/競速・4 台・3 圈/)
   await page.click('#done')
   assert.deepEqual(await race(),{inside:true,rows:4})
-  assert.equal(await page.locator('aside .row').count(),1)
+  assert.equal(await page.locator('aside .row').count(),0)
   assert.equal(await held(),4)
   assert.equal(await page.locator('.teamScore').count(),0)
+  assert.deepEqual(await dashboard(page),placed)
+  assert.equal(await page.getAttribute('#dash','data-team'),'')
   // District C can be chosen, builds its scene and starts a race.
   await page.click('#abortRace')
   await page.waitForSelector('#paint')
@@ -168,7 +190,7 @@ async function chaosFlow(browser,errors){
   assert.equal(await page.getAttribute('[data-track=forest]','aria-pressed'),'false')
   await page.click('#done')
   assert.deepEqual(await race(),{inside:true,rows:4})
-  assert.equal(await page.locator('aside .row').count(),1)
+  assert.equal(await page.locator('aside .row').count(),0)
   assert.equal(await held(),4)
   // Play a finished one-lap chaos record through to its results.
   await page.click('#abortRace')
@@ -192,9 +214,17 @@ async function chaosFlow(browser,errors){
   await seek(first+1)
   await page.waitForSelector('#finishCount:not([hidden])')
   assert.match(await page.textContent('.teamScore'),/得分/)
+  // In a replay the dashboard stands on the seek bar.
+  assert.deepEqual(await dashboard(page),placed)
+  const count=await page.evaluate(()=>{
+    const doc=globalThis.document,a=doc.querySelector('#finishCount').getBoundingClientRect(),b=doc.querySelector('#dash').getBoundingClientRect()
+    return a.bottom<=b.top || b.bottom<=a.top
+  })
+  assert.ok(count,'the finish countdown stays clear of the dashboard')
   // The countdown runs in real time: skip to its end.
   await seek(Math.max(...record.results.map(r=>r.time))-1)
   await page.waitForSelector('.results')
+  assert.equal(await page.locator('#dash').count(),0)
   assert.match(await page.textContent('.results strong'),/(我方|敵方)獲勝/)
   assert.equal(await page.locator('.results .row').count(),8)
   assert.equal(await page.locator('#finishCount').count(),0)
@@ -235,7 +265,7 @@ async function raceFrom(page){
   await page.click('#gridDraw button')
   await page.clock.resume()
   await page.waitForSelector('#countdown',{state:'detached'})
-  await page.waitForSelector('aside .row')
+  await page.waitForSelector('aside .lapLine')
 }
 // Following another car with ◀ ▶ and Q / E, and the debug tools only once switched on in the menu.
 async function controlsFlow(browser,errors){
@@ -252,6 +282,7 @@ async function controlsFlow(browser,errors){
   assert.equal(await page.getAttribute('#debugTools','aria-pressed'),'false')
   await page.click('#preview')
   await page.waitForSelector('.preview footer .follow')
+  assert.equal(await page.locator('#dash').count(),0)
   assert.equal(await name(),'赤焰')
   await page.click('.preview footer [data-step="1"]')
   assert.equal(await name(),'海浪')
@@ -289,9 +320,11 @@ async function controlsFlow(browser,errors){
   assert.equal(await name(),'赤焰')
   await page.keyboard.up('Tab')
   await page.waitForSelector('aside.mini')
-  assert.equal(await page.locator('aside .row').count(),1)
-  assert.match(await page.textContent('aside .place'),/第 \d 名 \/ 共 4 台/)
-  assert.match(await page.textContent('aside .row .who'),/赤焰\(你\)/)
+  assert.equal(await page.locator('aside .row').count(),0)
+  assert.match(await page.textContent('aside .place'),/^P\d\/4$/)
+  // The dashboard: the own car's speed and the skill ring.
+  assert.deepEqual(await dashboard(page),placed)
+  if(process.env.SHOTS)await page.screenshot({path:`${process.env.SHOTS}/desktop-race.png`})
   await page.click('#abortRace')
   await page.waitForSelector('#paint')
   // Switched on in the menu: the debug panel, the D key and the hitboxes, still there after a reload.
@@ -329,7 +362,8 @@ async function phoneFlow(browser,errors,shots){
     return {full:doc.querySelector('aside').classList.contains('full'),rows:doc.querySelectorAll('aside .row').length,
       clear:panel.bottom<=footer.top,inside:footer.left>=0 && footer.right<=globalThis.innerWidth && panel.right<=globalThis.innerWidth}
   })
-  assert.deepEqual(await layout(),{full:false,rows:1,clear:true,inside:true})
+  assert.deepEqual(await layout(),{full:false,rows:0,clear:true,inside:true})
+  assert.deepEqual(await dashboard(page),placed)
   if(shots)await page.screenshot({path:`${shots}/phone-mini.png`})
   // A tap opens every car over the buttons and stays open; another closes it.
   await page.tap('#statusHold')
@@ -337,7 +371,7 @@ async function phoneFlow(browser,errors,shots){
   await page.waitForTimeout(900)
   const [states,footer]=await Promise.all(['#carStates','footer'].map(s=>page.locator(s).boundingBox()))
   assert.ok(states.y+states.height<=footer.y,'the cars stay clear of the buttons')
-  assert.deepEqual(await layout(),{full:false,rows:1,clear:true,inside:true})
+  assert.deepEqual(await layout(),{full:false,rows:0,clear:true,inside:true})
   if(shots)await page.screenshot({path:`${shots}/phone-full.png`})
   await page.tap('#statusHold')
   assert.equal(await page.locator('#carStates').count(),0)
