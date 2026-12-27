@@ -73,7 +73,7 @@ async function shoot(browser,crash,view,turn={x:0,y:0}){
   await page.addInitScript(clock)
   await page.addInitScript(record=>localStorage.setItem('auto-crash.history',JSON.stringify([record])),crash.record)
   await page.goto(url)
-  await page.click('#goAlone')
+  await page.click('#goPlay')
   await page.click('#menuButton')
   await page.click('#records')
   await page.locator('#history button',{hasText:/^重播$/}).first().click()

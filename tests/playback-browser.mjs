@@ -72,7 +72,7 @@ async function watch(browser,query,shots){
   page.on('worker',()=>workers++)
   await page.addInitScript(record=>localStorage.setItem('auto-crash.history',JSON.stringify([record])),stored)
   await page.goto(url+query)
-  if(!query)await page.click('#goAlone')
+  if(!query)await page.click('#goPlay')
   await page.click('#menuButton')
   await page.click('#records')
   await page.locator('#history button',{hasText:/^重播$/}).first().click()

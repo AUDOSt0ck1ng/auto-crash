@@ -3,7 +3,7 @@ import {Race,solo,hz} from './race'
 import {type RaceConfig} from './race'
 import {createRecord} from '../history/history'
 import {simulator,use,newest,active as rules} from '../../rulesets/index.ts'
-import {render,colors,applyPaint,resetPaint,setSigns,loadTrack} from '../rendering/scene'
+import {render,colors,applyPaint,resetPaint,setSigns,loadTrack,shiftView} from '../rendering/scene'
 import {playerLook} from '../garage/paintEditor'
 import {renderEditor} from '../garage/hangar'
 import {html,soloLineup,teamLabels,type Lineup} from './lineup'
@@ -111,7 +111,11 @@ export function setStage(next:Stage){
   snap=true
 }
 // Leaves whatever was on screen and lets draw fill it again.
+// Whether a replay is on screen, or the results it ended with.
+export const replayOnScreen=()=>replaying
 export function show(next:Stage,draw:()=>void){
+  replaying=false
+  shiftView(0)
   stopRaceSound()
   broadcast?.stop()
   broadcast=undefined
@@ -202,6 +206,7 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
     feed.reset(race.tick/hz)
     seekSound(0)
   }
+  shiftView(0)
   main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${config.mode==='chaos'?'<div id="finishCount" role="timer" hidden></div><div id="fate" role="status" hidden></div>':''}${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
     <div id="paused" hidden>暫停中</div><div id="hints" aria-live="polite"></div>${line?scrubBar(line,-(broadcast?.lead??3),marks):''}
     <div class="raceTools">${replay?'<button id="pauseRace" aria-pressed="false">暫停　[空白鍵]</button>':''}<button id="allHints" aria-pressed="${allHints}" title="提示所有車的狀況，不只${me<0?'跟拍的車':'自己的車'}">顯示全場</button><button id="abortRace">${home.room && !replay?'離開比賽':'中斷比賽'}</button>

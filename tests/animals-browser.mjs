@@ -36,7 +36,7 @@ async function hangar({size={width:1280,height:800},theme='pitwall'}={}){
   }})
 }
 async function enter(page){
-  await page.getByText('自己開',{exact:true}).click()
+  await page.getByText('開始玩',{exact:true}).click()
   await page.click('#paint')
   await page.getByRole('button',{name:'外觀造型'}).click()
 }

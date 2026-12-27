@@ -9,7 +9,6 @@ import {inSeatColor,readLook,type Look} from '../game/lineup'
 import {sharedLook} from './look'
 import {setStage,show} from '../game/raceController'
 import {applyPaint,colors,loadTrack,resetPaint,setSigns,shiftView,stockColors} from '../rendering/scene'
-import {soundButton} from '../audio/sound'
 import {isStarter,modelCatalog} from '../garage/looks'
 import {playerLook} from '../garage/paintEditor'
 import {installed} from '../garage/skinCard'
@@ -17,16 +16,14 @@ import {openHangar} from '../garage/hangar'
 import {settingsPanel} from '../garage/chaosSettings.ts'
 import {cruise} from '../garage/garage'
 import {partCards} from '../garage/partCards'
-import {closeMenu,main,teamColors,toggleMenu,ui} from '../ui/chrome'
+import {carNumbers,centerView,modelNameHtml,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml} from '../garage/readyScreen'
+import {closeMenu,main,teamColors,ui} from '../ui/chrome'
 import {openDialog} from '../ui/dialog'
-import {setTheme,theme,themes,type Theme} from '../ui/theme'
-import {speedBlurRow,wireSpeedBlur} from '../ui/speedBlur'
-import {debugRow,wireDebug} from '../ui/debugSetting'
 import type {Connection} from './connection'
 import {inviteLink,rememberName} from './memory'
 import {limits,type ErrorCode,type MemberView,type RoomCar,type RoomView,type Settings} from './protocol'
 
-type Handlers={leave:()=>void,free:()=>void,watch:()=>void,car:(car:RoomCar)=>void}
+type Handlers={leave:()=>void,free:()=>void,watch:()=>void,records:()=>void,car:(car:RoomCar)=>void}
 // Who sits in a car while the room gets ready. Without a member the computer drives.
 type Seat={member?:MemberView,name:string,model:RoomCar['model']}
 // The room's race while this screen is up although it is on.
@@ -66,6 +63,7 @@ export class RoomScreen{
   private missing?:Missing
   private settings?:HTMLDialogElement
   private offline?:HTMLDialogElement
+  private numbers?:ReturnType<typeof carNumbers>
   private readonly clock:ReturnType<typeof setInterval>
   private spoken?:ReturnType<typeof setTimeout>
   constructor(link:Connection,on:Handlers){
@@ -145,46 +143,23 @@ export class RoomScreen{
 
   private build(){
     this.drawn.clear()
-    main.innerHTML=`<div class="garage room">
-    <div class="topbar">
-      <header class="brand"><i aria-hidden="true"></i><span class="title">AUTO CRASH</span><small>全自動肇事</small></header>
-      <div class="roomBar">
-        <button class="roomCode" title="複製房號"><small>房號</small><strong>${this.link.code}</strong>${ui.copy}</button>
+    readyPage({
+      bar:`<button class="roomCode" title="複製房號"><small>房號</small><strong>${this.link.code}</strong>${ui.copy}</button>
         <button id="invite">${ui.copy}<span>複製邀請連結</span></button>
-        <button id="leaveRoom" class="plain">離開房間</button>
-        <div class="menu">
-          <button id="menuButton" aria-label="選單" aria-expanded="false" aria-controls="menuList">${ui.menu}</button>
-          <div id="menuList" hidden><div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
-            ${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}</div>${speedBlurRow()}${debugRow()}</div>
-        </div>
-      </div>
-    </div>
-    <section class="roster" aria-label="房間名單"></section>
-    <div class="dock"><section class="tray">
-      <div class="label"><strong></strong><button id="refresh"></button></div>
-      <div class="kit">
-        <div class="ride"><div class="carHead"><button aria-label="上一款車">${ui.prev}</button><div id="modelName" aria-live="polite"></div><button aria-label="下一款車">${ui.next}</button></div>
-          <div class="rideMore"></div></div>
-        <div class="cards"></div>
-      </div>
-      <div class="actions"><div class="raceInfo"></div><button class="go" id="mainAction"></button></div>
-      <p class="say" role="status"></p>
-    </section></div></div>`
-    this.q('#menuList').prepend(soundButton)
-    this.q('#menuButton').onclick=()=>toggleMenu()
-    wireSpeedBlur(main)
-    wireDebug(main)
-    main.querySelectorAll<HTMLButtonElement>('.themes button').forEach(button=>button.onclick=()=>{
-      setTheme(button.dataset.pick as Theme)
-      main.querySelectorAll('.themes button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
+        <button id="leaveRoom" class="plain">離開房間</button>`,
+      model:step=>{
+        const at=modelIds.indexOf(this.car.model)+step
+        this.change({...this.car,model:modelIds[(at+modelIds.length)%modelIds.length]})
+      },
+      records:this.on.records,grid:()=>chaosRoom(this.view)
     })
+    this.numbers=carNumbers(slot=>{
+      const {model,skill}=this.car,{offers,partSeed}=this.view.mine
+      return {car:{model,tuning:{},part:slot===undefined?0:offers[slot],partSeed,...skill?{skill}:{}},noSkill:!chaosRoom(this.view) && !skill}
+    },()=>this.mine().playing?this.view.mine.choice??undefined:undefined)
     this.q('#invite').onclick=()=>void this.invite()
     this.q('.roomCode').onclick=()=>void this.copyCode()
     this.q('#leaveRoom').onclick=this.on.leave
-    main.querySelectorAll<HTMLButtonElement>('.ride .carHead button').forEach((button,i)=>button.onclick=()=>{
-      const at=modelIds.indexOf(this.car.model)+(i?1:-1)
-      this.change({...this.car,model:modelIds[(at+modelIds.length)%modelIds.length]})
-    })
     this.q('#refresh').onclick=()=>this.link.send({type:'refresh'})
     this.q('#mainAction').onclick=()=>this.act()
     this.q('.roster').onclick=e=>{
@@ -250,21 +225,12 @@ export class RoomScreen{
     this.kit(me)
     this.info(me)
     this.tick()
-    this.center()
+    centerView(chaosRoom(this.view))
+    this.numbers?.draw()
     if(this.settings?.isConnected){
       if(this.hosting && !race)this.fillSettings()
       else this.settings.close()
     }
-  }
-  // Moves the cars to the middle of what the panels leave free.
-  private center(){
-    const top=this.q(innerWidth<innerHeight || theme==='pitwall' || chaosRoom(this.view)?'.roster':'.topbar').getBoundingClientRect().bottom
-    const bottom=this.q('.tray').getBoundingClientRect().top
-    const middle=(top+bottom)/2
-    if(!chaosRoom(this.view))return shiftView(middle-innerHeight*.36)
-    // The grid with its plates takes about a third of a wide screen, and sits a little below the middle of any.
-    const upright=innerHeight>innerWidth,wider=Math.max(1,innerHeight*(upright?.17:.37)/(bottom-top))
-    shiftView(middle-innerHeight*(.5+(upright?.05:.117)/wider),wider)
   }
   private stateOf(m:MemberView){
     if(!m.online)return `<span class="state lost">${m.until?`重連中 ${this.secondsTo(m.until)} 秒`:'斷線'}</span>`
@@ -274,27 +240,25 @@ export class RoomScreen{
   }
   private secondsTo(at:number){return Math.max(0,Math.ceil((at-this.link.now())/1000))}
   private person(m:MemberView,color:string|undefined){
-    const {view}=this,own=m.id===view.you,tag=own?'<span class="tag">(你)</span>':''
+    const {view}=this,own=m.id===view.you
     const note=[m.id===view.host?'房主':'',modelCatalog[own?this.car.model:m.car.model].spec.name].filter(Boolean).join('・')
-    const inside=`${color?`<em style="background:${color}"></em>`:ui.eye}<span class="who"><span>${html(m.name)}</span>${tag}</span><small>${note}</small>${this.stateOf(m)}`
     // The own entry changes the name; the host's click on others moves or removes them.
-    const button=own || this.hosting
-    return `<${button?'button':'div'} class="seat${own?' me':''}" data-id="${m.id}"${button?` title="${own?'改名字':'換隊或請他離開'}"`:''}>${inside}</${button?'button':'div'}>`
+    return seatHtml({color,name:m.name,note,state:this.stateOf(m),own,data:`data-id="${m.id}"`,
+      click:own?'改名字':this.hosting?'換隊或請他離開':undefined})
   }
   private roster(){
     const {view}=this,seats=seatsOf(view),chaos=chaosRoom(view)
     const cell=({member,name}:Seat,i:number)=>member?this.person(member,colors[i]):
-      `<div class="seat computer"><em style="background:${colors[i]}"></em><span class="who"><span>${name}</span></span><small>空位補電腦</small><span class="state">電腦</span></div>`
-    const group=(name:string,cells:string,color='')=>`<div class="group"${color?` style="--team:${color}"`:''}><span class="groupName">${name}</span><div class="seats">${cells}</div></div>`
+      seatHtml({color:colors[i],name,note:'空位補電腦',state:'<span class="state">電腦</span>',computer:true})
     const watching=view.members.filter(m=>!m.playing),me=this.mine()
     let text:string
     if(chaos){
       const label=(team:number)=>!me.playing?['藍隊','紅隊'][team]:team===me.team?'我方':'敵方'
       const order=me.playing && me.team===1?[1,0]:[0,1]
-      text=order.map(team=>group(label(team),seats.map((s,i)=>i>>2===team?cell(s,i):'').join(''),teamColors[team])).join('')
+      text=order.map(team=>seatGroup(label(team),seats.map((s,i)=>i>>2===team?cell(s,i):'').join(''),teamColors[team])).join('')
     }else{
-      text='<div class="rosterHead"><strong>參賽名單</strong><b aria-hidden="true">ENTRY LIST</b></div>'+group('上場',seats.map(cell).join(''))
-      if(watching.length)text+=group('觀戰',watching.map(m=>this.person(m,undefined)).join(''))
+      text=rosterHead+seatGroup('上場',seats.map(cell).join(''))
+      if(watching.length)text+=seatGroup('觀戰',watching.map(m=>this.person(m,undefined)).join(''))
     }
     if(view.banned?.length)text+=`<button id="bannedList" class="plain">已請離開 ${view.banned.length} 人</button>`
     this.fill('.roster',text)
@@ -308,9 +272,8 @@ export class RoomScreen{
     this.fill('#refresh',ui.refresh+(mine.refreshes?`刷新零件<span class="left">剩 ${mine.refreshes} 次</span>`:'刷新次數用完了'))
     refresh.disabled=fixed || !mine.refreshes
     refresh.hidden=!me.playing
-    this.fill('#modelName',`<em style="background:${colors[seatsOf(view).findIndex(s=>s.member===me)]??playerLook(this.car.model).colors.body}"></em><strong>${modelCatalog[this.car.model].spec.name}</strong>`)
-    if(this.fill('.rideMore',chaos || !me.playing?`<button id="paint">${ui.wrench}<span>格納庫・造型</span></button>`:
-      `<label><span>技能</span><select id="skill"><option value="">無技能</option><option value="warp">亞空間跳躍</option><option value="dash">暴走衝鋒</option></select></label><button id="paint" title="格納庫" aria-label="格納庫">${ui.wrench}</button>`)){
+    this.fill('#modelName',modelNameHtml(this.car.model,colors[seatsOf(view).findIndex(s=>s.member===me)]??playerLook(this.car.model).colors.body))
+    if(this.fill('.rideMore',rideMoreHtml(!chaos && me.playing))){
       this.q('#paint').onclick=()=>this.hangar()
       const skill=main.querySelector<HTMLSelectElement>('#skill')
       if(skill)skill.onchange=()=>{
@@ -333,7 +296,8 @@ export class RoomScreen{
     if(this.drawn.get('.cards')!==key){
       this.drawn.set('.cards',key)
       const {model}=this.car
-      cards.replaceChildren(...partCards(mine.offers,index=>rollPart(index,mine.partSeed,model),index=>rollPart(index,19),slot=>this.link.send({type:'choose',slot})))
+      cards.replaceChildren(...partCards(mine.offers,index=>rollPart(index,mine.partSeed,model),index=>rollPart(index,19),slot=>this.link.send({type:'choose',slot}),(via,slot)=>this.numbers?.preview(via,slot)))
+      this.numbers?.forget()
     }
     ;[...cards.children].forEach((card,slot)=>{
       const button=card as HTMLButtonElement
@@ -344,9 +308,8 @@ export class RoomScreen{
   }
   private info(me:MemberView){
     const {view}=this,{settings,race}=view,chaos=chaosRoom(view)
-    const cars=chaos?'惡搞 4v4':`競速・${Math.max(settings.cars,joined(view.members).length)} 台`
-    this.fill('.raceInfo',`${ui.pin}<span class="what"><b>${trackName(settings.track)}</b><small>${cars}・${settings.laps} 圈${chaos && settings.chaos?'・自訂':''}</small></span>`+
-      (this.hosting?'<button id="editRace" aria-haspopup="dialog">更改</button>':'<small>房主設定</small>'))
+    this.fill('.raceInfo',raceInfoHtml({track:trackName(settings.track),chaos,cars:Math.max(settings.cars,joined(view.members).length),laps:settings.laps,
+      custom:chaos && !!settings.chaos,editable:this.hosting}))
     const edit=main.querySelector<HTMLButtonElement>('#editRace')
     if(edit){
       edit.onclick=()=>this.settingsDialog()

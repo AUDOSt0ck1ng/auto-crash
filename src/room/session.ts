@@ -1,7 +1,7 @@
 import {Race,solo,hz} from '../game/race'
 import {inSeatColor,readLook,type Lineup} from '../game/lineup'
 import {html} from '../game/names'
-import {garage,setHome,show,start} from '../game/raceController'
+import {garage,replayOnScreen,setHome,show,start} from '../game/raceController'
 import type {Recording} from '../recording/fields'
 import {unpack} from '../recording/pack'
 import {recordInWorker} from '../recording/recordInWorker'
@@ -9,7 +9,8 @@ import {applyPaint,loadTrack,stockColors} from '../rendering/scene'
 import {playerLook} from '../garage/paintEditor'
 import {chosen,cruise,keepCar} from '../garage/garage'
 import {drawDialog} from '../garage/drawDialog'
-import {main} from '../ui/chrome'
+import {historyDialog} from '../history/historyDialog'
+import {main,ui} from '../ui/chrome'
 import {notice,openDialog} from '../ui/dialog'
 import {Connection,CreateError,createRoom} from './connection'
 import {invitedTo,lastRoom,leftRoom,playerName,rememberRoom,showInAddress,tokenOf} from './memory'
@@ -25,6 +26,8 @@ let link:Connection|undefined,screen:RoomScreen|undefined,current:Show|undefined
 // Settings to open a new room with.
 let bring:Settings|undefined
 let entering:HTMLDialogElement|undefined
+// Says that a race of the room waits behind the replay on screen.
+let call:HTMLElement|undefined
 
 const hangarOpen=()=>!!main.querySelector('#paintEditor')
 // The free quota comes back at midnight UTC.
@@ -75,8 +78,7 @@ export function openGame(){
 function first(){
   const back=lastRoom()
   parade(()=>startScreen({
-    alone:home,
-    create:()=>playerName()?void open():friendsDialog({create:()=>void open()}),
+    play:home,
     join:()=>friendsDialog({join:enter}),
     ...back?{back:{code:back,go:()=>invited(back)}}:{}
   }))
@@ -103,7 +105,7 @@ function arrived(){
   entering?.close()
   entering=undefined
 }
-async function open(settings?:Settings){
+async function open(settings:Settings){
   let wanted=true
   waitFor('正在建立房間…',()=>{wanted=false})
   try{
@@ -115,8 +117,8 @@ async function open(settings?:Settings){
     if(!wanted)return
     arrived()
     const reason=error instanceof CreateError?error.reason:'unreachable'
-    notice({unreachable:'連不到伺服器，請檢查網路。自己開不受影響',missing:'這裡沒有連線功能，只能自己開',
-      busy:`今天的連線額度可能用完了，${quotaBack()}恢復。自己開不受影響`}[reason])
+    notice({unreachable:'連不到伺服器，請檢查網路。自己玩不受影響',missing:'這裡沒有連線功能，只能自己玩',
+      busy:`今天的連線額度可能用完了，${quotaBack()}恢復。自己玩不受影響`}[reason])
   }
 }
 function enter(code:string){
@@ -141,7 +143,21 @@ function drop(){
   screen=undefined
   forget()
 }
+function hangUp(){
+  call?.remove()
+  call=undefined
+}
+function callBack(){
+  if(call)return
+  call=document.createElement('div')
+  call.className='roomCall'
+  call.setAttribute('role','status')
+  call.innerHTML=`<span>房間的比賽開始了</span><button class="go">回去看${ui.go}</button>`
+  call.querySelector('button')!.onclick=showRoom
+  document.body.append(call)
+}
 function forget(){
+  hangUp()
   if(!current)return
   clearTimeout(current.timer)
   current.draw?.dialog.close()
@@ -181,6 +197,7 @@ function leave(){
 }
 
 function showRoom(){
+  hangUp()
   if(!link?.view)return home()
   if(current?.shown)current.left=true
   screen?.close()
@@ -192,6 +209,11 @@ function showRoom(){
       if(current)current.left=current.shown=false
       update()
     },
+    // A replay takes the page over and leads back here.
+    records:()=>historyDialog((...race)=>{
+      screen?.hide()
+      return start(...race)
+    }),
     car:keepCar
   })
   update()
@@ -275,6 +297,7 @@ function advance(){
   if(!link || !next || next.shown || next.left)return
   if(!next.recording && !next.reading && link.recording?.race===next.id)void read(next,link.recording.bytes)
   if(hangarOpen())return
+  if(replayOnScreen())return callBack()
   const {race}=next,left=race.startsAt===undefined?Infinity:link.local(race.startsAt)-performance.now()
   if(left<gridTime && next.recording)return void go(next)
   if(left>=gridTime){

@@ -44,11 +44,11 @@ async function play([theme,size]){
   page.on('pageerror',error=>errors.push(error.message))
   await page.addInitScript(theme=>localStorage.setItem('autoCrash.theme',theme),theme)
   await page.goto(server.resolvedUrls.local[0])
-  await page.click('#goAlone')
+  await page.click('#goPlay')
   assert.equal((await walk(page,name+'-garage',small)).length,7)
   // Once is enough, until asked for again. Escape leaves it.
   await page.reload()
-  await page.click('#goAlone')
+  await page.click('#goPlay')
   await page.waitForSelector('.cards button')
   assert.equal(await page.locator('dialog.tour').count(),0)
   await page.click('#menuButton')

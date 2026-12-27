@@ -7,7 +7,9 @@ import {formatLoss} from './looks.ts'
 type Spec=ReturnType<typeof resolveCar>
 type Base=typeof models[CarConfig['model']]
 export type Change='better'|'worse'|'same'
-export type Row={key:string,label:string,before:number,after:number,pct:number,change:Change,text:string}
+export type Row={key:string,label:string,before:number,after:number,pct:number,change:Change,
+  // The number without the part, both numbers, and all of it in one line.
+  base:string,span:string,text:string}
 
 const trim=(digits:number)=>(value:number)=>String(Number(value.toFixed(digits)))
 const kmh=(value:number)=>(value*3.6).toFixed(1)
@@ -35,15 +37,20 @@ export function compareCar(car:CarConfig):Row[]{
     const pct=before?Math.round((now/before-1)*1000)/10:0
     const change:Change=pct===0?'same':(pct>0)!==Boolean(lower)?'better':'worse'
     const sign=pct>0?'+':pct<0?'−':'±'
-    return {key,label,before,after:now,pct,change,text:`${format(before)} → ${format(now)}（${sign}${Math.abs(pct)}%）`}
+    const span=`${format(before)} → ${format(now)}`
+    return {key,label,before,after:now,pct,change,base:format(before),span,text:`${span}（${sign}${Math.abs(pct)}%）`}
   })
 }
 // Cars without a skill get a bonus in racing (skillBalance.ts); it is noted, not added to the numbers.
 export function noSkillBonus(config:RaceConfig){
   return config.mode!=='chaos' && !config.cars[0].skill
 }
-export function comparisonHtml(rows:readonly Row[],noSkill:boolean){
-  const boosted=rows.some(row=>row.key==='boostPower')
-  return `<small class="compareTitle">裝上零件後${boosted?`<span class="turboNote">出彎動力、直道極速：出彎後 ${turbo.seconds} 秒</span>`:''}${noSkill?'<span class="noSkill">無技能加成</span>':''}</small>`+
-    rows.map(row=>`<div><small>${row.label}</small><span class="${row.change}">${row.text}</span></div>`).join('')
+// Always seven numbers, so the panel keeps its height. fitted tells whether they show the part or the bare car.
+// The turbo leaves top speed and power alone, so its two rows take their places.
+export function statsHtml(rows:readonly Row[],fitted:boolean,noSkill:boolean){
+  const boosted=fitted && rows.some(row=>row.key==='boostPower')
+  const swap:Record<string,string>=boosted?{top:'boostTop',power:'boostPower'}:{}
+  const list=stats.map(({key})=>rows.find(row=>row.key===(swap[key]??key))!)
+  return `<small class="statsHead"><span>${fitted?'裝上零件後':'車輛數據'}</span>${boosted?`<span>出彎後 ${turbo.seconds} 秒</span>`:''}${fitted && noSkill?'<span class="noSkill">無技能加成</span>':''}</small>`+
+    list.map(({label,change,pct,base,span})=>`<div class="${fitted?change:'same'}"><small>${label}${fitted && pct?`<i>${pct>0?'+':'−'}${Math.abs(pct)}%</i>`:''}</small><span>${fitted && pct?span:base}</span></div>`).join('')
 }

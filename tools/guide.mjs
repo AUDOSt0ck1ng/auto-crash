@@ -58,7 +58,7 @@ try{
     await page.waitForSelector('dialog.tour',{state:'detached'})
   }
   await page.goto(server.resolvedUrls.local[0])
-  await page.click('#goAlone')
+  await page.click('#goPlay')
   await page.waitForSelector('dialog.tour')
   await page.evaluate(()=>globalThis.document.fonts.ready.then(()=>true))
   await tour('garage')

@@ -28,7 +28,7 @@ async function frame(config,seconds,{blur=true,reducedMotion='no-preference'}={}
   },[record(config),blur])
   page.on('pageerror',e=>console.error(e.message))
   await page.goto(server.resolvedUrls.local[0],{waitUntil:'networkidle'})
-  await page.click('#goAlone')
+  await page.click('#goPlay')
   await page.click('#menuButton')
   await page.click('#records')
   await page.getByRole('button',{name:'重播',exact:true}).click()

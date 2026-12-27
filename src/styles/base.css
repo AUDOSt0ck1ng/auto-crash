@@ -37,7 +37,7 @@ i{width:1.3em;height:.9em;transform:skew(-14deg);background:repeating-conic-grad
 .value{font-family:var(--num);font-variant-numeric:tabular-nums}
 
 /* Shared surfaces */
-.brand,#carCard,.trackChip,.tray,#menuList,aside,footer,.results,dialog,#back{background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift)}
+.brand,.tray,#menuList,aside,footer,.results,dialog,#back{background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift)}
 aside,footer,.results{position:absolute}
 
 .helpHint{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:6px;border-radius:50%;background:var(--card);color:var(--muted);font-size:12px;cursor:help;vertical-align:1px}
