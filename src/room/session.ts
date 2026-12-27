@@ -12,6 +12,7 @@ import {drawDialog} from '../garage/drawDialog'
 import {historyDialog} from '../history/historyDialog'
 import {main,ui} from '../ui/chrome'
 import {notice,openDialog} from '../ui/dialog'
+import {keepAwake} from '../ui/wakeLock'
 import {Connection,CreateError,createRoom} from './connection'
 import {invitedTo,lastRoom,leftRoom,playerName,rememberRoom,showInAddress,tokenOf} from './memory'
 import type {ErrorCode,RaceView,Settings} from './protocol'
@@ -57,6 +58,7 @@ function home(){
   garage()
 }
 export function openGame(){
+  keepAwake()
   const query=new URLSearchParams(location.search)
   if(import.meta.env.DEV && (query.has('players') || query.has('playback')))return garage()
   window.addEventListener('hashchange',()=>{

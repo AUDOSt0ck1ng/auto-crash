@@ -65,7 +65,9 @@
   #paused{top:28%}
   #hints{top:20%}
   #finishCount{top:17%}
-  #fate{bottom:calc(var(--low) + 12px)}
+  /* The die sits right under the top panel, which grows and shrinks: --asideBottom follows it. */
+  #fate{top:calc(var(--asideBottom,0px) + 8px);max-width:94vw}
+  #fate.strip{top:var(--asideBottom,0px);left:0;width:100%;max-width:none;transform:none;justify-content:center;border:var(--edge);border-top:0;border-radius:0;box-shadow:none}
   .raceHint,#caption,main:has(#scrub) #caption{bottom:calc(var(--low) + 12px)}
   /* The dashboard stands on the bars; whatever comes and goes stands on the dashboard. */
   #dash{bottom:calc(var(--low) + 8px)}

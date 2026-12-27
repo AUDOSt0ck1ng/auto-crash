@@ -228,6 +228,7 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   if(debug)debug.ontoggle=telemetry
   held.clear()
   hud()
+  trackAside()
   // Captions would sit in the same place, so then the next race tells.
   if(!replay && !broadcast)raceHint(onPhone()?phoneRaceHintText:raceHintText,12)
   if(replay && at!==undefined)seek(at)
@@ -434,15 +435,34 @@ function showFate(){
   const banner=fateBanner(race,names)
   box.hidden=!banner
   if(!banner)return
-  const {face,rolling,title,note,small}=banner,text=`${title}|${note}`
+  // Large while the die tumbles, then a thin bar at the top that keeps out of the race.
+  const {face,rolling,title,note}=banner,text=`${title}|${note}`
   box.classList.toggle('rolling',rolling)
-  box.classList.toggle('small',small)
+  box.classList.toggle('strip',!rolling)
   if(box.dataset.text!==text){
     box.dataset.text=text
     box.innerHTML=`<b class="die"></b><strong>${title}</strong><span>${note}</span>`
   }
   const die=box.querySelector('.die')!
   if(die.textContent!==String(face))die.textContent=String(face)
+}
+// The die keeps between the top-left panel and the top-right buttons (below the panel on a phone),
+// whatever size the panel takes: where they end is kept in CSS variables on main.
+let asideSize:ResizeObserver|undefined
+function trackAside(){
+  asideSize?.disconnect()
+  const aside=main.querySelector('aside')
+  if(!aside || !main.querySelector('#fate'))return
+  const tools=[...main.querySelectorAll<HTMLElement>('.raceTools>button')]
+  const place=()=>{
+    const room=main.getBoundingClientRect(),panel=aside.getBoundingClientRect()
+    const shown=tools.map(b=>b.getBoundingClientRect()).filter(r=>r.width)
+    main.style.setProperty('--asideRight',`${panel.right-room.left}px`)
+    main.style.setProperty('--asideBottom',`${panel.bottom-room.top}px`)
+    main.style.setProperty('--toolsLeft',shown.length?`${Math.min(...shown.map(r=>r.left))-room.left}px`:'100%')
+  }
+  asideSize=new ResizeObserver(place)
+  for(const box of [aside,main,...tools])asideSize.observe(box)
 }
 // The camera turns to a car being sent back and returns afterwards. Choosing a view yourself ends that for this event.
 let watching:{index:number,mode:number,id:number}|undefined,unwatched=-1
