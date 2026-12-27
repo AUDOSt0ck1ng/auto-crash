@@ -26,6 +26,7 @@
     "test:room": "node tests/room-server.mjs",
     "test:rooms": "node tests/rooms-browser.mjs",
     "test:phone": "node tests/phone-browser.mjs",
+    "test:phone-race": "node tests/phone-race-browser.mjs",
     "bench:vehicles": "node tools/bench-vehicles.mjs",
     "test:vehicles": "node tests/vehicle-rendering.mjs",
     "shots:impact": "node tests/impact-browser.mjs"
@@ -34,7 +35,8 @@
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/lilita-one": "^5.3.1",
     "@fontsource/noto-sans-tc": "^5.3.2",
-    "three": "^0.180.0"
+    "three": "^0.180.0",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
@@ -43,6 +45,7 @@
     "eslint": "^10.17.0",
     "fake-indexeddb": "^6.2.9",
     "globals": "^17.15.1",
+    "jsqr": "^1.4.0",
     "playwright-core": "^1.66.1",
     "sharp": "^0.35.5",
     "typescript": "^5.9.3",

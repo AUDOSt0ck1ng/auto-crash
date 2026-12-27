@@ -16,8 +16,9 @@ import {openHangar} from '../garage/hangar'
 import {settingsPanel} from '../garage/chaosSettings.ts'
 import {cruise} from '../garage/garage'
 import {partCards} from '../garage/partCards'
-import {carNumbers,centerView,modelNameHtml,onPhone,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml} from '../garage/readyScreen'
-import {closeMenu,main,teamColors,ui} from '../ui/chrome'
+import {carNumbers,centerView,modelNameHtml,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml} from '../garage/readyScreen'
+import {qrSvg} from './qr'
+import {closeMenu,main,onPhone,teamColors,ui} from '../ui/chrome'
 import {openDialog} from '../ui/dialog'
 import type {Connection} from './connection'
 import {inviteLink,rememberName} from './memory'
@@ -146,6 +147,7 @@ export class RoomScreen{
     readyPage({
       bar:`<button class="roomCode" title="複製房號"><small>房號</small><strong>${this.link.code}</strong>${ui.copy}</button>
         <button id="invite">${ui.copy}<span>複製邀請連結</span></button>
+        <button id="roomQr" aria-haspopup="dialog" title="顯示 QR code" aria-label="顯示 QR code">${ui.qr}</button>
         <button id="leaveRoom" class="plain">離開房間</button>`,
       model:step=>{
         const at=modelIds.indexOf(this.car.model)+step
@@ -158,6 +160,7 @@ export class RoomScreen{
       return {car:{model,tuning:{},part:slot===undefined?0:offers[slot],partSeed,...skill?{skill}:{}},noSkill:!chaosRoom(this.view) && !skill}
     },()=>this.mine().playing?this.view.mine.choice??undefined:undefined)
     this.q('#invite').onclick=()=>void this.invite()
+    this.q('#roomQr').onclick=()=>this.roomDialog()
     this.q('.roomCode').onclick=()=>onPhone()?this.roomDialog():void this.copyCode()
     this.q('#leaveRoom').onclick=this.on.leave
     this.q('#refresh').onclick=()=>this.link.send({type:'refresh'})
@@ -195,11 +198,12 @@ export class RoomScreen{
     }
     setTimeout(()=>{label.textContent='複製邀請連結'},2000)
   }
-  // A phone keeps these three behind the room code.
+  // The invitation to scan or copy. A phone keeps it and the way out behind the room code.
   private roomDialog(){
     const {code}=this.link
-    const dialog=openDialog('person','房間',`<strong>房號 ${code}</strong><button class="go" value="link">${ui.copy}複製邀請連結</button><button value="code">複製房號</button>
-      <input readonly hidden aria-label="長按複製"><button value="leave" class="danger">離開房間</button><button value="close" class="plain">關閉</button>`)
+    const dialog=openDialog('person','房間',`<strong>房號 ${code}</strong>${qrSvg(inviteLink(code),`加入房間 ${code} 的 QR code`)}
+      <small class="scan">${/(^|\.)localhost$/.test(location.hostname)?'這是本機網址，別的手機掃了開不起來':'朋友用手機掃一下就能進房'}</small><button class="go" value="link">${ui.copy}複製邀請連結</button><button value="code">複製房號</button>
+      <input readonly hidden aria-label="長按複製"><button value="leave" class="danger phoneOnly">離開房間</button><button value="close" class="plain">關閉</button>`)
     dialog.onclick=async e=>{
       const button=(e.target as Element).closest('button')
       if(!button)return

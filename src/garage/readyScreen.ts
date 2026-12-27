@@ -25,9 +25,6 @@ type Page={
   grid:()=>boolean
 }
 let sizes:ResizeObserver|undefined
-// The same width as in phone.css, where the page folds away what a phone has no room for.
-const phone=matchMedia('(max-width:560px) and (orientation:portrait)')
-export const onPhone=()=>phone.matches
 export function readyPage({bar,settings='',tools='',model,records,grid}:Page){
   main.innerHTML=`<div class="garage">
   <div class="topbar">

@@ -313,7 +313,7 @@ async function controlsFlow(browser,errors){
   await page.waitForSelector('#paint')
   await page.close()
 }
-// A phone held upright: the status panel opens while its button is held with a finger.
+// A phone held upright: a tap opens the state of every car.
 async function phoneFlow(browser,errors,shots){
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2})
   const page=await context.newPage()
@@ -331,17 +331,16 @@ async function phoneFlow(browser,errors,shots){
   })
   assert.deepEqual(await layout(),{full:false,rows:1,clear:true,inside:true})
   if(shots)await page.screenshot({path:`${shots}/phone-mini.png`})
-  const box=await page.locator('#statusHold').boundingBox()
-  const cdp=await context.newCDPSession(page)
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]})
-  await page.waitForSelector('aside.full')
-  // Still open a while later: a long press brings up no menu that would end the hold.
+  // A tap opens every car over the buttons and stays open; another closes it.
+  await page.tap('#statusHold')
+  assert.equal(await page.locator('#carStates .row').count(),4)
   await page.waitForTimeout(900)
-  assert.deepEqual(await layout(),{full:true,rows:4,clear:true,inside:true})
+  const [states,footer]=await Promise.all(['#carStates','footer'].map(s=>page.locator(s).boundingBox()))
+  assert.ok(states.y+states.height<=footer.y,'the cars stay clear of the buttons')
+  assert.deepEqual(await layout(),{full:false,rows:1,clear:true,inside:true})
   if(shots)await page.screenshot({path:`${shots}/phone-full.png`})
-  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
-  await page.waitForSelector('aside.mini')
-  assert.equal(await page.locator('aside .row').count(),1)
+  await page.tap('#statusHold')
+  assert.equal(await page.locator('#carStates').count(),0)
   await context.close()
 }
 // Exercise dist without the local plugins, user data or external commentary services.
