@@ -1,0 +1,79 @@
+import {beforeEach,test} from 'node:test'
+import assert from 'node:assert/strict'
+import {IDBFactory,IDBObjectStore} from 'fake-indexeddb'
+import {animals,animalThumbOf,findAnimal,hasRider,installAnimal,keepThumb,parseAnimalCard,restoreAnimals,riderName,uninstallAnimal} from '../src/garage/animalCard.ts'
+
+const card=(fields={})=>parseAnimalCard({version:1,kind:'animal',id:'corgi',revision:1,name:'柯基',glb:'H4sI',...fields})
+const corgi='pet:corgi@1'
+beforeEach(async()=>{
+  globalThis.indexedDB=new IDBFactory()
+  await restoreAnimals()
+})
+// Another tab, or a damaged record.
+async function write(record){
+  const request=indexedDB.open('auto-crash-animals')
+  const db=await new Promise(resolve=>{request.onsuccess=()=>resolve(request.result)})
+  const tx=db.transaction('animals','readwrite')
+  tx.objectStore('animals').put(record)
+  await new Promise(resolve=>{tx.oncomplete=resolve})
+  db.close()
+}
+
+test('imports survive reopening',async()=>{
+  assert.equal(await installAnimal(card()),'added')
+  await keepThumb(corgi,'data:image/webp;base64,AA==')
+  await restoreAnimals()
+  assert.deepEqual(findAnimal(corgi),card())
+  assert.equal(animalThumbOf(corgi),'data:image/webp;base64,AA==')
+  assert.ok(hasRider(corgi)&&hasRider('fox')&&!hasRider('pet:corgi@2'))
+  await uninstallAnimal(corgi)
+  assert.equal(animalThumbOf(corgi),undefined)
+  await restoreAnimals()
+  assert.deepEqual(animals(),[])
+})
+test('the same animal twice is one, a different one with its ID is refused',async()=>{
+  await installAnimal(card())
+  assert.equal(await installAnimal(card()),'owned')
+  await assert.rejects(installAnimal(card({glb:'H4sJ'})),/同 ID/)
+  assert.deepEqual(animals(),[card()])
+  assert.equal(await installAnimal(card({revision:2})),'added')
+  assert.equal(animals().length,2)
+})
+test('another tab got there first',async()=>{
+  await write({key:corgi,card:card(),thumb:'data:image/webp;base64,AA=='})
+  assert.equal(await installAnimal(card()),'owned')
+  assert.deepEqual(findAnimal(corgi),card())
+  assert.equal(animalThumbOf(corgi),'data:image/webp;base64,AA==')
+  await write({key:'pet:cat@1',card:card({id:'cat'})})
+  await assert.rejects(installAnimal(card({id:'cat',glb:'H4sJ'})),/同 ID/)
+  assert.equal(findAnimal('pet:cat@1'),undefined)
+})
+test('nothing is collected when saving fails',async t=>{
+  t.mock.method(IDBObjectStore.prototype,'put',()=>{throw new DOMException('full','QuotaExceededError')})
+  await assert.rejects(installAnimal(card()),/沒有收藏成功/)
+  assert.equal(findAnimal(corgi),undefined)
+})
+test('one broken record hides nothing else',async()=>{
+  await write({key:'pet:bad@1',card:{version:9}})
+  await write({key:'pet:other@1',card:card()})
+  await write({key:'pet:cat@1',card:card({id:'cat'})})
+  await restoreAnimals()
+  assert.deepEqual(animals().map(a=>a.id),['cat'])
+})
+test('a browser without storage still starts',async t=>{
+  t.mock.method(console,'warn',()=>{})
+  globalThis.indexedDB={open(){throw new Error('blocked')}}
+  await restoreAnimals()
+  assert.deepEqual(animals(),[])
+  await assert.rejects(installAnimal(card()),/沒有收藏成功/)
+  assert.equal(findAnimal(corgi),undefined)
+})
+test('an animal is called by its own name, the one its car remembers, or its ID',async()=>{
+  assert.equal(riderName('fox'),'狐狸')
+  assert.equal(riderName(corgi),'corgi@1')
+  assert.equal(riderName(corgi,{[corgi]:'小短腿'}),'小短腿')
+  await installAnimal(card())
+  assert.equal(riderName(corgi,{[corgi]:'小短腿'}),'柯基')
+  await installAnimal(card({revision:2}))
+  assert.equal(riderName('pet:corgi@2'),'柯基（第 2 版）')
+})

@@ -1,5 +1,6 @@
 import {applyPaint} from '../rendering/scene'
-import {isBuiltIn,readDriver,riders,ridersOf,withDriver,type Driver} from './riders'
+import {riderName} from './animalCard'
+import {readDriver,ridersOf,withDriver,type Driver} from './riders'
 import {crewEditor} from './crewEditor'
 import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
@@ -102,7 +103,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
       button.style.setProperty('--body',look?.defaults.body??'var(--muted)')
       button.style.setProperty('--rim',look?.defaults.rim??'var(--line)')
       const info=document.createElement('small')
-      info.textContent=[models[card.model].name,look?.name??'缺少造型',card.rider&&ridersOf(card).map(id=>isBuiltIn(id)?riders[id]:id).join('、'),card.author].filter(Boolean).join(' · ')
+      info.textContent=[models[card.model].name,look?.name??'缺少造型',card.rider&&ridersOf(card).map(id=>riderName(id)).join('、'),card.author].filter(Boolean).join(' · ')
       button.append(card.name,info)
       button.onclick=()=>{if(!busy)accept(card,id)}
       shelf.append(button)

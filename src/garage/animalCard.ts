@@ -1,4 +1,5 @@
-import type {CustomRider} from './riders.ts'
+import {changeAnimal,deleteAnimal,readAnimals} from './animalStorage.ts'
+import {isBuiltIn,riders,type CustomRider,type Rider} from './riders.ts'
 
 // A rider somebody made: a GLB in the style of the built-in animals, gzipped and in base64.
 export type AnimalCard={version:1,kind:'animal',id:string,revision:number,name:string,author:string,description:string,sway?:true,glb:string}
@@ -29,3 +30,60 @@ export function parseAnimalCard(raw:unknown):AnimalCard{
 export const riderOf=({id,revision}:Pick<AnimalCard,'id'|'revision'>):CustomRider=>`pet:${id}@${revision}`
 export const sameAnimal=(a:AnimalCard,b:AnimalCard)=>
   (['id','revision','name','author','description','sway','glb'] as const).every(key=>a[key]===b[key])
+
+type Owned={card:AnimalCard,thumb?:string}
+const library=new Map<string,Owned>()
+export const animals=():readonly AnimalCard[]=>[...library.values()].map(({card})=>card)
+export const findAnimal=(id:string)=>library.get(id)?.card
+export const hasRider=(id:Rider)=>isBuiltIn(id)||library.has(id)
+// names are what a car card remembers of animals this browser may not have.
+export function riderName(id:Rider,names?:Partial<Record<string,string>>){
+  if(isBuiltIn(id))return riders[id]
+  const card=findAnimal(id)
+  if(!card)return names?.[id]??id.slice('pet:'.length)
+  return card.revision>1?`${card.name}（第 ${card.revision} 版）`:card.name
+}
+export const animalThumbOf=(id:CustomRider)=>library.get(id)?.thumb
+
+const taken=()=>Error('已有同 ID 與版本的不同動物，未覆蓋原有收藏')
+export async function installAnimal(card:AnimalCard,persist=true):Promise<'added'|'owned'>{
+  const key=riderOf(card),own=findAnimal(key)
+  if(own){
+    if(sameAnimal(own,card))return 'owned'
+    throw taken()
+  }
+  let found:Owned|undefined
+  if(persist){
+    let clash=false
+    try{
+      found=await changeAnimal(key,stored=>{
+        clash=!!stored&&!sameAnimal(stored.card,card)
+        return stored?undefined:{key,card}
+      })
+    }catch(error){throw Error('沒有收藏成功，請檢查瀏覽器的儲存空間。',{cause:error})}
+    if(clash)throw taken()
+  }
+  library.set(key,{card,thumb:found?.thumb})
+  return found?'owned':'added'
+}
+export async function uninstallAnimal(id:CustomRider){
+  await deleteAnimal(id)
+  library.delete(id)
+}
+export async function keepThumb(id:CustomRider,thumb:string){
+  const own=library.get(id)
+  if(!own)return
+  own.thumb=thumb
+  await changeAnimal(id,stored=>stored&&{...stored,thumb})
+}
+export async function restoreAnimals(){
+  library.clear()
+  try{
+    for(const {key,card:raw,thumb} of await readAnimals()){
+      try{
+        const card=parseAnimalCard(raw)
+        if(riderOf(card)===key)library.set(key,{card,...(typeof thumb==='string'&&{thumb})})
+      }catch{ /* One damaged record must not hide the others. */ }
+    }
+  }catch(error){console.warn('自製動物無法讀取，內建動物照常可用',error)}
+}
