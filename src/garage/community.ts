@@ -1,3 +1,5 @@
+import {readAnimalPost} from './animalPost'
+import type {AnimalCard} from './animalCard'
 import {readCaster,type CasterText} from '../commentary/casterText'
 import {community,directShare} from './github'
 import {discussions,readPost,threadNumber,thumbnail,type Post} from './post'
@@ -11,9 +13,20 @@ export function browse(useCar:(card:CarCard)=>void){
 export function browseCasters(useCaster:(card:CasterText)=>void){
   gallery({useCaster})
 }
-function gallery(options:{useCar:(card:CarCard)=>void}|{useCaster:(card:CasterText)=>void}){
+export function browseAnimals(useAnimal:(card:AnimalCard)=>void){
+  gallery({useAnimal})
+}
+function gallery(options:{useAnimal:(card:AnimalCard)=>void}|{useCar:(card:CarCard)=>void}|{useCaster:(card:CasterText)=>void}){
   const caster='useCaster' in options
-  function describe(raw:ReturnType<typeof readPost>){
+  const animal='useAnimal' in options
+  const type=caster?'主播卡':animal?'動物卡':'車輛卡'
+  function describe(body:string){
+    if('useAnimal' in options){
+      const card=readAnimalPost(body)
+      return {name:card.name+' ｜ 第 '+card.revision+' 版',detail:card.description,keywords:[card.author,card.id],
+        model:'',open:()=>options.useAnimal(card)}
+    }
+    const raw=readPost(body)
     if('useCaster' in options){
       const card=readCaster(raw)
       return {name:card.name,detail:card.persona,keywords:card.gags,model:'',open:()=>options.useCaster(card)}
@@ -27,7 +40,7 @@ function gallery(options:{useCar:(card:CarCard)=>void}|{useCaster:(card:CasterTe
   dialog.className='exportSummary gallery'
   dialog.setAttribute('aria-labelledby','galleryTitle')
   dialog.innerHTML=`<div class="galleryHead">
-      <strong id="galleryTitle">社群${caster?"主播卡":"車輛卡"}</strong>
+      <strong id="galleryTitle">社群${type}</strong>
       <a href="${discussions}" target="_blank" rel="noopener noreferrer">GitHub 討論區 ↗</a>
       <button aria-label="關閉" title="關閉">×</button>
     </div>
@@ -42,9 +55,9 @@ function gallery(options:{useCar:(card:CarCard)=>void}|{useCaster:(card:CasterTe
     <button hidden>載入更多</button>`
   const [close,,more]=dialog.querySelectorAll('button')
   const form=dialog.querySelector('form')!,input=form.querySelector('input')!,kind=form.querySelector('select')!
-  if(caster){
+  if(caster||animal){
     kind.hidden=true
-    input.placeholder='名字、人設、台詞或 GitHub 網址'
+    input.placeholder=animal?'名稱、作者或 GitHub 網址':'名字、人設、台詞或 GitHub 網址'
     form.className='casterSearch'
   }
   for(const id of modelIds)kind.add(new Option(modelCatalog[id].spec.name,id))
@@ -55,8 +68,7 @@ function gallery(options:{useCar:(card:CarCard)=>void}|{useCaster:(card:CasterTe
     const q=threadNumber(input.value.trim())?'':input.value.trim().toLowerCase()
     for(const post of posts){
       try{
-        const raw=readPost(post.body)
-        const work=describe(raw)
+        const work=describe(post.body)
         const by=post.author?.login??'匿名'
         if(kind.value&&work.model!==kind.value||![post.title,work.name,...work.keywords,by,work.detail].join(' ').toLowerCase().includes(q))continue
         const item=document.createElement('article'),url=discussions+'/'+post.number
@@ -75,7 +87,7 @@ function gallery(options:{useCar:(card:CarCard)=>void}|{useCaster:(card:CasterTe
         link.target='_blank'
         link.rel='noopener noreferrer'
         link.textContent='原文 ↗'
-        save.textContent=caster?'預覽主播卡':'預覽車輛卡'
+        save.textContent='預覽'+type
         save.onclick=()=>{
           try{
             work.open()
@@ -101,7 +113,7 @@ function gallery(options:{useCar:(card:CarCard)=>void}|{useCaster:(card:CasterTe
       if(id!==serial||!dialog.open)return
       if(number){
         if(!repo.discussion)throw Error('找不到討論串')
-        describe(readPost(repo.discussion.body))
+        describe(repo.discussion.body)
         posts=[repo.discussion]
       }else{
         posts.push(...repo.discussions.nodes)

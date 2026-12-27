@@ -1,5 +1,7 @@
-import {animals,damagedAnimals,findAnimal,riderName,riderOf,uninstallAnimal} from './animalCard'
-import {importAnimal} from './animalImport'
+import {browseAnimals} from './community'
+import {shareAnimal} from './share'
+import {animals,animalThumbOf,damagedAnimals,findAnimal,riderName,riderOf,uninstallAnimal} from './animalCard'
+import {importAnimal,importCommunityAnimal} from './animalImport'
 import {confirmRemoval} from './confirmRemoval'
 import {riderThumb} from './riderThumb'
 import {riders,type CustomRider,type Rider} from './riders'
@@ -34,7 +36,7 @@ export function animalGallery({current,uses,removed}:Options):Promise<Rider|unde
   const dialog=document.createElement('dialog')
   dialog.className='animalGallery'
   dialog.setAttribute('aria-label','選擇動物')
-  dialog.innerHTML=`<div class="animalHead"><strong>選擇動物</strong><button type="button" class="close" aria-label="關閉">×</button></div>
+  dialog.innerHTML=`<div class="animalHead"><strong>選擇動物</strong><button type="button" class="browseAnimals">瀏覽社群</button><button type="button" class="close" aria-label="關閉">×</button></div>
     <input type="search" placeholder="搜尋動物名稱" aria-label="搜尋動物名稱">
     <p class="animalError" role="alert"></p>
     <div class="animalLists">
@@ -79,12 +81,23 @@ export function animalGallery({current,uses,removed}:Options):Promise<Rider|unde
     menu=document.createElement('div')
     menu.className='animalMenu'
     // A damaged one has nothing to export.
-    menu.innerHTML=(findAnimal(id)?'<button type="button" class="save">匯出</button>':'')+'<button type="button" class="delete">刪除</button>'
+    menu.innerHTML=(findAnimal(id)?'<button type="button" class="save">匯出</button><button type="button" class="share">分享</button>':'')+'<button type="button" class="delete">刪除</button>'
     const save=menu.querySelector<HTMLButtonElement>('.save'),drop=menu.querySelector<HTMLButtonElement>('.delete')!
     if(save)save.onclick=()=>{
       download(id)
       closeMenu()
       more.focus()
+    }
+    const share=menu.querySelector<HTMLButtonElement>('.share')
+    if(share)share.onclick=async()=>{
+      closeMenu()
+      more.focus()
+      const card=findAnimal(id)
+      if(!card)return
+      try{
+        const picture=animalThumbOf(id)??await (await import('../rendering/animalThumbs')).animalThumb(card)
+        if(dialog.open)shareAnimal(card,picture)
+      }catch{error.textContent='無法準備動物預覽，請再試一次。'}
     }
     drop.onclick=async()=>{
       closeMenu()
@@ -117,10 +130,12 @@ export function animalGallery({current,uses,removed}:Options):Promise<Rider|unde
   add.type='button'
   add.className='animalTile animalAdd'
   add.innerHTML='<span aria-hidden="true">＋</span>匯入動物'
-  add.onclick=async()=>{
+  add.onclick=()=>void receive(importAnimal())
+  el('.browseAnimals').onclick=()=>browseAnimals(card=>void receive(importCommunityAnimal(card)))
+  async function receive(pending:ReturnType<typeof importAnimal>){
     error.textContent=''
     try{
-      const result=await importAnimal()
+      const result=await pending
       if(!result||!dialog.open)return
       if(result.ride){
         picked=result.id

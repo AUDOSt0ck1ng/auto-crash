@@ -185,7 +185,7 @@ export function directShare(dialog:HTMLDialogElement,title:string,body:string,ca
       link.href=published.url
       link.textContent='查看已發布的作品 ↗'
       link.hidden=false
-      status.textContent=(original?'更新成功':'發布成功')+(category==='主播卡分享'?'。':'。可到討論串留言附上車輛照片。')
+      status.textContent=(original?'更新成功':'發布成功')+(category==='車輛卡分享'?'。可到討論串留言附上車輛照片。':'。')
       if(!original)try{
         const {repository}=await graphql(token,'query TagId($name:String!){repository(owner:"AUDOSt0ck1ng",name:"auto-crash"){label(name:$name){id}}}',{name:category},signal)
         if(repository.label)await graphql(token,'mutation Tag($tag:AddLabelsToLabelableInput!){addLabelsToLabelable(input:$tag){clientMutationId}}',

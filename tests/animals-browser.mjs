@@ -19,7 +19,7 @@ const marked=await animal({id:'marked',name:'<b>壞</b>'},'cat')
 
 const server=await createServer({server:{port:0},logLevel:'error'})
 await server.listen()
-const browser=await playwright[kind].launch(kind==='chromium'&&process.platform==='win32'?{args:['--enable-gpu','--use-angle=d3d11']}:{})
+const browser=await playwright[kind].launch(kind==='chromium'&&process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']}:kind==='chromium'&&process.platform==='win32'?{args:['--enable-gpu','--use-angle=d3d11']}:{})
 async function hangar({size={width:1280,height:800},theme='pitwall'}={}){
   const context=await browser.newContext({viewport:size,acceptDownloads:true}),page=await context.newPage(),errors=[]
   page.setDefaultTimeout(15000)
@@ -77,6 +77,55 @@ const fits=page=>page.evaluate(()=>{
 })
 
 try{
+  await step('animal sharing and community import',async()=>{
+    const page=await hangar()
+    let posted
+    const category={name:'動物卡分享',slug:'animals',id:'animals'}
+    await page.route('**/api/github/device',route=>route.fulfill({json:route.request().headers()['x-device-code']==='start'
+      ?{device_code:'mock',user_code:'CODE',interval:1,expires_in:60}:{access_token:'mock'}}))
+    await page.route('**/api/github/community*',route=>route.fulfill({json:{discussionCategories:{nodes:[category]}}}))
+    await page.route('https://api.github.com/graphql',route=>{
+      const {query,variables}=route.request().postDataJSON()
+      const discussion={id:'demo',number:123,url:'https://github.com/AUDOSt0ck1ng/auto-crash/discussions/123'}
+      if(query.includes('createDiscussion')){
+        posted=variables.input
+        return route.fulfill({json:{data:{createDiscussion:{discussion}}}})
+      }
+      const node={...discussion,...posted}
+      return route.fulfill({json:{data:{viewer:{id:'tester',login:'test'},repository:{id:'repo',
+        discussionCategories:{nodes:[category]},discussion:node,discussions:{nodes:[node],pageInfo:{hasNextPage:false}}}}}})
+    })
+    await page.reload()
+    await enter(page)
+    await add(page)
+    await importHere(page,corgi)
+    await keep(page,1)
+    await page.click('.animalMore')
+    await page.click('.animalMenu .share')
+    await page.locator('.shareSheet').waitFor()
+    await page.getByRole('button',{name:'使用 GitHub 登入'}).click()
+    const confirm=page.getByRole('button',{name:'確認公開發布'})
+    await confirm.waitFor()
+    assert.equal(posted,undefined)
+    await confirm.click()
+    await page.getByText('查看已發布的作品').waitFor()
+    assert.equal(posted.categoryId,'animals')
+    assert.match(posted.title,/【動物卡】/)
+    await page.click('.shareSheet .galleryHead button')
+    await page.click('.animalMore')
+    await page.click('.animalMenu .delete')
+    await page.click('.garageRemoval [value=remove]')
+    await page.locator('.ownAnimal').waitFor({state:'detached'})
+    await page.click('.browseAnimals')
+    await page.locator('.gallery input').fill('https://github.com/AUDOSt0ck1ng/auto-crash/discussions/123')
+    await page.click('.gallery form .go')
+    await page.getByRole('button',{name:'預覽動物卡'}).click()
+    await page.getByRole('button',{name:'加入並上車'}).click()
+    await gone(page)
+    assert.deepEqual(await seats(page),['柯基'])
+    await page.done()
+  })
+
   await step('pick, import, keep and find again',async()=>{
     const page=await hangar()
     await add(page)
