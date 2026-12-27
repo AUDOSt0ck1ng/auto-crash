@@ -1,9 +1,11 @@
-// Renders pets from four sides, one row each, then the first one seated in the hangar.
+// Renders pets from four sides, one row each, then the first one seated in the hangar. An animal of our own is imported there.
 // Run with: CHROMIUM_PATH=<chrome> node tools/pets/preview.mjs shiba fox dog
-import {mkdirSync} from 'node:fs'
+import {mkdirSync,readFileSync} from 'node:fs'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
+import {packAnimal} from '../../src/garage/animalModel.ts'
 import {riders} from '../../src/garage/riders.ts'
+import {petFolder} from './folder.mjs'
 
 const ids=process.argv.slice(2)
 if(!ids.length)throw Error('請指定動物 ID，例如 shiba fox dog')
@@ -47,28 +49,35 @@ try{
   const errors=[]
   page.on('pageerror',error=>errors.push(error.message))
   await page.route('**/pet-preview',route=>route.fulfill({contentType:'text/html',body:page3d}))
+  const model=id=>readFileSync(new URL(id+'.glb',petFolder(id)))
+  for(const id of ids)await page.route('**/pets/'+id+'.glb',route=>route.fulfill({contentType:'model/gltf-binary',body:model(id)}))
   await page.goto(home+'pet-preview')
   await page.waitForFunction(()=>globalThis.document.title==='ready').catch(error=>{throw Error(errors.join('\n')||error.message)})
   await page.screenshot({path:folder+ids[0]+'.png'})
   console.log(folder+ids[0]+'.png')
 
-  if(Object.hasOwn(riders,ids[0])){
-    await page.setViewportSize({width:1100,height:700})
-    const loaded=page.waitForResponse(response=>response.url().endsWith('/pets/'+ids[0]+'.glb'))
-    // Skip the tours and the title screen.
-    await page.addInitScript(()=>globalThis.localStorage.setItem('autoCrash.tours','["garage","hangar"]'))
-    await page.goto(home)
-    await page.getByText('自己開',{exact:true}).click()
-    await page.click('#paint')
-    await page.locator('.fleet button',{hasText:'微型'}).click()
-    await page.getByRole('button',{name:'外觀造型'}).click()
-    await page.selectOption('.crewAdd:visible',ids[0])
-    for(let i=0;i<3;i++)await page.click('[aria-label=放大]')
-    await loaded
-    await page.waitForTimeout(1500)
-    await page.locator('.turntable').screenshot({path:folder+ids[0]+'-seat.png'})
-    console.log(folder+ids[0]+'-seat.png')
-  }else console.log('尚未加入 src/garage/riders.ts，略過坐車截圖')
+  await page.setViewportSize({width:1100,height:700})
+  // Skip the tours and the title screen, and leave the collection on this computer alone.
+  await page.addInitScript(()=>globalThis.localStorage.setItem('autoCrash.tours','["garage","hangar"]'))
+  await page.route('**/api/**',route=>route.fulfill({status:404}))
+  await page.goto(home)
+  await page.getByText('自己開',{exact:true}).click()
+  await page.click('#paint')
+  await page.locator('.fleet button',{hasText:'微型'}).click()
+  await page.getByRole('button',{name:'外觀造型'}).click()
+  await page.click('.crewAdd:visible')
+  if(Object.hasOwn(riders,ids[0]))await page.click(`[data-rider=${ids[0]}]`)
+  else{
+    const card=await packAnimal(new Uint8Array(model(ids[0])),{id:ids[0],revision:1,name:ids[0],author:'',description:''})
+    const chooser=page.waitForEvent('filechooser')
+    await page.click('.animalAdd')
+    await (await chooser).setFiles({name:ids[0]+'.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(card))})
+    await page.click('.animalPreview .go')
+  }
+  for(let i=0;i<3;i++)await page.click('[aria-label=放大]')
+  await page.waitForTimeout(1500)
+  await page.locator('.turntable').screenshot({path:folder+ids[0]+'-seat.png'})
+  console.log(folder+ids[0]+'-seat.png')
   if(errors.length)throw Error(errors.join('\n'))
 }finally{
   await browser.close()

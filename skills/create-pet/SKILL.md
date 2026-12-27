@@ -15,7 +15,7 @@ description: 為《全自動肇事》製作或修改 cube 風格的動物駕駛�
 
 ## 2. 寫造型檔並產生
 
-照 `shiba.mjs` 寫 `tools/pets/<id>.mjs`，執行它會輸出 `public/pets/<id>.glb`。ID 用小寫英數與連字號。
+照 `shiba.mjs` 寫 `tools/pets/<id>.mjs`，執行它會輸出 `example/animals/<id>/<id>.glb`。ID 用小寫英數與連字號。
 
 風格規則：
 
@@ -32,9 +32,15 @@ description: 為《全自動肇事》製作或修改 cube 風格的動物駕駛�
 - 對稱零件只做 +X 側，再用 `mirror`。它會修正翻面，直接 `scale(-1,1,1)` 會讓面朝內。
 - 尾巴以接在身體的位置為原點，遊戲會繞 Y 軸左右擺動。
 
-## 3. 加入選單
+## 3. 打包成動物卡
 
-在 `src/garage/riders.ts` 依 ID 字母順序加一行 `'<id>':'中文名'`。ID 會存進車輛卡，發布後維持不變。
+```sh
+node tools/pets/card.mjs <id> --name <中文名> [--author <作者>] [--description <簡介>] [--sway]
+```
+
+卡片寫到 GLB 旁邊的 `<id>.json`，並經過與遊戲匯入相同的檢查：整張卡 80 KB、5,000 個三角面、6,000 個頂點、每軸 ±3。`--sway` 讓身體左右搖擺。改版時加 `--revision 2`，已分享的版本維持不變。
+
+新動物不加入 `src/garage/riders.ts` 的內建清單。
 
 ## 4. 看圖修正
 
@@ -42,7 +48,7 @@ description: 為《全自動肇事》製作或修改 cube 風格的動物駕駛�
 CHROMIUM_PATH=<Chrome 路徑> node tools/pets/preview.mjs <id> fox dog
 ```
 
-第一個是新動物，後面放一兩隻相近的原包動物當對照。輸出在 `.cache/pets/`：`<id>.png` 是四個角度，`<id>-seat.png` 是坐上微型的樣子。打開兩張圖，對照原始照片修改後重跑。
+第一個是新動物，會自動匯入一個空白瀏覽器再坐上車，不影響你的收藏。後面放一兩隻相近的原包動物當對照。輸出在 `.cache/pets/`：`<id>.png` 是四個角度，`<id>-seat.png` 是坐上微型的樣子。打開兩張圖，對照原始照片修改後重跑。
 
 完成條件：
 
@@ -52,6 +58,8 @@ CHROMIUM_PATH=<Chrome 路徑> node tools/pets/preview.mjs <id> fox dog
 
 ## 5. 驗證與交付
 
-執行 `npm test`、`npm run typecheck`，以及 `npx eslint tools src tests`。在 `docs/skin-cards.md` 的自製動物說明加上新動物。
+重新執行第 3 步，讓動物卡包含最後的模型，再執行 `npx eslint tools`。
 
-把兩張圖給使用者看，確認造型後再提交。提醒對方：尚未更新的舊版遊戲無法匯入帶有新動物的車輛卡。
+把 `.cache/pets/` 的兩張圖複製到 `example/animals/<id>/`，與 GLB、動物卡放在一起。此資料夾不納入 Git。把圖給使用者看，並說明匯入方式：「格納庫 → 外觀造型 → 新增動物 → 匯入動物」，選擇 `<id>.json`。
+
+修改內建動物時，GLB 會寫回 `public/pets/`。改完執行 `node tools/pets/thumbs.mjs` 更新縮圖，再跑 `npm test`。

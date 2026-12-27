@@ -1,7 +1,8 @@
 // Builds riders in the style of Kenney Cube Pets: same body cube, eyes, palette texture and node names.
-import {readFileSync,writeFileSync} from 'node:fs'
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import * as T from 'three'
 import {ConvexGeometry} from 'three/examples/jsm/geometries/ConvexGeometry.js'
+import {petFolder} from './folder.mjs'
 
 const pets=new URL('../../public/pets/',import.meta.url)
 const v=(x,y,z)=>new T.Vector3(x,y,z)
@@ -178,7 +179,7 @@ function pack(parts){
   return {position,normal,uv,index}
 }
 
-// Write public/pets/<id>.glb. The game needs a node named body, and swings one named tail.
+// Write <id>.glb where petFolder says. The game needs a node named body, and swings one named tail.
 // Birds stand on two legs. eyeHeight moves the eyes up to make room for a big bill.
 export function writePet(id,{body,leg,tail,twoLegs=false,eyeHeight}){
   const nodes=[],meshes=[],accessors=[],bufferViews=[],chunks=[]
@@ -228,6 +229,7 @@ export function writePet(id,{body,leg,tail,twoLegs=false,eyeHeight}){
   const word=(...values)=>Buffer.from(new Uint32Array(values).buffer)
   const total=28+json.length+size
   const file=Buffer.concat([word(0x46546c67,2,total,json.length,0x4e4f534a),json,word(size,0x4e4942),...chunks])
-  writeFileSync(new URL(id+'.glb',pets),file)
+  mkdirSync(petFolder(id),{recursive:true})
+  writeFileSync(new URL(id+'.glb',petFolder(id)),file)
   console.log(`${id}.glb ${(total/1024).toFixed(0)} KB`)
 }
