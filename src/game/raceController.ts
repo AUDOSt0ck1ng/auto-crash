@@ -227,7 +227,7 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   if(debug)debug.ontoggle=telemetry
   held.clear()
   hud()
-  trackAside()
+  trackTop()
   // Captions would sit in the same place, so then the next race tells.
   if(!replay && !broadcast)raceHint(onPhone()?phoneRaceHintText:raceHintText,12)
   if(replay && at!==undefined)seek(at)
@@ -439,23 +439,32 @@ function showFate(){
   const die=box.querySelector('.die')!
   if(die.textContent!==String(face))die.textContent=String(face)
 }
-// The die keeps between the top-left panel and the top-right buttons (below the panel on a phone),
-// whatever size the panel takes: where they end is kept in CSS variables on main.
-let asideSize:ResizeObserver|undefined
-function trackAside(){
-  asideSize?.disconnect()
-  const aside=main.querySelector('aside')
-  if(!aside || !main.querySelector('#fate'))return
-  const tools=[...main.querySelectorAll<HTMLElement>('.raceTools>button')]
+// What comes and goes at the top keeps clear of the panels and of each other: the die between the
+// top-left panel and the top-right buttons (below the panel on a phone), then a room's call, then
+// the hints, then the word for a paused replay. Where each ends is kept in CSS variables on the root, as the call sits outside main.
+let topSizes:ResizeObserver|undefined
+function trackTop(){
+  topSizes?.disconnect()
+  const aside=main.querySelector('aside'),fate=main.querySelector('#fate')
+  if(!aside)return
+  const tools=[...main.querySelectorAll<HTMLElement>('.raceTools>button')],root=document.documentElement.style
   const place=()=>{
     const room=main.getBoundingClientRect(),panel=aside.getBoundingClientRect()
-    const shown=tools.map(b=>b.getBoundingClientRect()).filter(r=>r.width)
-    main.style.setProperty('--asideRight',`${panel.right-room.left}px`)
-    main.style.setProperty('--asideBottom',`${panel.bottom-room.top}px`)
-    main.style.setProperty('--toolsLeft',shown.length?`${Math.min(...shown.map(r=>r.left))-room.left}px`:'100%')
+    // Only the buttons along the top: on a phone the pause button sits at the bottom.
+    const shown=tools.map(b=>b.getBoundingClientRect()).filter(r=>r.width && r.top<room.height/2)
+    root.setProperty('--asideRight',`${panel.right-room.left}px`)
+    root.setProperty('--asideBottom',`${panel.bottom-room.top}px`)
+    root.setProperty('--toolsLeft',shown.length?`${Math.min(...shown.map(r=>r.left))-room.left}px`:'100%')
+    root.setProperty('--toolsBottom',shown.length?`${Math.max(...shown.map(r=>r.bottom))-room.top}px`:'0px')
+    // Read after the lines above, which move the die.
+    const die=fate?.getBoundingClientRect()
+    root.setProperty('--fateBottom',die?.height?`${die.bottom-room.top}px`:'0px')
+    root.setProperty('--fateHeight',die?.height?`${die.height+8}px`:'0px')
+    const hints=main.querySelector('#hints')?.getBoundingClientRect()
+    if(hints)root.setProperty('--hintsBottom',`${hints.bottom-room.top}px`)
   }
-  asideSize=new ResizeObserver(place)
-  for(const box of [aside,main,...tools])asideSize.observe(box)
+  topSizes=new ResizeObserver(place)
+  for(const box of [aside,main,...tools,...main.querySelectorAll('#fate,#hints')])topSizes.observe(box)
 }
 // The camera turns to a car being sent back and returns afterwards. Choosing a view yourself ends that for this event.
 let watching:{index:number,mode:number,id:number}|undefined,unwatched=-1
@@ -554,8 +563,8 @@ function standings(){
   panel.classList.toggle('pack',!!race.chaos)
   panel.classList.toggle('full',full)
   panel.classList.toggle('mini',!full)
-  // The full panel scrolls rather than reach the buttons below it.
-  const footer=main.querySelector('footer')?.getBoundingClientRect()
+  // The full panel scrolls rather than reach the buttons below it, or a replay's seek bar above them.
+  const footer=(main.querySelector('#scrub')??main.querySelector('footer'))?.getBoundingClientRect()
   if(footer?.height)panel.style.setProperty('--room',`${Math.max(120,footer.top-panel.getBoundingClientRect().top-10)}px`)
   finishCount()
   panel.innerHTML=html
