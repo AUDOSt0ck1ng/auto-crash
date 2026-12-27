@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {riders,type Passenger,type Rider,type Seat} from '../garage/riders'
+import {isBuiltIn,type Passenger,type Rider,type Seat} from '../garage/riders'
 
 // Kenney Cube Pets 3.0, CC0, plus our own in the same style from tools/pets. Only load selected animals. Clones share geometry and materials.
 const cache=new Map<Rider,Promise<T.Group>>()
@@ -47,7 +47,7 @@ function driver(parent:T.Group){
     model=tail=swaying=undefined
     selected=id
     anchor=seat
-    if(!seat||!id||!Object.hasOwn(riders,id))return
+    if(!seat||!id||!isBuiltIn(id))return
     function mount(source:T.Group){
       if(selected!==id||seat!==anchor||model)return
       const clone=source.clone()

@@ -1,7 +1,8 @@
-import {maxCrew,populateRiders,riders,type Driver,type Rider,type Seat} from './riders'
+import {isBuiltIn,maxCrew,populateRiders,riders,type Driver,type Rider,type Seat} from './riders'
 import {seatEditor} from './seatEditor'
 import {roofSeat} from '../rendering/scene'
 
+const nameOf=(id:Rider)=>isBuiltIn(id)?riders[id]:id
 type Member={rider:Rider,seat?:Seat}
 // One foldable group per animal. Only the first may use the skin's own seat, by leaving its seat out.
 export function crewEditor(host:HTMLElement,driver:Driver,own:Seat|undefined,changed:(driver:Driver)=>void){
@@ -30,8 +31,8 @@ export function crewEditor(host:HTMLElement,driver:Driver,own:Seat|undefined,cha
       populateRiders(select)
       select.value=member.rider
       function rename(){
-        title.textContent=riders[member.rider]
-        remove.setAttribute('aria-label',`移除第 ${i+1} 隻${riders[member.rider]}`)
+        title.textContent=nameOf(member.rider)
+        remove.setAttribute('aria-label',`移除第 ${i+1} 隻${nameOf(member.rider)}`)
       }
       rename()
       select.onchange=()=>{
