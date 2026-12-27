@@ -1,16 +1,39 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {isBuiltIn,type Passenger,type Rider,type Seat} from '../garage/riders'
+import {openAnimal} from '../garage/animalModel'
+import type {AnimalCard} from '../garage/animalCard'
+import {isBuiltIn,type BuiltInRider,type Passenger,type Rider,type Seat} from '../garage/riders'
 
 // Kenney Cube Pets 3.0, CC0, plus our own in the same style from tools/pets. Only load selected animals. Clones share geometry and materials.
-const cache=new Map<Rider,Promise<T.Group>>()
+const cache=new Map<BuiltInRider,Promise<T.Group>>()
 const loader=new GLTFLoader()
-function animal(id:Rider){
+const pets=import.meta.env.BASE_URL+'pets/'
+function animal(id:BuiltInRider){
   let pending=cache.get(id)
   if(!pending){
-    pending=loader.loadAsync(import.meta.env.BASE_URL+'pets/'+id+'.glb').then(({scene})=>scene)
+    pending=loader.loadAsync(pets+id+'.glb').then(({scene})=>scene)
     cache.set(id,pending)
     pending.catch(()=>cache.delete(id))
+  }
+  return pending
+}
+
+// Models from animal cards, told apart by their content: two players can use one ID for different animals.
+const custom=new Map<string,Promise<T.Group>>()
+const mostCustom=24
+export function animalModel(card:AnimalCard){
+  let pending=custom.get(card.glb)
+  // The latest used go to the end, the front is dropped.
+  custom.delete(card.glb)
+  // The only picture a checked model may name is the palette beside the built-in animals.
+  pending??=openAnimal(card).then(glb=>loader.parseAsync(glb.buffer,pets)).then(({scene})=>scene)
+  custom.set(card.glb,pending)
+  pending.catch(()=>custom.delete(card.glb))
+  for(const [glb,old] of custom){
+    if(custom.size<=mostCustom)break
+    custom.delete(glb)
+    // Whoever still shows it gets it sent to the graphics card again.
+    old.then(group=>group.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose()}),()=>{})
   }
   return pending
 }
@@ -33,10 +56,10 @@ function pose(root:T.Group,seat:Seat){
 }
 
 function driver(parent:T.Group){
-  let selected:Rider|undefined,anchor:Seat|undefined,model:T.Group|undefined
+  let selected:Rider|undefined,anchor:Seat|undefined,card:AnimalCard|undefined,model:T.Group|undefined
   let tail:T.Object3D|undefined,base=0,swaying:T.Object3D|undefined
-  function set(seat?:Seat,id?:Rider){
-    if(selected===id&&seat===anchor){
+  function set(seat?:Seat,id?:Rider,animalCard?:AnimalCard){
+    if(selected===id&&seat===anchor&&card?.glb===animalCard?.glb&&card?.sway===animalCard?.sway){
       if(model&&seat){
         model.position.fromArray(seat.position)
         model.scale.setScalar(seat.scale)
@@ -47,19 +70,23 @@ function driver(parent:T.Group){
     model=tail=swaying=undefined
     selected=id
     anchor=seat
-    if(!seat||!id||!isBuiltIn(id))return
+    card=animalCard
+    if(!seat||!id)return
+    const source=isBuiltIn(id)?animal(id):animalCard&&animalModel(animalCard)
+    // Nobody here has this animal, so its seat stays empty.
+    if(!source)return
     function mount(source:T.Group){
-      if(selected!==id||seat!==anchor||model)return
+      if(selected!==id||seat!==anchor||card!==animalCard||model)return
       const clone=source.clone()
       pose(clone,seat!)
       model=clone
       tail=model.getObjectByName('tail')
       base=tail?.rotation.y??0
-      swaying=swayers.has(id!)?model.getObjectByName('body'):undefined
+      swaying=swayers.has(id!)||animalCard?.sway?model.getObjectByName('body'):undefined
       parent.add(model)
     }
-    animal(id).then(mount).catch(error=>{
-      if(selected===id&&anchor===seat)selected=undefined
+    source.then(mount).catch(error=>{
+      if(selected===id&&anchor===seat&&card===animalCard)selected=undefined
       console.warn('動物駕駛載入失敗',error)
     })
   }
@@ -78,9 +105,9 @@ function driver(parent:T.Group){
 export function crew(parent:T.Group){
   const places:ReturnType<typeof driver>[]=[]
   return {
-    set(members:Partial<Passenger>[]){
+    set(members:(Partial<Passenger>&{animal?:AnimalCard})[]){
       while(places.length<members.length)places.push(driver(parent))
-      places.forEach((place,i)=>place.set(members[i]?.seat,members[i]?.rider))
+      places.forEach((place,i)=>place.set(members[i]?.seat,members[i]?.rider,members[i]?.animal))
     },
     move(...pose:Parameters<ReturnType<typeof driver>['move']>){
       for(const place of places)place.move(...pose)
