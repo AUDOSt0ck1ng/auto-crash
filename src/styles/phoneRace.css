@@ -67,5 +67,10 @@
   #finishCount{top:17%}
   #fate{bottom:calc(var(--low) + 12px)}
   .raceHint,#caption,main:has(#scrub) #caption{bottom:calc(var(--low) + 12px)}
+  /* The dashboard stands on the bars; whatever comes and goes stands on the dashboard. */
+  #dash{bottom:calc(var(--low) + 8px)}
+  main:has(#dash) :is(#fate,.raceHint,#caption){bottom:calc(var(--dashTop,var(--low)) + 12px)}
+  :root[data-theme] aside.mini{display:flex;flex-direction:column;width:100%;padding:6px 10px}
+  aside.mini .lapLine{padding-right:64px}
   .roomCall{top:112px}
 }

@@ -27,6 +27,7 @@ import {IncidentDetector,partsOf} from './incidents'
 import {reportFor} from './incidentReport'
 import {HintFeed,allKey,hintLife,incidentMarks,showAll,type IncidentMark} from './incidentHints'
 import {debugTools} from '../ui/debugSetting'
+import {dashboardHtml,updateDashboard,speedScale,speedTone} from '../ui/dashboard'
 
 let race=new Race(solo(0,0)), mode=0,id=0,zoom=1,snap=true,last=0,active=false
 // The config of the race on screen, kept untouched so the finish can be saved for replay.
@@ -208,7 +209,7 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
     seekSound(0)
   }
   shiftView(0)
-  main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${config.mode==='chaos'?'<div id="finishCount" role="timer" hidden></div><div id="fate" role="status" hidden></div>':''}${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
+  main.innerHTML=`<aside></aside><footer></footer><div id="countdown"></div>${dashboardHtml()}${config.mode==='chaos'?'<div id="finishCount" role="timer" hidden></div><div id="fate" role="status" hidden></div>':''}${broadcast?'<p id="caption" aria-live="polite" hidden></p>':''}
     <div id="paused" hidden>暫停中</div><div id="hints" aria-live="polite"></div>${line?scrubBar(line,-(broadcast?.lead??3),marks):''}
     <div class="raceTools">${replay?`<button id="pauseRace" aria-pressed="false" aria-label="暫停">${pauseText(false)}</button>`:''}<button id="allHints" aria-pressed="${allHints}" title="提示所有車的狀況，不只${me<0?'跟拍的車':'自己的車'}">顯示全場</button><button id="abortRace"><span class="wideOnly">${home.room && !replay?'離開比賽':'中斷比賽'}</span><span class="phoneOnly">${home.room || replay?'離開':'中斷'}</span></button>
     ${debugTools?`<details id="debug"><summary>Debug　[D]</summary>
@@ -331,14 +332,13 @@ function seek(seconds:number){
   standings()
   updateScrub(seconds)
 }
-function skillStatus(c:Race['cars'][number]){
+// A car's skill: its name, what it is doing and how full it is (no ratio when there is nothing to fill).
+type SkillInfo={name:string,state:string,ratio?:number}
+function skillInfo(c:Race['cars'][number]):SkillInfo|undefined{
   const finished=isFinite(c.time)
-  if(!c.warp && !c.dash)return finished?'':'<small class="skill empty">無技能</small>'
+  if(!c.warp && !c.dash)return undefined
   const name=c.dash?'暴走衝鋒':'亞空間跳躍'
-  function meter(state:string,ratio?:number){
-    const bar=ratio===undefined?'':`<progress aria-label="${name}進度" max="1" value="${ratio}"></progress>`
-    return `<small class="skill${c.dash?' dash':''}"><span>${name}</span><span>${state}</span>${bar}</small>`
-  }
+  const meter=(state:string,ratio?:number):SkillInfo=>({name,state,ratio})
   if(!finished && !c.dashLeft && !c.charge && rules.skillLocked(c,race))return meter('嚴重漏氣 · 技能停用')
   const seconds=(s:number)=>(Math.ceil(s*10)/10).toFixed(1)+' 秒'
   if(c.dash){
@@ -363,6 +363,13 @@ function skillStatus(c:Race['cars'][number]){
   if(distance<=0)return meter('就緒 · 等落後',1)
   const interval=(c.nextWarpLap===2?1:rules.warpInterval)*rules.length
   return meter(`${interrupted}充能 · 還有 ${Math.ceil(distance)} m`,1-distance/interval)
+}
+function skillStatus(c:Race['cars'][number]){
+  const skill=skillInfo(c)
+  if(!skill)return isFinite(c.time)?'':'<small class="skill empty">無技能</small>'
+  const {name,state,ratio}=skill
+  const bar=ratio===undefined?'':`<progress aria-label="${name}進度" max="1" value="${ratio}"></progress>`
+  return `<small class="skill${c.dash?' dash':''}"><span>${name}</span><span>${state}</span>${bar}</small>`
 }
 // Parts drawn in the pits. Older rulesets have none.
 function pitParts(c:Race['cars'][number]){
@@ -529,7 +536,7 @@ function standings(){
   const full=held.size>0,mine=race.cars[own()],place=race.order.indexOf(mine)+1
   const html=full
     ?`<div class="lapLine"><strong>狀態面板</strong><small>第 ${lap} / ${laps} 圈</small></div>${race.chaos?teamLine():''}${race.chaos?race.order.map((c,i)=>carBlock(c,i+1)).join(''):board()}`
-    :`<div class="lapLine"><strong>第 ${lap} / ${laps} 圈</strong><small class="place">第 ${place} 名 / 共 ${race.cars.length} 台</small></div>${race.chaos?teamLine():''}${carBlock(mine,place)}`
+    :`<div class="lapLine chip"><strong>LAP ${lap}/${laps}</strong><strong class="place">P${place}/${race.cars.length}</strong></div>${race.chaos?teamLine():''}`
   const panel=main.querySelector('aside')!
   panel.classList.toggle('pack',!!race.chaos)
   panel.classList.toggle('full',full)
@@ -541,6 +548,65 @@ function standings(){
   panel.innerHTML=html
   carStates()
   telemetry()
+  placeDash()
+}
+// The dashboard sits just above the camera buttons, or the seek bar of a replay. What comes and goes
+// near the bottom (captions, the first race's hint, the die on a phone) is placed from its top.
+function placeDash(){
+  const dash=main.querySelector<HTMLElement>('#dash')
+  if(!dash)return
+  const low=main.querySelector('#scrub')??main.querySelector('footer')
+  const top=low?.getBoundingClientRect().top
+  if(!top)return
+  const bottom=Math.round(main.getBoundingClientRect().bottom-top+8)
+  const values={'--dashBottom':bottom+'px','--dashTop':bottom+dash.offsetHeight+'px'}
+  for(const [name,value] of Object.entries(values))if(main.style.getPropertyValue(name)!==value)main.style.setProperty(name,value)
+}
+window.addEventListener('resize',()=>{
+  if(active)placeDash()
+})
+// The own car (or the followed one) on the dashboard, every frame.
+function dashboard(){
+  const box=main.querySelector<HTMLElement>('#dash')
+  if(!box)return
+  const c=race.cars[own()],finished=isFinite(c.time)
+  const top=c.spec.top*3.6,kmh=Math.round(c.v*3.6),wall=race.tick-c.wallTick<42
+  const hurt=!finished && !c.retired && (c.air || c.knock || c.spin || wall || c.skidding || c.leaking)
+  const tireTone=c.tire>=80?'good':c.tire>=50?'warn':'bad'
+  let skillRatio=0,skillTone='muted',skillValue='—',skillText
+  if(race.chaos){
+    skillText='無衝鋒'
+    if(race.tuning.charge){
+      // The same value as the charge bar in the panels.
+      const charge=Math.min(100,Math.floor(c.energy/rules.dashRules.cap*50)*2)
+      skillRatio=charge/100
+      skillTone=charge>=100?'gold':'warn'
+      skillValue=charge>=100?'就緒':charge+'%'
+      skillText='衝鋒充能'
+    }
+  }else{
+    const skill=skillInfo(c)
+    skillText='無技能'
+    if(skill){
+      const dashing=!!c.dashLeft,ready=!dashing && skill.ratio===1
+      skillRatio=skill.ratio??0
+      skillTone=ready?'gold':c.dash?'warn':'info'
+      skillValue=dashing?(c.dashLeft/hz).toFixed(1)+'s':ready?'就緒':skill.ratio===undefined?'—':Math.floor(skill.ratio*100)+'%'
+      // Without a bar to fill the words say why.
+      skillText=skill.ratio===undefined?skill.state.replace(/ · .*/,''):skill.name
+    }
+  }
+  const lights=finished?[]:Object.entries({
+    draft:c.draft>.01,drift:c.drifting,skid:c.skidding,leak:c.leaking,wall,pit:!!c.pit || !!c.pitting,free:!!c.freeStop,
+    rocket:race.chaos && !!c.rocket,air:race.chaos && !!c.air,
+  }).filter(([,on])=>on).map(([key])=>key)
+  updateDashboard(box,{
+    speed:kmh,speedRatio:kmh/speedScale(top),speedTone:speedTone(kmh,top),
+    status:status(c),statusTone:hurt?'bad':c.rocket?'warn':'info',
+    tire:c.tire,tireTone,tireText:c.temperature===undefined?'胎量':temperatureState(c.temperature)+' '+Math.round(c.temperature)+'°C',
+    skillRatio,skillTone,skillValue,skillText,lights,
+    team:race.chaos?teamColors[teamOf(c.id)]:undefined,
+  })
 }
 const canvas=document.querySelector('canvas')!
 const orbit={yaw:0,pitch:0}
@@ -751,7 +817,10 @@ function frame(now:number){
   }
   // Commentary runs on seconds since GO: silent through the countdown, and it keeps going on the
   // results screen so the closing line is heard.
-  if(active)updateScrub((clock-last)/1000)
+  if(active){
+    updateScrub((clock-last)/1000)
+    dashboard()
+  }
   if(broadcast && (active || race.done)){
     const caption=main.querySelector<HTMLElement>('#caption'),text=broadcast.update((clock-last)/1000)
     if(caption && caption.textContent!==(text??'')){
