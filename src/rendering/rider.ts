@@ -19,23 +19,63 @@ function animal(id:BuiltInRider){
 }
 
 // Models from animal cards, told apart by their content: two players can use one ID for different animals.
-const custom=new Map<string,Promise<T.Group>>()
+type Custom={model:Promise<T.Group>,shown:number}
+const custom=new Map<string,Custom>()
+// How many are remembered when nobody shows them. Those on show always stay, however many there are.
 const mostCustom=24
-export function animalModel(card:AnimalCard){
-  let pending=custom.get(card.glb)
-  // The latest used go to the end, the front is dropped.
+// Every animal brings a texture of the same palette. With one source the graphics card keeps a single copy.
+let palette:T.Source|undefined
+function texturesOf(material:T.Material){
+  return Object.values(material).filter((value):value is T.Texture=>value instanceof T.Texture)
+}
+function sharePalette(group:T.Group){
+  group.traverse(o=>{
+    if(o instanceof T.Mesh)for(const texture of texturesOf(o.material))texture.source=palette??=texture.source
+  })
+}
+// Takes a model off every graphics card it was drawn with. One still in use is sent there again.
+export function freeModel(group:T.Object3D){
+  group.traverse(o=>{
+    if(!(o instanceof T.Mesh))return
+    o.geometry.dispose()
+    for(const texture of texturesOf(o.material))texture.dispose()
+    o.material.dispose()
+  })
+}
+function remember(card:AnimalCard){
+  // The latest used go to the end, the front is dropped first.
+  let entry=custom.get(card.glb)
   custom.delete(card.glb)
-  // The only picture a checked model may name is the palette beside the built-in animals.
-  pending??=openAnimal(card).then(glb=>loader.parseAsync(glb.buffer,pets)).then(({scene})=>scene)
-  custom.set(card.glb,pending)
-  pending.catch(()=>custom.delete(card.glb))
-  for(const [glb,old] of custom){
-    if(custom.size<=mostCustom)break
-    custom.delete(glb)
-    // Whoever still shows it gets it sent to the graphics card again.
-    old.then(group=>group.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose()}),()=>{})
+  if(!entry){
+    // The only picture a checked model may name is the palette beside the built-in animals.
+    const model=openAnimal(card).then(glb=>loader.parseAsync(glb.buffer,pets)).then(({scene})=>{
+      sharePalette(scene)
+      return scene
+    })
+    const made=entry={model,shown:0}
+    model.catch(()=>{if(custom.get(card.glb)===made)custom.delete(card.glb)})
   }
-  return pending
+  custom.set(card.glb,entry)
+  forget(entry)
+  return entry
+}
+function forget(keep?:Custom){
+  for(const [glb,entry] of custom){
+    if(custom.size<=mostCustom)break
+    if(entry.shown||entry===keep)continue
+    custom.delete(glb)
+    entry.model.then(freeModel,()=>{})
+  }
+}
+export const animalModel=(card:AnimalCard)=>remember(card).model
+// Keeps the model until release is called.
+function hold(card:AnimalCard){
+  const entry=remember(card)
+  entry.shown++
+  return {model:entry.model,release(){
+    entry.shown--
+    forget()
+  }}
 }
 
 // Animals that rock from side to side, even while the car stands still.
@@ -57,7 +97,7 @@ function pose(root:T.Group,seat:Seat){
 
 function driver(parent:T.Group){
   let selected:Rider|undefined,anchor:Seat|undefined,card:AnimalCard|undefined,model:T.Group|undefined
-  let tail:T.Object3D|undefined,base=0,swaying:T.Object3D|undefined
+  let tail:T.Object3D|undefined,base=0,swaying:T.Object3D|undefined,held:ReturnType<typeof hold>|undefined
   function set(seat?:Seat,id?:Rider,animalCard?:AnimalCard){
     if(selected===id&&seat===anchor&&card?.glb===animalCard?.glb&&card?.sway===animalCard?.sway){
       if(model&&seat){
@@ -68,11 +108,14 @@ function driver(parent:T.Group){
     }
     if(model)parent.remove(model)
     model=tail=swaying=undefined
+    const before=held
+    held=seat&&id&&!isBuiltIn(id)&&animalCard?hold(animalCard):undefined
+    before?.release()
     selected=id
     anchor=seat
     card=animalCard
     if(!seat||!id)return
-    const source=isBuiltIn(id)?animal(id):animalCard&&animalModel(animalCard)
+    const source=isBuiltIn(id)?animal(id):held?.model
     // Nobody here has this animal, so its seat stays empty.
     if(!source)return
     function mount(source:T.Group){

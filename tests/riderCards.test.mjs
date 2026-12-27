@@ -67,8 +67,35 @@ test('a missing or damaged animal leaves its seat empty and the others in theirs
   await settled()
   assert.deepEqual(names(parent).sort(),['animal-fox','animal-shiba'])
 })
+const variant=(card,i)=>packAnimal(editGlb(petBytes(),j=>{j.asset.generator='v'+i}),card)
+const freed=model=>{
+  const gone=new Set()
+  model.traverse(o=>o.isMesh&&[o.geometry,o.material,o.material.map].forEach(part=>part.addEventListener('dispose',()=>gone.add(part))))
+  return gone
+}
+test('all animals share one palette on the graphics card',async()=>{
+  const card=await animal(),maps=new Set()
+  for(let i=0;i<3;i++)(await animalModel(await variant(card,'p'+i))).traverse(o=>o.isMesh&&maps.add(o.material.map.source))
+  assert.equal(maps.size,1)
+})
+test('animals on show are kept, and freed once they are gone',async()=>{
+  const riders=Array.from({length:8},()=>crew(new T.Group())),card=await animal(),cards=[]
+  // More different ones at once than are remembered.
+  for(let i=0;i<32;i++)cards.push(await variant(card,'s'+i))
+  riders.forEach((car,i)=>car.set(cards.slice(i*4,i*4+4).map(animal=>({rider,seat,animal}))))
+  await settled()
+  const first=await animalModel(cards[0]),gone=freed(first)
+  for(let i=0;i<30;i++)await animalModel(await variant(card,'t'+i))
+  assert.equal(gone.size,0)
+  assert.equal(await animalModel(cards[0]),first)
+  for(const car of riders)car.set([])
+  for(let i=0;i<30;i++)await animalModel(await variant(card,'u'+i))
+  const parts=new Set()
+  first.traverse(o=>o.isMesh&&[o.geometry,o.material,o.material.map].forEach(part=>parts.add(part)))
+  assert.deepEqual(gone,parts)
+})
 test('models of strangers do not pile up',async()=>{
-  const first=await animal(),model=await animalModel(first)
+  const first=await variant(await animal(),'first'),model=await animalModel(first)
   let freed=0
   model.traverse(o=>o.isMesh&&o.geometry.addEventListener('dispose',()=>freed++))
   for(let i=0;i<24;i++)await animalModel(await packAnimal(editGlb(petBytes(),j=>{j.asset.generator='n'+i}),first))

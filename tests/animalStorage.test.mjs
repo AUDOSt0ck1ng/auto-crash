@@ -1,7 +1,7 @@
 import {beforeEach,test} from 'node:test'
 import assert from 'node:assert/strict'
 import {IDBFactory,IDBObjectStore} from 'fake-indexeddb'
-import {animals,animalThumbOf,findAnimal,hasRider,installAnimal,keepThumb,knownName,parseAnimalCard,restoreAnimals,riderName,uninstallAnimal} from '../src/garage/animalCard.ts'
+import {animals,animalThumbOf,damagedAnimals,findAnimal,hasRider,installAnimal,keepThumb,knownName,parseAnimalCard,restoreAnimals,riderName,uninstallAnimal} from '../src/garage/animalCard.ts'
 
 const card=(fields={})=>parseAnimalCard({version:1,kind:'animal',id:'corgi',revision:1,name:'柯基',glb:'H4sI',...fields})
 const corgi='pet:corgi@1'
@@ -59,6 +59,22 @@ test('one broken record hides nothing else',async()=>{
   await write({key:'pet:cat@1',card:card({id:'cat'})})
   await restoreAnimals()
   assert.deepEqual(animals().map(a=>a.id),['cat'])
+})
+test('a damaged animal can be deleted, or replaced by importing it again',async()=>{
+  const bad='pet:bad@1',broken={...card(),name:'壞掉的',glb:5}
+  await write({key:corgi,card:broken})
+  await write({key:bad,card:{version:9}})
+  await restoreAnimals()
+  assert.deepEqual(animals(),[])
+  assert.deepEqual([...damagedAnimals()].sort(),[bad,corgi])
+  assert.deepEqual([riderName(corgi),riderName(bad),hasRider(corgi)],['壞掉的','bad@1',false])
+  await uninstallAnimal(bad)
+  assert.equal(await installAnimal(card({glb:'H4sJ'})),'added')
+  assert.deepEqual(damagedAnimals(),[])
+  await restoreAnimals()
+  assert.deepEqual([animals(),damagedAnimals()],[[card({glb:'H4sJ'})],[]])
+  // One that can be read is still never replaced.
+  await assert.rejects(installAnimal(card()),/同 ID/)
 })
 test('a browser without storage still starts',async t=>{
   t.mock.method(console,'warn',()=>{})

@@ -288,6 +288,72 @@ try{
     await page.done()
   })
 
+  await step('a damaged animal can be deleted or imported again',async()=>{
+    const page=await hangar(),own=page.locator('.ownAnimal')
+    const damage=()=>page.evaluate(()=>new Promise(resolve=>{
+      const open=globalThis.indexedDB.open('auto-crash-animals')
+      open.onsuccess=()=>{
+        const tx=open.result.transaction('animals','readwrite')
+        tx.objectStore('animals').put({key:'pet:corgi@1',card:{version:1,kind:'animal',id:'corgi',revision:1,name:'柯基'}})
+        tx.oncomplete=()=>{open.result.close();resolve()}
+      }
+    }))
+    await damage()
+    await page.reload()
+    await enter(page)
+    await add(page)
+    assert.match(await own.textContent(),/柯基資料損壞/)
+    await snap(page,'damaged')
+    await page.locator('.animalMore').click()
+    assert.deepEqual(await page.locator('.animalMenu button').allTextContents(),['刪除'])
+    await page.locator('.animalMenu .delete').click()
+    await page.locator('.garageRemoval [value=remove]').click()
+    await page.waitForFunction(()=>!globalThis.document.querySelector('.ownAnimal'))
+    await damage()
+    await page.reload()
+    await enter(page)
+    await add(page)
+    await importHere(page,corgi)
+    await page.getByRole('button',{name:'加入並上車'}).click()
+    await gone(page)
+    assert.deepEqual(await seats(page),['柯基'])
+    await page.reload()
+    await enter(page)
+    await add(page)
+    assert.deepEqual(await page.locator('.ownAnimal .animalTile').allTextContents(),['柯基'])
+    await page.done()
+  })
+
+  await step('a crowd of different animals leaves nothing on the graphics card',async()=>{
+    const page=await hangar(),cards=[]
+    for(let i=0;i<90;i++)cards.push(await packAnimal(editGlb(petBytes(),j=>{j.asset.generator='n'+i}),{id:'n'+i,revision:1,name:'路人',author:'',description:''}))
+    // Counts what WebGL makes and deletes, in the page's own scene.
+    const seen=await page.evaluate(async cards=>{
+      const gl=globalThis.document.querySelector('canvas').getContext('webgl2'),live={Texture:0,Buffer:0}
+      for(const kind of Object.keys(live)){
+        const make=gl['create'+kind].bind(gl),drop=gl['delete'+kind].bind(gl)
+        gl['create'+kind]=()=>{live[kind]++;return make()}
+        gl['delete'+kind]=thing=>{live[kind]--;drop(thing)}
+      }
+      const {applyPaint}=await import('/src/rendering/scene.ts'),{defaultPaint}=await import('/src/garage/paint.ts')
+      const seat={position:[0,1.5,0],scale:1,pose:'seated'},counts=[]
+      // Four at once, always others.
+      for(let i=0;i<cards.length;i+=4){
+        const four=cards.slice(i,i+4),[rider,...others]=four.map(c=>`pet:${c.id}@1`)
+        applyPaint(0,{...defaultPaint('standard','starter-standard'),rider,seat,passengers:others.map(rider=>({rider,seat}))},undefined,undefined,four)
+        await new Promise(resolve=>setTimeout(resolve,120))
+        counts.push({...live})
+      }
+      return counts
+    },cards)
+    if(shots)console.log(JSON.stringify(seen))
+    const [half,end]=[seen[Math.floor(seen.length/2)],seen.at(-1)]
+    assert.ok(half.Buffer>0,'they were drawn')
+    assert.ok(end.Texture<=2,`${end.Texture} textures`)
+    assert.ok(end.Buffer<=half.Buffer*1.1,`${half.Buffer} buffers, then ${end.Buffer}`)
+    await page.done()
+  })
+
   await step('all of it with the keyboard',async()=>{
     const page=await hangar(),{keyboard}=page
     await add(page)

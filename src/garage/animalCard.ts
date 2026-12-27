@@ -1,4 +1,4 @@
-import {changeAnimal,deleteAnimal,readAnimals} from './animalStorage.ts'
+import {changeAnimal,deleteAnimal,readAnimals,type StoredAnimal} from './animalStorage.ts'
 import {isBuiltIn,riders,type CustomRider,type Rider} from './riders.ts'
 
 // A rider somebody made: a GLB in the style of the built-in animals, gzipped and in base64.
@@ -39,11 +39,21 @@ export const hasRider=(id:Rider)=>isBuiltIn(id)||library.has(id)
 // Names of animals deleted since the page opened: their seats still show them.
 const deleted=new Map<string,string>()
 export const knownName=(id:CustomRider)=>findAnimal(id)?.name??deleted.get(id)
+// Stored animals that cannot be read, with what is left of their names. They can only be deleted, or replaced by importing them again.
+const damaged=new Map<CustomRider,string>()
+export const damagedAnimals=():readonly CustomRider[]=>[...damaged.keys()]
+// A stored card, unless it is damaged.
+function readStored({key,card:raw}:StoredAnimal){
+  try{
+    const card=parseAnimalCard(raw)
+    if(riderOf(card)===key)return card
+  }catch{ /* One damaged record must not hide the others. */ }
+}
 // names are what a car card remembers of animals this browser may not have.
 export function riderName(id:Rider,names?:Partial<Record<string,string>>){
   if(isBuiltIn(id))return riders[id]
   const card=findAnimal(id)
-  if(!card)return names?.[id]??deleted.get(id)??id.slice('pet:'.length)
+  if(!card)return names?.[id]??deleted.get(id)??(damaged.get(id)||id.slice('pet:'.length))
   return card.revision>1?`${card.name}（第 ${card.revision} 版）`:card.name
 }
 export const animalThumbOf=(id:CustomRider)=>library.get(id)?.thumb
@@ -62,13 +72,16 @@ export async function installAnimal(card:AnimalCard,persist=true):Promise<'added
   if(persist){
     let clash=false
     try{
-      found=await changeAnimal(key,stored=>{
-        clash=!!stored&&!sameAnimal(stored.card,card)
-        return stored?undefined:{key,card}
+      await changeAnimal(key,stored=>{
+        const own=stored&&readStored(stored)
+        clash=!!own&&!sameAnimal(own,card)
+        found=own&&stored
+        return own?undefined:{key,card}
       })
     }catch(error){throw Error('沒有收藏成功，請檢查瀏覽器的儲存空間。',{cause:error})}
     if(clash)throw taken()
   }
+  damaged.delete(key)
   library.set(key,{card,thumb:found?.thumb})
   return found?'owned':'added'
 }
@@ -77,6 +90,7 @@ export async function uninstallAnimal(id:CustomRider){
   const name=knownName(id)
   if(name)deleted.set(id,name)
   library.delete(id)
+  damaged.delete(id)
 }
 export async function keepThumb(id:CustomRider,thumb:string){
   const own=library.get(id)
@@ -87,12 +101,15 @@ export async function keepThumb(id:CustomRider,thumb:string){
 export async function restoreAnimals(){
   library.clear()
   deleted.clear()
+  damaged.clear()
   try{
-    for(const {key,card:raw,thumb} of await readAnimals()){
-      try{
-        const card=parseAnimalCard(raw)
-        if(riderOf(card)===key)library.set(key,{card,...(typeof thumb==='string'&&{thumb})})
-      }catch{ /* One damaged record must not hide the others. */ }
+    for(const stored of await readAnimals()){
+      const card=readStored(stored),{thumb}=stored
+      if(card)library.set(stored.key,{card,...(typeof thumb==='string'&&{thumb})})
+      else{
+        const name:unknown=stored.card?.name
+        damaged.set(stored.key as CustomRider,typeof name==='string'?name.trim().slice(0,40):'')
+      }
     }
   }catch(error){console.warn('自製動物無法讀取，內建動物照常可用',error)}
 }

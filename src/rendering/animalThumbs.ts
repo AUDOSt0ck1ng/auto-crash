@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type {AnimalCard} from '../garage/animalCard'
-import {animalModel} from './rider'
+import {animalModel,freeModel} from './rider'
 
 // Pictures of animals, all from the same side and in the same light. tools/pets/thumbs.mjs draws the built-in ones with this too.
 export const thumbSize=128
@@ -12,11 +12,13 @@ export function drawThumb(renderer:T.WebGLRenderer,model:T.Object3D,turn=.5){
   camera.lookAt(0,.85,0)
   renderer.render(scene,camera)
 }
-function studio(canvas:HTMLCanvasElement,size:number,ratio=1){
+function studio(canvas:HTMLCanvasElement,model:T.Object3D,size:number,ratio=1){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true})
   renderer.setPixelRatio(ratio)
   renderer.setSize(size,size,false)
   return {renderer,close(){
+    // Or the remembered model would hold on to this renderer.
+    freeModel(model)
     renderer.dispose()
     renderer.forceContextLoss()
   }}
@@ -25,7 +27,7 @@ function studio(canvas:HTMLCanvasElement,size:number,ratio=1){
 let queue=Promise.resolve()
 export function animalThumb(card:AnimalCard):Promise<string>{
   const picture=queue.then(async()=>{
-    const model=(await animalModel(card)).clone(),canvas=document.createElement('canvas'),{renderer,close}=studio(canvas,thumbSize)
+    const model=(await animalModel(card)).clone(),canvas=document.createElement('canvas'),{renderer,close}=studio(canvas,model,thumbSize)
     try{
       drawThumb(renderer,model)
       return canvas.toDataURL('image/webp',.85)
@@ -36,7 +38,7 @@ export function animalThumb(card:AnimalCard):Promise<string>{
 }
 // Shows an animal that turns by dragging or with the arrow keys. Returns how to stop.
 export async function showAnimal(canvas:HTMLCanvasElement,card:AnimalCard){
-  const model=(await animalModel(card)).clone(),{renderer,close}=studio(canvas,canvas.clientWidth||170,Math.min(devicePixelRatio,2))
+  const model=(await animalModel(card)).clone(),{renderer,close}=studio(canvas,model,canvas.clientWidth||170,Math.min(devicePixelRatio,2))
   let turn=.5
   const draw=()=>drawThumb(renderer,model,turn)
   canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId)

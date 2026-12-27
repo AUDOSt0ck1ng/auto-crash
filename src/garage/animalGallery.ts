@@ -1,4 +1,4 @@
-import {animals,findAnimal,riderName,riderOf,uninstallAnimal} from './animalCard'
+import {animals,damagedAnimals,findAnimal,riderName,riderOf,uninstallAnimal} from './animalCard'
 import {importAnimal} from './animalImport'
 import {confirmRemoval} from './confirmRemoval'
 import {riderThumb} from './riderThumb'
@@ -59,6 +59,14 @@ export function animalGallery({current,uses,removed}:Options):Promise<Rider|unde
     }
     return button
   }
+  // Shown so it can be deleted. Importing its card again repairs it.
+  function damagedTile(id:CustomRider){
+    const box=document.createElement('div'),note=document.createElement('small')
+    box.className='animalTile damaged'
+    note.textContent='資料損壞'
+    box.append(riderThumb(id),riderName(id),note)
+    return box
+  }
   function closeMenu(){
     menu?.previousElementSibling?.setAttribute('aria-expanded','false')
     menu?.remove()
@@ -70,9 +78,10 @@ export function animalGallery({current,uses,removed}:Options):Promise<Rider|unde
     if(again)return
     menu=document.createElement('div')
     menu.className='animalMenu'
-    menu.innerHTML='<button type="button">匯出</button><button type="button" class="delete">刪除</button>'
-    const [save,drop]=menu.querySelectorAll('button')
-    save.onclick=()=>{
+    // A damaged one has nothing to export.
+    menu.innerHTML=(findAnimal(id)?'<button type="button" class="save">匯出</button>':'')+'<button type="button" class="delete">刪除</button>'
+    const save=menu.querySelector<HTMLButtonElement>('.save'),drop=menu.querySelector<HTMLButtonElement>('.delete')!
+    if(save)save.onclick=()=>{
       download(id)
       closeMenu()
       more.focus()
@@ -90,7 +99,7 @@ export function animalGallery({current,uses,removed}:Options):Promise<Rider|unde
     }
     more.after(menu)
     more.setAttribute('aria-expanded','true')
-    save.focus()
+    ;(save??drop).focus()
   }
   function ownTile(id:CustomRider){
     const box=document.createElement('div'),more=document.createElement('button')
@@ -101,7 +110,7 @@ export function animalGallery({current,uses,removed}:Options):Promise<Rider|unde
     more.setAttribute('aria-label',riderName(id)+'的更多操作')
     more.setAttribute('aria-expanded','false')
     more.onclick=()=>openMenu(id,more)
-    box.append(tile(id),more)
+    box.append(findAnimal(id)?tile(id):damagedTile(id),more)
     return box
   }
   const add=document.createElement('button')
@@ -125,10 +134,10 @@ export function animalGallery({current,uses,removed}:Options):Promise<Rider|unde
   function draw(){
     closeMenu()
     const wanted=search.value.trim().toLowerCase(),hit=(id:Rider)=>riderName(id).toLowerCase().includes(wanted)
-    const own=animals().map(riderOf).filter(hit),stock=(Object.keys(riders) as (keyof typeof riders)[]).filter(hit)
+    const own=[...animals().map(riderOf),...damagedAnimals()].filter(hit),stock=(Object.keys(riders) as (keyof typeof riders)[]).filter(hit)
     el('.own').replaceChildren(...own.map(ownTile),add)
     el('.stock').replaceChildren(...stock.map(tile))
-    el('.animalHint').hidden=!!animals().length
+    el('.animalHint').hidden=!!(animals().length||damagedAnimals().length)
     el('.animalNone').hidden=!!(own.length||stock.length)
   }
   search.oninput=draw
