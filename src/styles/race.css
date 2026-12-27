@@ -25,24 +25,30 @@ aside .row .charge.full{background:#ffd34d;box-shadow:0 0 6px #ffd34d}
 #finishCount small{display:block;font:700 15px var(--ui);color:#fff;-webkit-text-stroke:3px #0009;paint-order:stroke fill}
 #finishCount.last{color:#ff3b30}
 #finishCount[hidden]{display:none}
-/* The die of fate. While it tumbles it is large at the top centre, never reaching the top-left panel
-   (--asideRight is where that panel ends, set from the race) or the top-right buttons; then it shrinks
-   to a thin bar against the top edge, centred in the room between the panel and those buttons. */
-#fate{position:absolute;left:50%;top:max(3%,calc(var(--toolsBottom,0px) + 8px));transform:translateX(-50%);display:grid;justify-items:center;row-gap:4px;max-width:calc(100% - 2 * var(--asideRight,0px) - 24px);padding:12px 18px;text-align:center;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift);pointer-events:none}
-#fate .die{display:grid;place-items:center;width:64px;height:64px;background:var(--accent);color:var(--on-accent);clip-path:polygon(50% 0,100% 28%,100% 72%,50% 100%,0 72%,0 28%);font:900 30px var(--num)}
-#fate strong{font:900 26px var(--ui)}
-#fate span{font-size:15px}
+/* The die of fate: what it brought runs on a thin ticker against the top edge, in the room between the
+   top-left panel (--asideRight) and the top-right buttons (--toolsLeft), with the bare die under it. */
+#fate{position:absolute;top:0;left:calc(var(--asideRight,0px) + 12px);width:calc(var(--toolsLeft,100%) - var(--asideRight,0px) - 24px);display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
+#fate .ticker{align-self:stretch;display:flex;justify-content:center;height:26px;padding:0 10px;overflow:hidden;background:var(--panel);color:var(--text);border:var(--edge);border-top:0;border-radius:0 0 var(--radius-sm) var(--radius-sm);font-size:13px;line-height:24px;white-space:nowrap}
+#fate .line{display:flex;flex:0 1 auto;min-width:0}
+#fate .line span{overflow:hidden;text-overflow:ellipsis}
+#fate .ticker.scroll{justify-content:flex-start}
+#fate .scroll .line{flex:none;animation:ticker var(--pass,8s) linear infinite}
+#fate .scroll .line span{overflow:visible;padding-right:4em}
+#fate .die{display:grid;place-items:center;width:44px;height:44px;margin-bottom:4px;background:var(--accent);color:var(--on-accent);clip-path:polygon(50% 0,100% 28%,100% 72%,50% 100%,0 72%,0 28%);font:900 20px var(--num)}
 #fate.rolling .die{animation:tumble .33s linear infinite}
-#fate.strip{top:0;left:calc((var(--asideRight,0px) + var(--toolsLeft,100%)) / 2);display:flex;align-items:center;gap:10px;height:40px;max-width:calc(var(--toolsLeft,100%) - var(--asideRight,0px) - 24px);padding:0 16px;white-space:nowrap;border-top:0;border-radius:0 0 var(--radius) var(--radius)}
-#fate.strip .die{flex:none;width:26px;height:26px;font-size:14px}
-#fate.strip strong{flex:none;font-size:16px}
-#fate.strip span{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:14px}
-/* After the strip, which would show it again. */
 #fate[hidden]{display:none}
+@keyframes ticker{to{transform:translateX(-50%)}}
 /* A room's call during a race: under the die, between the top-left panel and the top-right buttons. */
 body:has(.raceTools) .roomCall{top:calc(max(4px,var(--fateBottom,0px)) + 8px);left:calc((var(--asideRight,0px) + var(--toolsLeft,100%)) / 2);max-width:calc(var(--toolsLeft,100%) - var(--asideRight,0px) - 24px);flex-wrap:wrap;justify-content:center}
 @keyframes tumble{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){#fate .die{animation:none}}
+/* Without motion the words stand still and are cut short instead. */
+@media(prefers-reduced-motion:reduce){
+#fate .die,#fate .scroll .line{animation:none}
+#fate .ticker.scroll{justify-content:center}
+#fate .scroll .line{flex:0 1 auto}
+#fate .scroll .line span{overflow:hidden;padding-right:0}
+#fate .scroll .line span+span{display:none}
+}
 footer{left:50%;transform:translateX(-50%);bottom:3%;padding:9px;gap:6px;white-space:nowrap}
 footer small{padding:0 10px}
 footer button{box-shadow:none}

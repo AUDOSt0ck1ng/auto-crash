@@ -69,8 +69,9 @@
   main:has(aside.full) :is(#hints,#paused){visibility:hidden}
   #finishCount{top:17%}
   /* The die sits right under the top panel, which grows and shrinks: --asideBottom follows it. */
-  #fate{top:calc(var(--asideBottom,0px) + 8px);max-width:94vw}
-  #fate.strip{top:var(--asideBottom,0px);left:0;width:100%;max-width:none;transform:none;justify-content:center;border:var(--edge);border-top:0;border-radius:0;box-shadow:none}
+  #fate{top:var(--asideBottom,0px);left:0;width:100%}
+  #fate .ticker{border-radius:0}
+  #fate .die{width:36px;height:36px;font-size:17px}
   .raceHint,#caption,main:has(#scrub) #caption{bottom:calc(var(--low) + 12px)}
   .roomCall{top:112px}
   body:has(.raceTools) .roomCall{top:calc(max(var(--asideBottom,0px),var(--fateBottom,0px)) + 8px);left:50%;max-width:94vw}
