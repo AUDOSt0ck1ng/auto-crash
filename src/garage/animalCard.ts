@@ -58,11 +58,11 @@ export function riderName(id:Rider,names?:Partial<Record<string,string>>){
 }
 export const animalThumbOf=(id:CustomRider)=>library.get(id)?.thumb
 
-const taken=()=>Error('已有同 ID 與版本的不同動物，未覆蓋原有收藏')
+const taken=({id,name}:AnimalCard)=>Error(`ID「${id}」已被你收藏的另一隻動物「${name}」使用，請更換動物卡的 ID 再匯入。`)
 // Throws when another animal has the same ID and revision.
 export function alreadyCollected(card:AnimalCard){
   const own=findAnimal(riderOf(card))
-  if(own&&!sameAnimal(own,card))throw taken()
+  if(own&&!sameAnimal(own,card))throw taken(own)
   return !!own
 }
 export async function installAnimal(card:AnimalCard,persist=true):Promise<'added'|'owned'>{
@@ -70,16 +70,16 @@ export async function installAnimal(card:AnimalCard,persist=true):Promise<'added
   const key=riderOf(card)
   let found:Owned|undefined
   if(persist){
-    let clash=false
+    let clash:AnimalCard|undefined
     try{
       await changeAnimal(key,stored=>{
         const own=stored&&readStored(stored)
-        clash=!!own&&!sameAnimal(own,card)
+        clash=own&&!sameAnimal(own,card)?own:undefined
         found=own&&stored
         return own?undefined:{key,card}
       })
     }catch(error){throw Error('沒有收藏成功，請檢查瀏覽器的儲存空間。',{cause:error})}
-    if(clash)throw taken()
+    if(clash)throw taken(clash)
   }
   damaged.delete(key)
   library.set(key,{card,thumb:found?.thumb})

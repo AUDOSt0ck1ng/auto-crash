@@ -34,7 +34,7 @@ test('imports survive reopening',async()=>{
 test('the same animal twice is one, a different one with its ID is refused',async()=>{
   await installAnimal(card())
   assert.equal(await installAnimal(card()),'owned')
-  await assert.rejects(installAnimal(card({glb:'H4sJ'})),/同 ID/)
+  await assert.rejects(installAnimal(card({name:'新的',glb:'H4sJ'})),/ID「corgi」已被你收藏的另一隻動物「柯基」使用，請更換動物卡的 ID 再匯入/)
   assert.deepEqual(animals(),[card()])
   assert.equal(await installAnimal(card({revision:2})),'added')
   assert.equal(animals().length,2)
@@ -45,7 +45,7 @@ test('another tab got there first',async()=>{
   assert.deepEqual(findAnimal(corgi),card())
   assert.equal(animalThumbOf(corgi),'data:image/webp;base64,AA==')
   await write({key:'pet:cat@1',card:card({id:'cat'})})
-  await assert.rejects(installAnimal(card({id:'cat',glb:'H4sJ'})),/同 ID/)
+  await assert.rejects(installAnimal(card({id:'cat',glb:'H4sJ'})),/ID「cat」.*「柯基」.*請更換/)
   assert.equal(findAnimal('pet:cat@1'),undefined)
 })
 test('nothing is collected when saving fails',async t=>{
@@ -74,7 +74,7 @@ test('a damaged animal can be deleted, or replaced by importing it again',async(
   await restoreAnimals()
   assert.deepEqual([animals(),damagedAnimals()],[[card({glb:'H4sJ'})],[]])
   // One that can be read is still never replaced.
-  await assert.rejects(installAnimal(card()),/同 ID/)
+  await assert.rejects(installAnimal(card()),/請更換動物卡的 ID/)
 })
 test('a browser without storage still starts',async t=>{
   t.mock.method(console,'warn',()=>{})

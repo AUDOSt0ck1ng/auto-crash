@@ -162,7 +162,7 @@ try{
     await keep(page,1)
     await importHere(page,other,'other.json')
     await page.waitForFunction(()=>globalThis.document.querySelector('.animalGallery .animalError')?.textContent)
-    assert.match(await error.textContent(),/同 ID/)
+    assert.match(await error.textContent(),/^無法匯入「other\.json」：ID「corgi」.*請更換動物卡的 ID/)
     // Fine by the rules, but nothing the game can open: it must not be collected as an animal nobody ever sees.
     const odd=await packAnimal(editGlb(petBytes(),j=>{j.meshes[0].primitives[0].material=99}),{id:'odd',revision:1,name:'怪',author:'',description:''})
     await importHere(page,odd,'odd.json')
