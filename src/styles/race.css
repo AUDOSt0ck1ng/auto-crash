@@ -159,3 +159,38 @@ main:has(#countdown) aside{visibility:hidden}
 #allHints{position:absolute;right:202px;top:4px;padding:4px 8px;font-size:13px;box-shadow:none;z-index:1}
 .raceTools:not(:has(#pauseRace)) #allHints{right:88px}
 #allHints[aria-pressed=true]{background:var(--selected);border-color:var(--selected-edge)}
+/* The top-left panel outside the status panel: one line, lap and place. */
+aside.mini{width:max-content;padding:5px 12px}
+aside.mini .lapLine{flex-wrap:nowrap;gap:12px;font:italic 800 17px var(--num);font-variant-numeric:tabular-nums;white-space:nowrap}
+aside.mini .lapLine .place{color:var(--muted)}
+aside.mini .teamScore{margin:4px 0 0}
+/* Dashboard: speed, tires and skill as rings of lights, warning lights under them. It sits above the
+   footer (or the seek bar); --dashBottom and --dashTop are measured from the page, see placeDash. */
+#dash{--tone:var(--info);position:absolute;left:50%;bottom:var(--dashBottom,calc(3% + 70px));transform:translateX(-50%);width:min(207px,94vw,calc(45dvh*230/146));container-type:inline-size;pointer-events:none}
+#dash svg{display:block;width:100%;height:auto;overflow:visible}
+#dash .housing{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+#dash[data-team="1"] .housing{stroke:var(--team);stroke-width:2.5}
+#dash path:not(.housing){fill:none}
+#dash .track{stroke:var(--line)}
+#dash .gaps{stroke:var(--solid)}
+#dash .lit{stroke:var(--tone);filter:drop-shadow(0 0 4px var(--tone));transition:stroke-dasharray .08s linear}
+#dash [data-tone=good]{--tone:var(--good)}
+#dash [data-tone=warn]{--tone:var(--warn)}
+#dash [data-tone=bad]{--tone:var(--bad)}
+#dash [data-tone=info]{--tone:var(--info)}
+#dash [data-tone=gold]{--tone:#ffd34d}
+#dash [data-tone=muted]{--tone:var(--muted)}
+#dash text{text-anchor:middle;fill:var(--text);font-family:var(--ui);font-weight:700}
+#dash text[data-tone]{fill:var(--tone)}
+#dash .speed{font:italic 800 30px var(--num);font-variant-numeric:tabular-nums}
+#dash .small{font:italic 800 13px var(--num);font-variant-numeric:tabular-nums}
+#dash .small[data-long="1"]{font:700 9px var(--ui)}
+#dash .unit,#dash .sub{font-size:8px;fill:var(--muted)}
+#dash .status{font-size:10px}
+#dash .lights{position:absolute;left:4%;right:4%;bottom:5.5%;display:flex;gap:1.3cqw;justify-content:center;overflow:hidden}
+#dash .lights span{padding:.9cqw 1.8cqw;border-radius:4px;font:700 3.9cqw/1 var(--ui);white-space:nowrap;background:var(--tone);color:var(--solid);box-shadow:0 0 8px var(--tone)}
+#dash .lights span[hidden]{display:none}
+#dash .lights [data-tone=gold]{color:#0f1115}
+@media(prefers-reduced-motion:reduce){#dash .lit{transition:none}}
+/* Kept clear of the dashboard: above it, or for the die on a narrow screen. */
+@media(max-width:900px){main:has(#dash) #fate{bottom:calc(var(--dashTop,40%) + 12px)}}
