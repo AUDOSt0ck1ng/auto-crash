@@ -25,6 +25,9 @@ type Page={
   grid:()=>boolean
 }
 let sizes:ResizeObserver|undefined
+// The same width as in phone.css, where the page folds away what a phone has no room for.
+const phone=matchMedia('(max-width:560px) and (orientation:portrait)')
+export const onPhone=()=>phone.matches
 export function readyPage({bar,settings='',tools='',model,records,grid}:Page){
   main.innerHTML=`<div class="garage">
   <div class="topbar">
@@ -52,7 +55,7 @@ export function readyPage({bar,settings='',tools='',model,records,grid}:Page){
   </div>
   <section class="roster" aria-label="參賽名單"></section>
   <div class="dock"><section class="tray">
-    <div class="label"><strong></strong><button id="refresh"></button></div>
+    <div class="label"><strong></strong><button id="showStats" class="phoneOnly" aria-haspopup="dialog">數據</button><button id="refresh"></button></div>
     <div class="kit">
       <div class="ride"><div class="carHead"><button aria-label="上一款車">${ui.prev}</button><div id="modelName" aria-live="polite"></div><button aria-label="下一款車">${ui.next}</button></div>
         <div class="rideMore"></div></div>
@@ -128,7 +131,7 @@ export const modelNameHtml=(model:CarConfig['model'],color:string)=>`<em style="
 
 type Info={track:string,chaos:boolean,cars:number,laps:number,custom:boolean,editable:boolean}
 export const raceInfoHtml=({track,chaos,cars,laps,custom,editable}:Info)=>
-  `${ui.pin}<span class="what"><b>${track}</b><small>${chaos?'惡搞 4v4':`競速・${cars} 台`}・${laps} 圈${custom?'・自訂':''}</small></span>${editable?'<button id="editRace" aria-haspopup="dialog">更改</button>':'<small>房主設定</small>'}`
+  `${ui.pin}<span class="what"><b>${track}</b><small>${chaos?'惡搞 4v4':`<span class="wideOnly">競速・</span>${cars} 台`}・${laps} 圈${custom?'・自訂':''}</small></span>${editable?'<button id="editRace" aria-haspopup="dialog">更改</button>':'<small>房主設定</small>'}`
 
 // The numbers of the car. With a part under the pointer, in focus or picked, in that order, what it changes.
 export function carNumbers(carWith:(slot?:number)=>{car:CarConfig,noSkill:boolean},picked:()=>number|undefined){
@@ -141,6 +144,10 @@ export function carNumbers(carWith:(slot?:number)=>{car:CarConfig,noSkill:boolea
     if(text!==drawn || !body.firstChild)body.innerHTML=drawn=text
   }
   main.querySelector<HTMLButtonElement>('#carDetails')!.onclick=()=>details(carWith().car.model)
+  main.querySelector<HTMLButtonElement>('#showStats')!.onclick=()=>{
+    const slot=picked(),{car,noSkill}=carWith(slot)
+    details(car.model,`<div class="statsBody">${statsHtml(compareCar(car),slot!==undefined,noSkill)}</div>`)
+  }
   return {
     draw,
     preview(via:'hover'|'focus',slot:number|undefined){
@@ -154,13 +161,13 @@ export function carNumbers(carWith:(slot?:number)=>{car:CarConfig,noSkill:boolea
     }
   }
 }
-function details(model:CarConfig['model']){
-  const {spec}=modelCatalog[model],lines=[`極速 ${(spec.top*3.6).toFixed(1)} km/h · 彎速 ${(spec.turn*3.6).toFixed(1)} km/h`,
+function details(model:CarConfig['model'],numbers=''){
+  const {spec}=modelCatalog[model],lines=numbers?[`重量 ${spec.mass}`]:[`極速 ${(spec.top*3.6).toFixed(1)} km/h · 彎速 ${(spec.turn*3.6).toFixed(1)} km/h`,
     `變道損失 ${formatLoss(spec.lanePenalty)} · 側擦損失 ${formatLoss(spec.sideLoss)}`,`馬力 ${spec.power} · 重量 ${spec.mass}`]
   if(model==='duck')lines.push(`洩氣時重量降至 ${spec.mass*.7}`,'氣飽飽：滿氣動力 +3%，85% 時 +2%，70% 時 +1%，55% 以下無加成且不能發動技能',`暴走衝鋒每秒回充 ${duckDashRegen} 點，衝刺不額外耗胎`)
   if(model==='growth')lines.push(`長 ${growthRules.box.length} m、寬 ${growthRules.box.width} m`,'依賽程進度提升極速、動力及抗撞能力')
   if(spec.awd)lines.push('四驅：不主動甩尾，較難打滑、恢復較快')
-  const dialog=openDialog('aboutGame','詳細數據',`<strong>${spec.name}</strong>${lines.map(line=>`<p>${line}</p>`).join('')}<button class="go">關閉</button>`)
+  const dialog=openDialog('aboutGame','詳細數據',`<strong>${spec.name}</strong>${numbers}${lines.map(line=>`<p>${line}</p>`).join('')}<button class="go">關閉</button>`)
   dialog.querySelector('button')!.onclick=()=>dialog.close()
 }
 function about(){

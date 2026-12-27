@@ -25,6 +25,7 @@
     "test:tour": "node tests/tour-browser.mjs",
     "test:room": "node tests/room-server.mjs",
     "test:rooms": "node tests/rooms-browser.mjs",
+    "test:phone": "node tests/phone-browser.mjs",
     "bench:vehicles": "node tools/bench-vehicles.mjs",
     "test:vehicles": "node tests/vehicle-rendering.mjs",
     "shots:impact": "node tests/impact-browser.mjs"

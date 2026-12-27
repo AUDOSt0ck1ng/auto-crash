@@ -1,0 +1,87 @@
+/* Getting ready on a phone held upright: a board on top, the cars in between, the tray below.
+   readyScreen.ts asks for the same width. The long selectors outrank those of the themes. */
+@media not all and (max-width:560px) and (orientation:portrait){.phoneOnly{display:none!important}}
+@media(max-width:560px) and (orientation:portrait){
+  .wideOnly{display:none}
+  :root[data-theme] .garage{display:grid;grid-template:auto auto minmax(30dvh,1fr) minmax(0,auto)/minmax(0,1fr);gap:0;padding:0;height:100dvh}
+
+  /* The board: the title row and the names under it */
+  :root[data-theme] .garage>.topbar{grid-row:1;flex-wrap:nowrap;align-items:center;gap:8px;padding:8px 10px 6px;background:var(--solid);border:0}
+  :root:not([data-theme=pitwall]) .garage>.topbar{border-inline:var(--edge)}
+  :root[data-theme] .garage .brand{display:block;flex:1;height:auto;margin:0;padding:0 0 0 4px;background:none;border:0;border-radius:0;box-shadow:none;transform:none}
+  :root[data-theme] .garage .brand i{display:none}
+  :root[data-theme] .garage .brand .title{display:block;font-size:22px;line-height:1;white-space:nowrap}
+  :root[data-theme] .garage .brand small{display:block;position:static;padding:0;background:none;border:0;color:var(--muted);font:900 11px/1.2 var(--ui);letter-spacing:2px;transform:none}
+  :root[data-theme] .garage .roomBar{width:auto;padding:0;background:none;border:0;border-radius:0;box-shadow:none}
+  :root[data-theme] .garage #menuButton{width:44px;height:44px;background:var(--btn);border:var(--btn-edge);border-radius:var(--radius-sm)}
+  :root[data-theme] .garage #menuList{top:52px}
+  :root[data-theme] .garage .roomBar>button,:root[data-theme] .garage #menuButton{box-shadow:none}
+  .garage #friends{margin:0;padding:0 10px;gap:6px;font-size:14px;border:var(--btn-edge)}
+  .garage #invite,.garage #leaveRoom{display:none}
+  .garage .roomBar>.roomCode{margin:0;padding:0 10px;background:var(--btn);border:var(--btn-edge)}
+  .garage .roomCode strong{font-size:22px;letter-spacing:2px}
+  .garage .roomCode .icon{display:none}
+
+  :root[data-theme] .garage .roster{grid-row:2;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;width:auto;max-height:none;align-self:auto;padding:0 10px 10px;overflow:visible;background:var(--solid);border:var(--edge);border-top:0;border-radius:0 0 var(--radius) var(--radius);box-shadow:none}
+  :root[data-theme=pitwall] .garage .roster{border:0;border-bottom:3px solid var(--accent)}
+  :root[data-theme] .garage .rosterHead,:root[data-theme] .garage .field .groupName,:root[data-theme] .garage .field .group~.group{display:none}
+  :root[data-theme] .garage .roster .group{display:flex;gap:4px;border:0}
+  :root[data-theme] .garage .roster .seats{flex:1;min-width:0;display:flex;gap:6px}
+  :root[data-theme] .garage .roster .seat{display:flex;flex:1 1 0;min-width:0;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:0 5px;background:var(--btn);border:var(--btn-edge);border-radius:var(--radius-sm);box-shadow:none;font-size:14px}
+  :root[data-theme] .garage .roster .seat.me{flex-grow:1.35;background:var(--selected);border-color:var(--selected-edge)}
+  :root[data-theme] .garage .roster .seat .who{flex:0 1 auto}
+  .garage .roster .seat small{display:none}
+  .garage .roster .seat>em{width:10px;height:10px}
+  .garage .roster .tag{margin-left:2px;font-size:12px}
+  /* Ready and gone get a sign; a tap tells the rest. The own state is on the start button. */
+  :root[data-theme] .garage .roster .state{display:none}
+  :root[data-theme] .garage .roster .seat:not(.me) :is(.ok,.lost){display:block;margin:0;font-size:0}
+  .garage .roster .lost::before{content:"!";font-size:16px}
+  :root[data-theme] .garage .teams .groupName{width:22px;padding:0;font-size:12px;line-height:1;writing-mode:vertical-rl;border-radius:var(--radius-sm)}
+  :root[data-theme] .garage .teams .seats{gap:4px}
+  .garage #watchers,.garage #bannedList{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 10px;font-size:14px;box-shadow:none}
+
+  /* The tray: car, parts, tools, start */
+  :root[data-theme] .garage .dock{grid-row:4;display:flex;width:100%;margin:0;min-height:0}
+  :root[data-theme] .garage .tray{gap:8px;padding:10px 12px 14px;background:var(--solid);border-radius:var(--radius) var(--radius) 0 0;box-shadow:none}
+  :root:not([data-theme=pitwall]) .garage .tray{border-bottom:0}
+  .garage .tray>.kit{order:1;gap:8px}
+  .garage .tray>.label{order:2;gap:8px;min-height:44px}
+  .garage .tray>.actions{order:3}
+  .garage .tray>.say{order:4}
+  :root[data-theme] .garage .label strong{margin:0 auto 0 0;padding:0;background:none;border:0;color:var(--muted);font-size:14px;letter-spacing:0;white-space:normal}
+  :root[data-theme] .garage .label button{flex:none;margin:0;padding:0 12px;font-size:14px}
+  :root[data-theme] .garage #refresh{margin:0}
+  .garage .ride{display:flex;gap:8px;background:none;border:0;border-radius:0;overflow:visible}
+  .garage .carHead{flex:1;min-width:0}
+  .garage .carHead,.garage .rideMore label,:root[data-theme] .garage .rideMore #paint{background:var(--card);border:var(--btn-edge);border-radius:var(--radius-sm);overflow:hidden}
+  :root[data-theme] .garage .carHead button{flex:none;width:36px;background:none}
+  .garage #modelName{min-width:0;gap:6px}
+  .garage #modelName strong{font-size:16px;letter-spacing:0;white-space:nowrap}
+  .garage .rideMore{gap:8px;border:0}
+  .garage .rideMore label span{display:none}
+  .garage .rideMore select{width:118px;padding:0 8px;font-size:14px}
+  .garage .rideMore #paint{flex:none;height:auto;min-height:44px}
+  .garage .rideMore label+#paint{width:46px;padding:0}
+  .garage .cards{gap:8px}
+  .garage .cards button{min-height:112px}
+  .garage .cards small{margin-top:2px;font-size:12px}
+  .garage .carStats{display:none}
+  :root[data-theme] .garage .tray>.actions{grid-template-columns:minmax(0,152px) minmax(0,1fr);gap:8px;padding:0;bottom:-14px}
+  .garage .actions .go{min-height:52px;padding:4px 10px;font-size:17px}
+  .garage .raceInfo{position:relative;min-height:52px;padding:4px 8px;gap:4px}
+  .garage .raceInfo>.icon,.garage .raceInfo>small{display:none}
+  .garage .raceInfo .what{display:grid;gap:1px}
+  .garage .raceInfo b{padding-right:28px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .garage .raceInfo b:nth-last-child(1){padding:0}
+  .garage .raceInfo small{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* The whole box is the button; its word stands in the corner. */
+  .garage #editRace{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;padding:6px 8px;background:none;border:0;border-radius:inherit;font-size:12px;color:var(--ink)}
+
+  .person input{width:100%;height:44px;padding:0 12px;background:var(--btn);border:var(--btn-edge);border-radius:var(--radius-sm);color:var(--text);font:700 16px var(--ui)}
+  .person .about{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .person .about .state{display:flex;align-items:center;gap:4px;font-size:14px}
+  .aboutGame .statsBody{margin-top:12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .aboutGame .statsHead{padding:0}
+  .aboutGame .statsBody div>span{font-size:19px}
+}

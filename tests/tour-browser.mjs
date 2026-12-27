@@ -45,7 +45,8 @@ async function play([theme,size]){
   await page.addInitScript(theme=>localStorage.setItem('autoCrash.theme',theme),theme)
   await page.goto(server.resolvedUrls.local[0])
   await page.click('#goPlay')
-  assert.equal((await walk(page,name+'-garage',small)).length,7)
+  // A phone has steps of its own, for the numbers and the names it folds away.
+  assert.equal((await walk(page,name+'-garage',small)).length,small?9:7)
   // Once is enough, until asked for again. Escape leaves it.
   await page.reload()
   await page.click('#goPlay')

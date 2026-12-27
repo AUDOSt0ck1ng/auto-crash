@@ -16,7 +16,7 @@ import {openHangar} from '../garage/hangar'
 import {settingsPanel} from '../garage/chaosSettings.ts'
 import {cruise} from '../garage/garage'
 import {partCards} from '../garage/partCards'
-import {carNumbers,centerView,modelNameHtml,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml} from '../garage/readyScreen'
+import {carNumbers,centerView,modelNameHtml,onPhone,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml} from '../garage/readyScreen'
 import {closeMenu,main,teamColors,ui} from '../ui/chrome'
 import {openDialog} from '../ui/dialog'
 import type {Connection} from './connection'
@@ -158,13 +158,14 @@ export class RoomScreen{
       return {car:{model,tuning:{},part:slot===undefined?0:offers[slot],partSeed,...skill?{skill}:{}},noSkill:!chaosRoom(this.view) && !skill}
     },()=>this.mine().playing?this.view.mine.choice??undefined:undefined)
     this.q('#invite').onclick=()=>void this.invite()
-    this.q('.roomCode').onclick=()=>void this.copyCode()
+    this.q('.roomCode').onclick=()=>onPhone()?this.roomDialog():void this.copyCode()
     this.q('#leaveRoom').onclick=this.on.leave
     this.q('#refresh').onclick=()=>this.link.send({type:'refresh'})
     this.q('#mainAction').onclick=()=>this.act()
     this.q('.roster').onclick=e=>{
       const seat=(e.target as Element).closest<HTMLElement>('[data-id]')
       if(seat)this.personDialog(seat.dataset.id!)
+      else if((e.target as Element).closest('#watchers'))this.watchersDialog()
       else if((e.target as Element).closest('#bannedList'))this.bannedDialog()
     }
   }
@@ -193,6 +194,32 @@ export class RoomScreen{
       return
     }
     setTimeout(()=>{label.textContent='複製邀請連結'},2000)
+  }
+  // A phone keeps these three behind the room code.
+  private roomDialog(){
+    const {code}=this.link
+    const dialog=openDialog('person','房間',`<strong>房號 ${code}</strong><button class="go" value="link">${ui.copy}複製邀請連結</button><button value="code">複製房號</button>
+      <input readonly hidden aria-label="長按複製"><button value="leave" class="danger">離開房間</button><button value="close" class="plain">關閉</button>`)
+    dialog.onclick=async e=>{
+      const button=(e.target as Element).closest('button')
+      if(!button)return
+      if(button.value==='leave' || button.value==='close'){
+        dialog.close()
+        if(button.value==='leave')this.on.leave()
+        return
+      }
+      const text=button.value==='link'?inviteLink(code):code
+      try{
+        await navigator.clipboard.writeText(text)
+        button.textContent=button.value==='link'?'已複製，貼給朋友':'已複製'
+      }catch{
+        // Browsers inside other apps often refuse the clipboard.
+        const box=dialog.querySelector('input')!
+        box.hidden=false
+        box.value=text
+        box.select()
+      }
+    }
   }
   private change(car:RoomCar){
     if(!this.link.send({type:'me',car}))return
@@ -244,7 +271,7 @@ export class RoomScreen{
     const note=[m.id===view.host?'房主':'',modelCatalog[own?this.car.model:m.car.model].spec.name].filter(Boolean).join('・')
     // The own entry changes the name; the host's click on others moves or removes them.
     return seatHtml({color,name:m.name,note,state:this.stateOf(m),own,data:`data-id="${m.id}"`,
-      click:own?'改名字':this.hosting?'換隊或請他離開':undefined})
+      click:own?'改名字':this.hosting?'換隊或請他離開':onPhone()?'看他的車和狀態':undefined})
   }
   private roster(){
     const {view}=this,seats=seatsOf(view),chaos=chaosRoom(view)
@@ -260,6 +287,7 @@ export class RoomScreen{
       text=rosterHead+seatGroup('上場',seats.map(cell).join(''))
       if(watching.length)text+=seatGroup('觀戰',watching.map(m=>this.person(m,undefined)).join(''))
     }
+    if(watching.length)text+=`<button id="watchers" class="phoneOnly" aria-haspopup="dialog">${ui.eye}觀戰 ${watching.length}</button>`
     if(view.banned?.length)text+=`<button id="bannedList" class="plain">已請離開 ${view.banned.length} 人</button>`
     this.fill('.roster',text)
     this.q('.roster').className=`roster ${chaos?'teams':'field'}${watching.length?' watched':''}`
@@ -269,7 +297,7 @@ export class RoomScreen{
     const title=race?'比賽進行中':!me.playing?'這場先觀戰，下一場優先上場':me.ready && !this.hosting?'準備好了，等房主開始':'改你的車'
     this.fill('.label strong',title)
     const refresh=this.q<HTMLButtonElement>('#refresh')
-    this.fill('#refresh',ui.refresh+(mine.refreshes?`刷新零件<span class="left">剩 ${mine.refreshes} 次</span>`:'刷新次數用完了'))
+    this.fill('#refresh',ui.refresh+(mine.refreshes?`<span>刷新<span class="wideOnly">零件</span></span><span class="left">剩 ${mine.refreshes} 次</span>`:'<span><span class="wideOnly">刷新</span>次數用完了</span>'))
     refresh.disabled=fixed || !mine.refreshes
     refresh.hidden=!me.playing
     this.fill('#modelName',modelNameHtml(this.car.model,colors[seatsOf(view).findIndex(s=>s.member===me)]??playerLook(this.car.model).colors.body))
@@ -369,11 +397,11 @@ export class RoomScreen{
     const {view}=this,member=view.members.find(m=>m.id===id)
     if(!member)return
     if(id===view.you)return this.renameDialog(member)
-    if(!this.hosting)return
-    const move=chaosRoom(view) && member.playing && !view.race
-    const dialog=openDialog('person','玩家',`<strong class="who"><span>${html(member.name)}</span></strong>
+    if(!this.hosting && !onPhone())return
+    const move=this.hosting && chaosRoom(view) && member.playing && !view.race
+    const dialog=openDialog('person','玩家',`<strong class="who"><span>${html(member.name)}</span></strong>${this.about(member)}
       ${move?`<button value="team">換到${member.team===this.mine().team?'敵方':'我方'}</button>`:''}
-      <button value="kick" class="danger">請他離開</button><small></small><button value="close" class="plain">取消</button>`)
+      ${this.hosting?'<button value="kick" class="danger">請他離開</button><small class="sure"></small>':''}<button value="close" class="plain">${this.hosting?'取消':'關閉'}</button>`)
     let sure=false
     dialog.onclick=e=>{
       const button=(e.target as Element).closest('button')
@@ -381,12 +409,26 @@ export class RoomScreen{
       if(button.value==='kick' && !sure){
         sure=true
         button.textContent='確定請他離開'
-        dialog.querySelector('small')!.textContent=view.race?'他的車會跑完這場。之後他不能再進來，除非你解除。':'他不能再進來，除非你解除。'
+        dialog.querySelector('.sure')!.textContent=view.race?'他的車會跑完這場。之後他不能再進來，除非你解除。':'他不能再進來，除非你解除。'
         return
       }
       if(button.value==='kick')this.link.send({type:'kick',id})
       if(button.value==='team')this.link.send({type:'team',id,team:member.team?0:1})
       dialog.close()
+    }
+  }
+  // The names on a phone leave no room for the car and the state.
+  private about(m:MemberView){
+    const {skill,model}=m.car,name=skill==='warp'?'亞空間跳躍':skill==='dash'?'暴走衝鋒':'無技能'
+    return `<div class="about phoneOnly"><small>${[m.id===this.view.host?'房主':'',modelCatalog[model].spec.name,chaosRoom(this.view)?'':name].filter(Boolean).join('・')}</small>${this.stateOf(m)}</div>`
+  }
+  private watchersDialog(){
+    const dialog=openDialog('person','觀戰',`<strong>觀戰</strong>${this.view.members.filter(m=>!m.playing).map(m=>this.person(m,undefined)).join('')}<button class="plain close">關閉</button>`)
+    dialog.onclick=e=>{
+      const seat=(e.target as Element).closest<HTMLElement>('[data-id]')
+      if(!seat && !(e.target as Element).closest('.close'))return
+      dialog.close()
+      if(seat)this.personDialog(seat.dataset.id!)
     }
   }
   private renameDialog(member:MemberView){
