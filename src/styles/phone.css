@@ -1,5 +1,5 @@
 /* Getting ready on a phone held upright: a board on top, the cars in between, the tray below.
-   readyScreen.ts asks for the same width. The long selectors outrank those of the themes. */
+   onPhone in chrome.ts asks for the same width. The long selectors outrank those of the themes. */
 @media not all and (max-width:560px) and (orientation:portrait){.phoneOnly{display:none!important}}
 @media(max-width:560px) and (orientation:portrait){
   .wideOnly{display:none}
@@ -17,7 +17,7 @@
   :root[data-theme] .garage #menuList{top:52px}
   :root[data-theme] .garage .roomBar>button,:root[data-theme] .garage #menuButton{box-shadow:none}
   .garage #friends{margin:0;padding:0 10px;gap:6px;font-size:14px;border:var(--btn-edge)}
-  .garage #invite,.garage #leaveRoom{display:none}
+  .garage #invite,.garage .roomBar>#roomQr,.garage #leaveRoom{display:none}
   .garage .roomBar>.roomCode{margin:0;padding:0 10px;background:var(--btn);border:var(--btn-edge)}
   .garage .roomCode strong{font-size:22px;letter-spacing:2px}
   .garage .roomCode .icon{display:none}

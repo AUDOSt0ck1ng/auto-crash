@@ -84,6 +84,10 @@ dialog.offline{width:min(500px,94vw);padding:30px 32px}
 .roomBar{display:flex;align-items:center;gap:8px;pointer-events:auto}
 .roomBar>button{min-height:44px;padding:8px 14px;font-size:15px;white-space:nowrap}
 #invite{display:flex;align-items:center;gap:8px}
+.roomBar>#roomQr{width:44px;padding:0;display:grid;place-items:center}
+.person .qr{display:block;width:min(100%,240px,42vh);margin:auto;border-radius:var(--radius-sm)}
+.person .scan{text-align:center;font-size:14px}
+.person button:has(.icon){display:flex;align-items:center;justify-content:center;gap:8px}
 .roomBar>.roomCode{display:flex;align-items:center;gap:8px;padding:4px 8px;background:none;border:0;box-shadow:none}
 .roomCode .icon{width:18px;height:18px}
 .roomCode small{min-width:3em;text-align:right}
@@ -183,7 +187,7 @@ button.seat:hover{background:var(--btn-hover)}
 
 [data-theme=paddock] .roomBar,[data-theme=toybox] .roomBar{padding:6px 8px 6px 18px;background:var(--panel);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift)}
 [data-theme=toybox] .roomBar{border-radius:40px}
-[data-theme=toybox] #invite{border-radius:30px}
+[data-theme=toybox] :is(#invite,#roomQr){border-radius:30px}
 [data-theme=paddock] .garage #menuButton,[data-theme=toybox] .garage #menuButton{width:44px;height:44px;border:0;box-shadow:none;background:none}
 [data-theme=paddock] .roomBar .plain,[data-theme=toybox] .roomBar .plain{padding:8px}
 [data-theme=paddock] .garage .dock,[data-theme=toybox] .garage .dock{margin-top:auto}

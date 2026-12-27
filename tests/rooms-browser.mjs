@@ -3,6 +3,7 @@
 // Give a folder to keep a picture of every step, and themes or theme-size pairs (toybox, toybox-tall) to run only those.
 // ROOMS_URL=https://…/ plays on a deployed game instead of one started here.
 // One combination after the other and at low priority, so the computer stays free for other work.
+import {readQr} from './readQr.mjs'
 import {skipTours} from './skipTours.mjs'
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
@@ -167,6 +168,12 @@ async function racing(look,name){
   await host.click('#invite')
   await host.waitForFunction(()=>/已複製/.test(globalThis.document.querySelector('#invite').textContent))
   assert.equal(await host.evaluate(()=>navigator.clipboard.readText()),`${url.replace('//localhost','//friend.localhost')}#${code}`)
+  // The same link to scan.
+  await host.click('#roomQr')
+  assert.equal(await readQr(host),`${url.replace('//localhost','//friend.localhost')}#${code}`)
+  await tidy(host,`${name} QR code`)
+  await snap(host,`${name}-2-qr`)
+  await host.click('.person [value=close]')
 
   // The guest drives with an animal nobody else has. It is the only one in the room, so only its model asks for the palette.
   await adopt(guest,await animal())

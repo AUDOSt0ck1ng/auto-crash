@@ -1,7 +1,7 @@
 # 手機準備畫面實作步驟
 
 **目標：** 直式手機（寬 560px 以下）的準備畫面改成規格中的 A 版面，單人與房間共用。
-**規格：** [2026-12-27-mobile-ready-pwa-design.md](../specs/2026-12-27-mobile-ready-pwa-design.md)。PWA 另開一份計畫與 PR。
+**規格：** [2026-12-27-mobile-ready-pwa-design.md](../specs/2026-12-27-mobile-ready-pwa-design.md)。
 **做法：** 沿用同一份 HTML，手機的位置與大小集中在 `src/styles/phone.css`；只有收起來的內容（數據、房間、名單詳情）另開視窗。
 
 - [x] 1. `tests/phone-browser.mjs`：390×760，三種主題。檢查按鈕順序、賽道至少 40%、選零件前後面板高度不變、觸控高度 44px、「數據」的前後數值，以及房間、4v4、觀戰與矮畫面。先確認它在現況失敗。

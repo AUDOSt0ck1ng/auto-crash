@@ -3,6 +3,9 @@
 export const main=document.querySelector('main')!
 export const teamColors=['#2f9bff','#ff4b4b']
 export const views=['自由跟拍','全場俯瞰']
+// The same width as in phone.css and phoneRace.css, which fold away what a phone held upright has no room for.
+const phone=matchMedia('(max-width:560px) and (orientation:portrait)')
+export const onPhone=()=>phone.matches
 // Stroke icons for the garage chrome, drawn on a 24-unit grid.
 const glyph=(path:string)=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`
 export const ui={
@@ -17,6 +20,9 @@ export const ui={
   go:glyph('<path d="M5 5l7 7-7 7M12 5l7 7-7 7"/>'),
   mic:glyph('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
   friends:glyph('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>'),
+  pause:glyph('<path d="M8 5v14M16 5v14"/>'),
+  play:glyph('<path d="M7 4.5l12 7.5-12 7.5z"/>'),
+  qr:glyph('<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v2M14 20h2M18 18h2v2"/>'),
   copy:glyph('<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V4H4v12h4"/>'),
   check:glyph('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   eye:glyph('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'),

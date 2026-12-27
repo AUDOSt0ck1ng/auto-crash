@@ -6,6 +6,7 @@ import {constants,setPriority} from 'node:os'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
 import {Connection} from '../src/room/connection.ts'
+import {readQr} from './readQr.mjs'
 import {skipTours} from './skipTours.mjs'
 
 const shots=process.argv[2],themes=process.argv.slice(3)
@@ -120,6 +121,7 @@ async function run(theme){
   await tidy(page,`${theme} room with a spectator`,.35)
   await snap('room')
   await page.click('.roomCode')
+  assert.ok((await readQr(page))?.endsWith('/#'+code),`${theme}: the QR code opens the room`)
   await page.click('.person [value=link]')
   assert.match(await page.locator('.person input').inputValue(),new RegExp(code))
   await snap('room-code')
