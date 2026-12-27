@@ -476,11 +476,13 @@ function finalBoard(){
   if(race.chaos)return chaosBoard(true)
   return race.order.map((c,i)=>`<div class="${rowClass(c.id)}"><b>${i+1}</b><em style="background:${colors[c.id]}"></em>${who(c.id)}<small>${status(c)}</small></div>`).join('')
 }
+// A chaos car's dash charge in whole percent, in steps of 2, as the panels and the dashboard show it.
+const chargeOf=(c:Car)=>Math.min(100,Math.floor(c.energy/rules.dashRules.cap*50)*2)
 // Chaos cars carry no racing skill: their skill bar is the dash charge.
 function skillBar(c:Car){
   if(!race.chaos)return skillStatus(c)
   if(isFinite(c.time) || !race.tuning.charge)return ''
-  const charge=Math.min(100,Math.floor(c.energy/rules.dashRules.cap*50)*2)
+  const charge=chargeOf(c)
   return `<small class="skill dash${charge>=100?' full':''}"><span>衝鋒充能</span><span>${charge>=100?'就緒':charge+'%'}</span><progress aria-label="衝鋒充能進度" max="100" value="${charge}"></progress></small>`
 }
 // One car as the panels show it: place, name and what it is up to, then its tires and its skill.
@@ -577,8 +579,7 @@ function dashboard(){
   if(race.chaos){
     skillText='無衝鋒'
     if(race.tuning.charge){
-      // The same value as the charge bar in the panels.
-      const charge=Math.min(100,Math.floor(c.energy/rules.dashRules.cap*50)*2)
+      const charge=chargeOf(c)
       skillRatio=charge/100
       skillTone=charge>=100?'gold':'warn'
       skillValue=charge>=100?'就緒':charge+'%'
