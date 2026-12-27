@@ -102,7 +102,3 @@ export function withDriver<C extends Driver>(car:C,driver:Driver):C{
   delete next.passengers
   return Object.assign(next,driver)
 }
-
-export function populateRiders(select:HTMLSelectElement,empty?:string){
-  select.replaceChildren(...(empty?[new Option(empty,'')]:[]),...Object.entries(riders).map(([id,name])=>new Option(name,id)))
-}

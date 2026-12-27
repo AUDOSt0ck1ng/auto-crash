@@ -36,22 +36,28 @@ const library=new Map<string,Owned>()
 export const animals=():readonly AnimalCard[]=>[...library.values()].map(({card})=>card)
 export const findAnimal=(id:string)=>library.get(id)?.card
 export const hasRider=(id:Rider)=>isBuiltIn(id)||library.has(id)
+// Names of animals deleted since the page opened: their seats still show them.
+const deleted=new Map<string,string>()
+export const knownName=(id:CustomRider)=>findAnimal(id)?.name??deleted.get(id)
 // names are what a car card remembers of animals this browser may not have.
 export function riderName(id:Rider,names?:Partial<Record<string,string>>){
   if(isBuiltIn(id))return riders[id]
   const card=findAnimal(id)
-  if(!card)return names?.[id]??id.slice('pet:'.length)
+  if(!card)return names?.[id]??deleted.get(id)??id.slice('pet:'.length)
   return card.revision>1?`${card.name}（第 ${card.revision} 版）`:card.name
 }
 export const animalThumbOf=(id:CustomRider)=>library.get(id)?.thumb
 
 const taken=()=>Error('已有同 ID 與版本的不同動物，未覆蓋原有收藏')
+// Throws when another animal has the same ID and revision.
+export function alreadyCollected(card:AnimalCard){
+  const own=findAnimal(riderOf(card))
+  if(own&&!sameAnimal(own,card))throw taken()
+  return !!own
+}
 export async function installAnimal(card:AnimalCard,persist=true):Promise<'added'|'owned'>{
-  const key=riderOf(card),own=findAnimal(key)
-  if(own){
-    if(sameAnimal(own,card))return 'owned'
-    throw taken()
-  }
+  if(alreadyCollected(card))return 'owned'
+  const key=riderOf(card)
   let found:Owned|undefined
   if(persist){
     let clash=false
@@ -68,6 +74,8 @@ export async function installAnimal(card:AnimalCard,persist=true):Promise<'added
 }
 export async function uninstallAnimal(id:CustomRider){
   await deleteAnimal(id)
+  const name=knownName(id)
+  if(name)deleted.set(id,name)
   library.delete(id)
 }
 export async function keepThumb(id:CustomRider,thumb:string){
@@ -78,6 +86,7 @@ export async function keepThumb(id:CustomRider,thumb:string){
 }
 export async function restoreAnimals(){
   library.clear()
+  deleted.clear()
   try{
     for(const {key,card:raw,thumb} of await readAnimals()){
       try{

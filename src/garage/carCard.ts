@@ -1,5 +1,5 @@
 import {isCustom,readDriver,ridersOf,type CustomRider,type Driver} from './riders.ts'
-import {findAnimal,hasRider,riderName,riderOf} from './animalCard.ts'
+import {hasRider,knownName,riderName} from './animalCard.ts'
 import {installed,skinRef,parseSkinCard,type SkinCard,type SkinRef} from './skinCard.ts'
 import {isStarter,modelLooks,starterId,type Model} from './looks.ts'
 import {defaultPaint} from './paint.ts'
@@ -60,8 +60,8 @@ export function carPaint(card:CarCard){
 export function nameAnimals(card:CarCard):CarCard{
   const names={...card.animalNames}
   for(const id of ridersOf(card)){
-    const animal=isCustom(id)&&findAnimal(id)
-    if(animal)names[riderOf(animal)]=animal.name
+    const name=isCustom(id)&&knownName(id)
+    if(name)names[id]=name
   }
   return Object.keys(names).length?{...card,animalNames:names}:card
 }

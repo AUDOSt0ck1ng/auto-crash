@@ -1,6 +1,6 @@
 import {applyPaint} from '../rendering/scene'
 import {hasRider,riderName} from './animalCard'
-import {readDriver,ridersOf,withDriver,type Driver} from './riders'
+import {readDriver,ridersOf,withDriver,type CustomRider,type Driver} from './riders'
 import {crewEditor} from './crewEditor'
 import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
@@ -60,7 +60,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     crewEditor(el('.cardCrew'),crew,findSkin(current().skin!)?.rider,next=>{
       crew=next
       applyPaint(0,withDriver(current(),crew))
-    })
+    },{uses:animalUses,names:animalNames})
   }
   const status=el('[role=status]')
   let entries:Entry[]=[],selected='',local=false,ready=false,busy=false
@@ -238,9 +238,15 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     el('.missingLook p').textContent='缺少造型「'+card.skin.name+'」，請匯入完整車輛卡或本機造型檔。'
     el('#baseOnly').textContent='改用起始造型並儲存'
   }
+  async function animalUses(id:CustomRider){
+    if(!ready)await ensureLoaded()
+    if(!ready)throw Error('無法讀取車輛卡')
+    return entries.filter(({card})=>ridersOf(card).includes(id)).length
+  }
   let loading:Promise<void>|undefined
   const ensureLoaded=()=>loading??=run(load).finally(()=>{loading=undefined})
   return {
+    animalUses,
     clearPreview,
     receive:async(data:CarCard)=>{
       if(!ready)await ensureLoaded()

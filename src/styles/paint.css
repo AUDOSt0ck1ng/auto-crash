@@ -257,22 +257,26 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 .seatReset{margin-top:6px;padding:4px 10px;font-size:13px}
 
 .crew{margin:4px 0 14px;font-size:14px}
-.palette :is(.seatEditor label,.crewAnimal){color:var(--muted)}
+.palette .seatEditor label{color:var(--muted)}
 #crewTitle{font-size:14px;line-height:1.8;color:var(--muted)}
-.palette .crew details{margin:0 0 8px;border:var(--btn-edge);border-radius:var(--radius-sm);background:var(--card);color:var(--text)}
-.palette .crew details[open]{border-color:var(--accent)}
-.crew summary{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 6px 4px 12px;list-style:none}
+.palette .crewMember{margin:0 0 8px;border:var(--btn-edge);border-radius:var(--radius-sm);background:var(--card);color:var(--text)}
+.palette .crewMember[open]{border-color:var(--accent)}
+.crew :is(summary,.crewRow){display:flex;align-items:center;gap:8px;min-height:46px;padding:2px 6px 2px 12px;list-style:none;--thumb-size:40px}
 .crew summary::-webkit-details-marker{display:none}
 .crew summary::after{content:'▾';order:1;color:var(--muted)}
 .crew details[open] summary::after{transform:rotate(180deg)}
-.crew summary b{color:var(--accent)}
-.crew summary span{flex:1;font-weight:700}
-.crew .crewRemove{order:2;padding:4px 10px;font-size:13px;color:var(--bad);background:none;border:0;box-shadow:none}
+.crew .crewMember b{color:var(--accent)}
+.crewName{flex:1;min-width:0;font-weight:700;overflow-wrap:anywhere}
+.crew .crewRemove{order:2;flex:none;padding:4px 10px;font-size:13px;color:var(--bad);background:none;border:0;box-shadow:none}
+.palette .crewMissing{border-color:var(--warn)}
+.crewMissing .crewName small{color:var(--warn);line-height:1.4}
+.crew .crewImport{flex:none;padding:5px 12px;font-size:13px}
+.crewMissing .animalError:not(:empty){margin:0;padding:0 12px 10px}
 .crewBody{padding:8px 12px 12px;border-top:1px solid var(--line)}
 .crewBody .seatEditor{margin:0}
-.crew .crewAnimal{display:flex;align-items:center;gap:10px;margin:0 0 6px;white-space:nowrap}
-.crew .crewAnimal select{flex:1;width:auto;min-width:0;margin:0}
-.crew .crewAdd{width:100%;margin:0}
+.crew .crewSwap{width:100%;margin:0 0 8px}
+.crew .crewAdd{width:100%;margin:0;border-style:dashed}
+.crew .crewAdd:disabled{opacity:.6;cursor:default}
 
 .turntable.comparing{container-type:inline-size}
 .comparing .stageControls{grid-template-columns:repeat(2,1fr);gap:6px}

@@ -1,7 +1,7 @@
 import {beforeEach,test} from 'node:test'
 import assert from 'node:assert/strict'
 import {IDBFactory,IDBObjectStore} from 'fake-indexeddb'
-import {animals,animalThumbOf,findAnimal,hasRider,installAnimal,keepThumb,parseAnimalCard,restoreAnimals,riderName,uninstallAnimal} from '../src/garage/animalCard.ts'
+import {animals,animalThumbOf,findAnimal,hasRider,installAnimal,keepThumb,knownName,parseAnimalCard,restoreAnimals,riderName,uninstallAnimal} from '../src/garage/animalCard.ts'
 
 const card=(fields={})=>parseAnimalCard({version:1,kind:'animal',id:'corgi',revision:1,name:'柯基',glb:'H4sI',...fields})
 const corgi='pet:corgi@1'
@@ -11,7 +11,7 @@ beforeEach(async()=>{
 })
 // Another tab, or a damaged record.
 async function write(record){
-  const request=indexedDB.open('auto-crash-animals')
+  const request=globalThis.indexedDB.open('auto-crash-animals')
   const db=await new Promise(resolve=>{request.onsuccess=()=>resolve(request.result)})
   const tx=db.transaction('animals','readwrite')
   tx.objectStore('animals').put(record)
@@ -76,4 +76,11 @@ test('an animal is called by its own name, the one its car remembers, or its ID'
   assert.equal(riderName(corgi,{[corgi]:'小短腿'}),'柯基')
   await installAnimal(card({revision:2}))
   assert.equal(riderName('pet:corgi@2'),'柯基（第 2 版）')
+})
+test('an animal just deleted is still called by its name',async()=>{
+  await installAnimal(card())
+  await uninstallAnimal(corgi)
+  assert.equal(riderName(corgi),'柯基')
+  assert.equal(knownName(corgi),'柯基')
+  assert.equal(knownName('pet:cat@1'),undefined)
 })

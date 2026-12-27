@@ -213,7 +213,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     crewEditor(el('#crew'),look,findSkin(look.skin!)?.rider,driver=>{
       draft=withDriver(paint(),driver)
       applyPaint(0,draft)
-    })
+    },{uses:cards.animalUses,names:previewCard?.animalNames})
   }
   select.onchange=()=>{
     draft=select.value?defaultPaint(fleetModel,select.value):undefined
