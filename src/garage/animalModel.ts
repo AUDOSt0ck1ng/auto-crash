@@ -2,7 +2,7 @@ import {Matrix4,Quaternion,Vector3} from 'three'
 import {parseAnimalCard,type AnimalCard} from './animalCard.ts'
 
 // Animals come from strangers, so the model is checked before anything loads it.
-const most={bytes:256*1024,triangles:5000,vertices:6000,nodes:32,reach:3}
+const most={bytes:256*1024,triangles:5000,vertices:6000,nodes:32,pieces:32,reach:3}
 const palette='Textures/colormap.png',extension='KHR_texture_transform'
 
 type Primitive={attributes:Record<string,number>,indices?:number,mode?:number,targets?:unknown}
@@ -60,9 +60,10 @@ function inspect(glb:Uint8Array){
       from+view.byteLength>bin.byteLength||offset+stride*(count-1)+size>view.byteLength)throw broken()
     return {count,at:(i:number)=>from+offset+stride*i,kind:accessor.componentType}
   }
-  let triangles=0,vertices=0
+  let triangles=0,vertices=0,pieces=0
   const point=new Vector3()
   function draw(primitive:Primitive,world:Matrix4){
+    if(++pieces>most.pieces)throw Error('動物模型最多由 32 個零件組成')
     if((primitive.mode??4)!==4||primitive.targets!==undefined)throw Error('動物模型只能由三角面組成')
     const {POSITION,...rest}=primitive.attributes
     const position=values(POSITION,'VEC3',[5126])
@@ -87,8 +88,9 @@ function inspect(glb:Uint8Array){
     }
   }
   const tree=()=>Error('動物模型的節點必須是單一根節點的樹，最多 32 個')
-  const scene=gltf.scenes[gltf.scene??0]
-  if(gltf.nodes.length>most.nodes||scene?.nodes?.length!==1)throw tree()
+  // The loader builds every scene, so the one checked here has to be the only one.
+  const scene=gltf.scenes[0]
+  if(gltf.scenes.length!==1||(gltf.scene??0)!==0||gltf.nodes.length>most.nodes||scene?.nodes?.length!==1)throw tree()
   const seen=new Set<number>()
   let hasBody=false
   function walk(index:number,parent:Matrix4){
@@ -99,9 +101,15 @@ function inspect(glb:Uint8Array){
     const local=node.matrix?new Matrix4().fromArray(node.matrix):new Matrix4().compose(new Vector3().fromArray(node.translation??[0,0,0]),
       new Quaternion().fromArray(node.rotation??[0,0,0,1]),new Vector3().fromArray(node.scale??[1,1,1]))
     const world=parent.clone().multiply(local)
+    // Animals sit on their body and swing around their tail, wherever those are anchored.
+    if(![world.elements[12],world.elements[13],world.elements[14],local.elements[13]].every(n=>Math.abs(n)<=most.reach))
+      throw Error('動物模型超出範圍，每軸須在 ±3 以內')
     if(node.mesh!==undefined)for(const primitive of gltf.meshes[node.mesh].primitives)draw(primitive,world)
     for(const child of node.children??[])walk(child,world)
   }
+  const root=gltf.nodes[scene.nodes[0]]
+  // The seat puts its own size and place on the root.
+  if(root&&(root.matrix||root.translation||root.rotation||root.scale))throw Error('動物模型的根節點不能縮放、移動或旋轉，請套用在 body 上')
   walk(scene.nodes[0],new Matrix4())
   if(!hasBody)throw Error('動物模型缺少名為 body 的節點')
 }

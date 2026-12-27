@@ -269,13 +269,18 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
       }finally{busy=false}
     },
     editing:()=>!form.hidden,
-    create:async(paint:Paint)=>{
+    // names are those of the car card the look comes from.
+    create:async(paint:Paint,names?:CarCard['animalNames'])=>{
       if(!ready)await ensureLoaded()
       if(!ready||busy||!form.hidden)throw Error('請先完成車輛卡操作')
-      begin({version:2,...readDriver(paint),name:findSkin(paint.skin!)!.name,model:paint.model,skin:carSkin(paint.model,paint.skin!)})
+      begin({version:2,...readDriver(paint),...(names&&{animalNames:names}),name:findSkin(paint.skin!)!.name,model:paint.model,skin:carSkin(paint.model,paint.skin!)})
       panel.querySelector<HTMLInputElement>('[name=name]')!.select()
     },
-    load:()=>{if(!ready)void ensureLoaded()},
+    // Animals and skins may have come or gone since the cards were drawn.
+    load:()=>{
+      if(ready)draw()
+      else void ensureLoaded()
+    },
     reset:()=>{selected='';edit(false);status.textContent='';draw()
       for(const button of panel.querySelectorAll<HTMLButtonElement>('.cardActions button:not(#importCar)'))button.hidden=true
     }

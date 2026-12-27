@@ -7,7 +7,8 @@ import {constants,setPriority} from 'node:os'
 import * as playwright from 'playwright-core'
 import {createServer} from 'vite'
 import {parseAnimalCard} from '../src/garage/animalCard.ts'
-import {animal} from './animalFixture.mjs'
+import {animal,editGlb,petBytes} from './animalFixture.mjs'
+import {packAnimal} from '../src/garage/animalModel.ts'
 import {skipTours} from './skipTours.mjs'
 
 const [kind='chromium',shots,only='']=process.argv.slice(2)
@@ -103,6 +104,7 @@ try{
     // What is already here is not kept twice.
     await add(page)
     await importHere(page,corgi)
+    await page.locator('.animalPreview').waitFor()
     assert.equal(await page.locator('.keep').isVisible(),false)
     await page.getByRole('button',{name:'上車',exact:true}).click()
     await gone(page)
@@ -161,6 +163,12 @@ try{
     await importHere(page,other,'other.json')
     await page.waitForFunction(()=>globalThis.document.querySelector('.animalGallery .animalError')?.textContent)
     assert.match(await error.textContent(),/同 ID/)
+    // Fine by the rules, but nothing the game can open: it must not be collected as an animal nobody ever sees.
+    const odd=await packAnimal(editGlb(petBytes(),j=>{j.meshes[0].primitives[0].material=99}),{id:'odd',revision:1,name:'怪',author:'',description:''})
+    await importHere(page,odd,'odd.json')
+    await page.waitForFunction(()=>globalThis.document.querySelector('.animalGallery .animalError')?.textContent.includes('odd.json'))
+    assert.match(await error.textContent(),/無法開啟/)
+    assert.equal(await page.locator('.animalPreview').count(),0)
     // A name is text, whatever is in it.
     await importHere(page,marked)
     assert.equal(await page.locator('.animalPreview h3').textContent(),'<b>壞</b>')
@@ -224,6 +232,7 @@ try{
     await choose(page,get,'{','x.json')
     await page.waitForFunction(()=>[...globalThis.document.querySelectorAll('.crewMissing .animalError')].some(e=>e.textContent.startsWith('無法匯入')))
     await choose(page,get,corgi)
+    await page.locator('.animalPreview').waitFor()
     assert.equal(await page.locator('.notThis').isVisible(),false)
     await page.getByRole('button',{name:'加入並上車'}).click()
     await gone(page)
@@ -244,6 +253,38 @@ try{
       assert.deepEqual(await seats(page),['狐狸','嗡嗡'])
       assert.equal(await size().inputValue(),'1.7')
     }else assert.fail('柯基 should be the last of the own animals')
+    await page.done()
+  })
+
+  await step('car cards follow the collection and keep the names',async()=>{
+    const page=await hangar(),shelf=page.locator('.carShelf button'),cardsTab=page.getByRole('button',{name:'車輛卡',exact:true})
+    await add(page)
+    await importHere(page,corgi)
+    await page.getByRole('button',{name:'加入並上車'}).click()
+    await gone(page)
+    await page.click('#equip')
+    await page.fill('[name=name]','短腿號')
+    await page.click('#storeCar')
+    await page.getByText('車輛卡已儲存').waitFor()
+    assert.doesNotMatch(await shelf.textContent(),/缺少/)
+    // Deleted next door, with the cards already loaded.
+    await page.getByRole('button',{name:'外觀造型'}).click()
+    await add(page)
+    await page.locator('.animalMore').click()
+    await page.locator('.animalMenu .delete').click()
+    await page.locator('.garageRemoval [value=remove]').click()
+    await page.waitForFunction(()=>!globalThis.document.querySelector('.ownAnimal'))
+    await page.locator('.animalGallery .close').click()
+    await cardsTab.click()
+    assert.match(await shelf.textContent(),/缺少動物「柯基」/)
+    // After a reload only the card knows the name. A new card made from it still does.
+    await page.reload()
+    await enter(page)
+    await cardsTab.click()
+    await shelf.click()
+    await page.click('#editPaint')
+    await page.click('#equip')
+    assert.deepEqual(await seats(page),['柯基這台電腦沒有這隻動物'])
     await page.done()
   })
 

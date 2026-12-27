@@ -65,6 +65,11 @@ test('the animals of other players come along and stay out of the own collection
   // A broken one only loses itself.
   assert.deepEqual(readLook({paint,animals:[{...pet(),glb:5},null,cat]},'jeep').animals,[cat])
   for(const odd of [undefined,'x',{},5])assert.deepEqual(readLook({paint,animals:odd},'jeep').animals,[])
+  // Nobody has more than four aboard, so a long list is not even read.
+  let read=0
+  const endless=new Proxy([],{get:(list,key)=>key==='length'?1000:typeof key==='string'&&/^\d+$/.test(key)?(read++,0):list[key],has:()=>true})
+  assert.deepEqual(readLook({paint,animals:endless,toJSON:()=>({})},'jeep').animals,[])
+  assert.ok(read<=4,`${read} read`)
   // The colour of the seat must not cost a car its animals.
   const coloured=inSeatColor(look,'#123456')
   assert.equal(coloured.paint.colors.body,'#123456')

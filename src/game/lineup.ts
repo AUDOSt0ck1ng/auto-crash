@@ -3,7 +3,7 @@ import {defaultPaint,parsePaint,type Model,type Paint} from '../garage/paint.ts'
 import {isStarter} from '../garage/looks.ts'
 import {parseSkinCard,type SkinCard} from '../garage/skinCard.ts'
 import {parseAnimalCard,riderOf,type AnimalCard} from '../garage/animalCard.ts'
-import {ridersOf} from '../garage/riders.ts'
+import {maxCrew,ridersOf} from '../garage/riders.ts'
 import type {RaceRecord} from '../history/history.ts'
 import {names} from './names.ts'
 
@@ -27,7 +27,7 @@ export const maxLook=400*1024
 // The animals that ride on the car, each once. Their models are checked when they are drawn.
 function readAnimals(raw:unknown,paint:Paint){
   const aboard=new Set<string>(ridersOf(paint)),found:AnimalCard[]=[]
-  for(const value of Array.isArray(raw)?raw:[]){
+  for(const value of Array.isArray(raw)?raw.slice(0,maxCrew):[]){
     try{
       const card=parseAnimalCard(value)
       if(aboard.delete(riderOf(card)))found.push(card)

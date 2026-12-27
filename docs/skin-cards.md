@@ -60,7 +60,7 @@
 {"version":1,"kind":"animal","id":"corgi","revision":1,"name":"柯基","author":"","description":"","sway":true,"glb":"<gzip 後的 GLB，base64>"}
 ```
 
-整張卡上限 80 KiB。模型解壓縮後上限 256 KiB、5,000 個三角面、6,000 個頂點、32 個節點，每軸在 ±3 以內。必須有名為 `body` 的節點，名為 `tail` 的節點會擺動。貼圖只能是遊戲內建的調色盤 `Textures/colormap.png`，不接受動畫、骨架或外部檔案。`sway` 選填，讓身體左右搖擺。
+整張卡上限 80 KiB。模型解壓縮後上限 256 KiB、5,000 個三角面、6,000 個頂點、32 個節點、32 個零件，每軸在 ±3 以內。只能有一個場景，根節點不能縮放、移動或旋轉。必須有名為 `body` 的節點，名為 `tail` 的節點會擺動。貼圖只能是遊戲內建的調色盤 `Textures/colormap.png`，不接受動畫、骨架或外部檔案。`sway` 選填，讓身體左右搖擺。
 
 車輛卡以 `"rider":"pet:corgi@1"` 記錄 ID 與版本，並在 `"animalNames":{"pet:corgi@1":"柯基"}` 記住名字。製作方式見 [create-pet Skill](../skills/create-pet/SKILL.md)。
 

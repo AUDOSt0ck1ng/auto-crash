@@ -34,11 +34,29 @@ test('a model can neither reach the network nor hang the game',()=>{
   rejects(j=>{j.cameras=[{}]},/相機/)
   rejects(j=>{j.accessors[0].sparse={}},/sparse/)
 })
+test('only the one scene that is checked is in the file',()=>{
+  // The loader builds every scene, and room for an accessor without data is made whatever its count.
+  rejects(j=>{
+    j.accessors.push({componentType:5126,type:'VEC3',count:1e9})
+    j.meshes.push({primitives:[{attributes:{POSITION:j.accessors.length-1}}]})
+    j.scenes.push({nodes:[j.nodes.push({mesh:j.meshes.length-1})-1]})
+  },/節點/)
+})
+test('the size on the car is the size that is checked',()=>{
+  // The seat replaces what the root does to the model.
+  for(const change of [{scale:[.001,.001,.001]},{translation:[0,1,0]},{rotation:[0,1,0,0]},{matrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}])
+    rejects(j=>{Object.assign(j.nodes[0],change)},/根節點/)
+  // Animals sit on their body and swing around their tail, so neither may be anchored far away.
+  rejects(j=>{
+    const far=j.nodes.push({name:'tail',translation:[0,0,900]})-1
+    j.nodes[0].children.push(far)
+  },/範圍/)
+})
 test('a model has a body, a sane size and data that is really there',()=>{
   rejects(j=>{body(j).name='torso'},/body/)
-  rejects(j=>{j.nodes[0].scale=[9,9,9]},/範圍/)
-  rejects(j=>{j.nodes[0].translation=[0,1e9,0]},/範圍/)
-  rejects(j=>{j.nodes[0].matrix=[9,0,0,0,0,9,0,0,0,0,9,0,0,0,0,1]},/範圍/)
+  rejects(j=>{body(j).scale=[9,9,9]},/範圍/)
+  rejects(j=>{body(j).translation=[0,1e9,0]},/範圍/)
+  rejects(j=>{delete body(j).translation;body(j).matrix=[9,0,0,0,0,9,0,0,0,0,9,0,0,0,0,1]},/範圍/)
   rejects(j=>{j.accessors[0].count=1e9},/資料/)
   rejects(j=>{j.bufferViews[0].byteLength=1e9},/資料/)
   rejects(j=>{j.accessors[0].bufferView=999},/資料/)
@@ -51,6 +69,12 @@ test('what is drawn counts, however few meshes there are',()=>{
     const {mesh}=body(j)
     for(let i=0;i<12;i++)body(j).children.push(j.nodes.push({name:'x'+i,mesh})-1)
   },/太複雜/)
+})
+test('many tiny pieces are refused, each costs a draw call',()=>{
+  rejects(j=>{
+    const {attributes}=j.meshes[0].primitives[0],small=j.accessors.push({...j.accessors[attributes.POSITION],count:3})-1
+    for(let i=0;i<40;i++)j.meshes[0].primitives.push({attributes:{POSITION:small}})
+  },/32 個零件/)
 })
 test('an index past the last vertex is refused',()=>{
   const bytes=petBytes(),file=Buffer.from(bytes),length=file.readUInt32LE(12),j=JSON.parse(file.subarray(20,20+length))

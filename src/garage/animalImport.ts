@@ -18,6 +18,9 @@ async function readFile(file:File){
   try{raw=JSON.parse(await file.text())}catch{throw Error('檔案內容不是 JSON。')}
   const card=parseAnimalCard(raw)
   await openAnimal(card)
+  // It can keep every rule and still not load, and nobody would ever see it on a car.
+  const {animalModel}=await import('../rendering/rider')
+  try{await animalModel(card)}catch(cause){throw Error('遊戲無法開啟這個動物模型。',{cause})}
   return {card,owned:alreadyCollected(card)}
 }
 

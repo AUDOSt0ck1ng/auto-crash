@@ -354,11 +354,11 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
   }
   equip.onclick=async()=>{
     if(tab===2){
-      const selected=paint()
+      const selected=paint(),names=previewCard?.animalNames
       previewCard=undefined
       tab=1
       show()
-      try{await cards.create(selected)}
+      try{await cards.create(selected,names)}
       catch(error){message.textContent=String(error)}
       return
     }
