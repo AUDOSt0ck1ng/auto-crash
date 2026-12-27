@@ -11,7 +11,7 @@ type Accessor={bufferView?:number,byteOffset?:number,componentType:number,count:
 type Gltf={
   asset?:{version?:string},scene?:number,scenes:{nodes:number[]}[],nodes:Node[],meshes:{primitives:Primitive[]}[],accessors:Accessor[],
   bufferViews:{buffer:number,byteOffset?:number,byteLength:number,byteStride?:number}[],buffers:{uri?:string,byteLength:number}[],
-  images?:{uri?:string}[],extensionsUsed?:string[],extensionsRequired?:string[],animations?:unknown[],skins?:unknown[],cameras?:unknown[]
+  images?:{uri?:string,bufferView?:number,mimeType?:string}[],extensionsUsed?:string[],extensionsRequired?:string[],animations?:unknown[],skins?:unknown[],cameras?:unknown[]
 }
 const componentBytes:Record<number,number>={5120:1,5121:1,5122:2,5123:2,5125:4,5126:4}
 const parts:Record<string,number>={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}
@@ -36,13 +36,39 @@ function checkExtensions(value:unknown){
   }
 }
 
+// One optional static PNG. Bound its decoded dimensions before handing it to the browser.
+function checkImages(gltf:Gltf,bin:DataView){
+  const images=gltf.images
+  const bad=()=>Error('動物貼圖限內建調色盤及一張內嵌 PNG（最大 512 × 512）')
+  if(!Array.isArray(images)||images.length<1||images.length>2||images[0]?.uri!==palette||images[0].bufferView!==undefined)throw bad()
+  if(images.length===1)return
+  const image=images[1]
+  if(image?.uri!==undefined||image?.mimeType!=='image/png'||!whole(image.bufferView,gltf.bufferViews.length))throw bad()
+  const view=gltf.bufferViews[image.bufferView!],start=view.byteOffset??0,end=start+view.byteLength
+  if(view.buffer!==0||!whole(start)||!whole(view.byteLength)||end>bin.byteLength||view.byteLength<45||
+    bin.getUint32(start)!==0x89504e47||bin.getUint32(start+4)!==0x0d0a1a0a||
+    bin.getUint32(start+8)!==13||bin.getUint32(start+12)!==0x49484452)throw bad()
+  for(const offset of [16,20]){
+    const size=bin.getUint32(start+offset)
+    if(!size||size>512)throw bad()
+  }
+  let pixels=false
+  for(let at=start+33;at+12<=end;){
+    const length=bin.getUint32(at),kind=bin.getUint32(at+4)
+    at+=12+length
+    if(kind===0x49454e44&&length===0&&at===end&&pixels)return
+    if(kind===0x49444154)pixels=true
+    else if(kind!==0x504c5445&&kind!==0x74524e53&&kind!==0x70485973)throw bad()
+  }
+  throw bad()
+}
+
 function inspect(glb:Uint8Array){
   if(glb.length>most.bytes)throw Error('動物模型解壓縮後上限為 256 KB')
   const [gltf,bin]=chunks(glb)
   if([...gltf.extensionsUsed??[],...gltf.extensionsRequired??[]].some(name=>name!==extension))throw Error('動物模型使用了不支援的擴充功能')
   checkExtensions(gltf)
-  if(gltf.images?.length!==1||Object.keys(gltf.images[0]).includes('bufferView')||gltf.images[0].uri!==palette)
-    throw Error('動物模型的貼圖只能使用內建調色盤 '+palette)
+  checkImages(gltf,bin)
   if(gltf.buffers?.length!==1||gltf.buffers[0].uri!==undefined||gltf.buffers[0].byteLength>bin.byteLength)throw Error('動物模型的資料必須內嵌在檔案裡')
   if(gltf.animations?.length)throw Error('動物模型不能包含動畫')
   if(gltf.skins?.length)throw Error('動物模型不能包含骨架')

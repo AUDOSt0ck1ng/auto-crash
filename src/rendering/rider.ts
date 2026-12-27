@@ -1,5 +1,6 @@
+import {riderSways} from '../garage/riderSway'
 import * as T from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js'
 import {openAnimal} from '../garage/animalModel'
 import type {AnimalCard} from '../garage/animalCard'
 import {isBuiltIn,type BuiltInRider,type Passenger,type Rider,type Seat} from '../garage/riders'
@@ -28,9 +29,13 @@ let palette:T.Source|undefined
 function texturesOf(material:T.Material){
   return Object.values(material).filter((value):value is T.Texture=>value instanceof T.Texture)
 }
-function sharePalette(group:T.Group){
-  group.traverse(o=>{
-    if(o instanceof T.Mesh)for(const texture of texturesOf(o.material))texture.source=palette??=texture.source
+function sharePalette({scene,parser}:GLTF){
+  scene.traverse(o=>{
+    if(!(o instanceof T.Mesh))return
+    for(const texture of texturesOf(o.material)){
+      const index=parser.associations.get(texture)?.textures
+      if(index!==undefined&&parser.json.textures[index].source===0)texture.source=palette??=texture.source
+    }
   })
 }
 // Takes a model off every graphics card it was drawn with. One still in use is sent there again.
@@ -47,10 +52,9 @@ function remember(card:AnimalCard){
   let entry=custom.get(card.glb)
   custom.delete(card.glb)
   if(!entry){
-    // The only picture a checked model may name is the palette beside the built-in animals.
-    const model=openAnimal(card).then(glb=>loader.parseAsync(glb.buffer,pets)).then(({scene})=>{
-      sharePalette(scene)
-      return scene
+    const model=openAnimal(card).then(glb=>loader.parseAsync(glb.buffer,pets)).then(gltf=>{
+      sharePalette(gltf)
+      return gltf.scene
     })
     const made=entry={model,shown:0}
     model.catch(()=>{if(custom.get(card.glb)===made)custom.delete(card.glb)})
@@ -78,9 +82,6 @@ function hold(card:AnimalCard){
   }}
 }
 
-// Animals that rock from side to side, even while the car stands still.
-const swayers=new Set<Rider>(['malayan-night-heron'])
-
 function pose(root:T.Group,seat:Seat){
   root.position.fromArray(seat.position)
   root.scale.setScalar(seat.scale)
@@ -97,7 +98,7 @@ function pose(root:T.Group,seat:Seat){
 
 function driver(parent:T.Group){
   let selected:Rider|undefined,anchor:Seat|undefined,card:AnimalCard|undefined,model:T.Group|undefined
-  let tail:T.Object3D|undefined,base=0,swaying:T.Object3D|undefined,held:ReturnType<typeof hold>|undefined
+  let tail:T.Object3D|undefined,base=0,restZ=0,swaying:T.Object3D|undefined,held:ReturnType<typeof hold>|undefined
   function set(seat?:Seat,id?:Rider,animalCard?:AnimalCard){
     if(selected===id&&seat===anchor&&card?.glb===animalCard?.glb&&card?.sway===animalCard?.sway){
       if(model&&seat){
@@ -125,7 +126,8 @@ function driver(parent:T.Group){
       model=clone
       tail=model.getObjectByName('tail')
       base=tail?.rotation.y??0
-      swaying=swayers.has(id!)||animalCard?.sway?model.getObjectByName('body'):undefined
+      swaying=model.getObjectByName('body')
+      restZ=swaying?.rotation.z??0
       parent.add(model)
     }
     source.then(mount).catch(error=>{
@@ -139,7 +141,10 @@ function driver(parent:T.Group){
     model.rotation.set(-pitch*.45,0,lean*.65)
     if(tail)tail.rotation.y=base+.18*Math.sin(distance*1.4)
     // Time keeps it rocking while parked, distance makes it faster with speed. No time, no rocking.
-    if(swaying)swaying.rotation.z=time===undefined?0:.1*Math.sin(time*2.6+distance*.4)
+    if(swaying&&selected){
+      const rock=time!==undefined&&riderSways(selected,card?.sway)
+      swaying.rotation.z=restZ+(rock ? .1*Math.sin(time*2.6+distance*.4) : 0)
+    }
   }
   return {set,move,get model(){return model}}
 }

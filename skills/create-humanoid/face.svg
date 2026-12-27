@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+  <radialGradient id="skin"><stop stop-color="#fff1dd"/><stop offset=".68" stop-color="#ffd7c4"/><stop offset="1" stop-color="#bc7461"/></radialGradient>
+  <linearGradient id="hair" x2="0" y2="1"><stop stop-color="#251727"/><stop offset=".36" stop-color="#794044"/><stop offset=".75" stop-color="#492332"/><stop offset="1" stop-color="#281624"/></linearGradient>
+  <radialGradient id="blush"><stop stop-color="#fc8984"/><stop offset="1" stop-color="#ff8988" stop-opacity="0"/></radialGradient>
+  <g id="eye">
+    <ellipse cx="153" cy="366" rx="54" ry="32" fill="url(#blush)"/>
+    <path d="M157 239Q175 218 201 229" fill="none" stroke="#6b3231" stroke-width="7" stroke-linecap="round"/>
+    <path d="M135 319Q168 254 208 316Q169 285 135 319" fill="#351d2c"/>
+    <path d="M139 310l-9-10 15 5" fill="#351d2c"/>
+    <path d="M144 361l-4 12m19-12-4 12m19-12-4 12" stroke="#e66e67" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</defs>
+<rect width="512" height="512" fill="url(#skin)"/>
+<use href="#eye"/><use href="#eye" transform="translate(512 0) scale(-1 1)"/>
+<g id="smile">
+  <path d="M218 365Q256 383 294 365Q286 429 256 429T218 365" fill="#762e38" stroke="#50202a" stroke-width="5"/>
+  <path d="M232 401Q256 384 280 401Q256 452 232 401" fill="#fd8c81"/>
+</g>
+<path fill="url(#hair)" d="M0 0H512V512H352Q430 393 382 177Q296 155 250 98Q235 165 137 213L161 165Q91 244 139 423L94 389L122 512H0Z"/>
+<path fill="#ae6261" d="M124 139Q197 106 216 58Q207 113 124 139M264 68Q312 113 369 125Q323 129 264 68"/>
+</svg>

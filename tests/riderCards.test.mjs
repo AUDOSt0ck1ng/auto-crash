@@ -7,6 +7,7 @@ import {packAnimal} from '../src/garage/animalModel.ts'
 
 const server=await createServer({configFile:false,server:{middlewareMode:true},appType:'custom',logLevel:'error'})
 after(()=>server.close())
+const {setRiderSway}=await server.ssrLoadModule('/src/garage/riderSway.ts')
 const {crew,animalModel}=await server.ssrLoadModule('/src/rendering/rider.ts')
 // Node has no pictures, and no server for the built-in animals.
 const pictures=[]
@@ -35,6 +36,21 @@ test('only a card that says so rocks from side to side',async()=>{
   await settled()
   riders.move(1,0,0,true,1)
   assert.notEqual(parent.getObjectByName('body').rotation.z,0)
+})
+test('toggle sway on a mounted rider and respect reduced motion',async()=>{
+  const parent=new T.Group(),riders=crew(parent)
+  const id='pet:toggle@1'
+  riders.set([{rider:id,seat,animal:await animal({id:'toggle',sway:true})}])
+  await settled()
+  const body=parent.getObjectByName('body')
+  setRiderSway(id,false)
+  riders.move(1,0,0,true,1)
+  assert.equal(body.rotation.z,0)
+  setRiderSway(id,true)
+  riders.move(1,0,0,true,1)
+  assert.notEqual(body.rotation.z,0)
+  riders.move(1,0,0,true)
+  assert.equal(body.rotation.z,0)
 })
 test('the last choice wins, however the models arrive',async()=>{
   const parent=new T.Group(),riders=crew(parent),card=await animal(),cat=await animal({id:'cat'},'cat')
