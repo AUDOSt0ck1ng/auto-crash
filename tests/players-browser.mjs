@@ -71,7 +71,7 @@ async function play({theme,size,mode,seat}){
   await page.goto(url+'?players='+seat)
   await page.waitForSelector('.cards button')
   if(mode==='chaos'){
-    await page.click('#team')
+    await page.click('#editRace')
     await page.click('[data-mode=chaos]')
     await page.click('#done')
   }
@@ -152,7 +152,7 @@ try{
   // One load first, so the server has everything ready before the pages ask for it at once.
   const first=await browser.newPage()
   await first.goto(url)
-  await first.waitForSelector('#goAlone')
+  await first.waitForSelector('#goPlay')
   await first.close()
   // One after the other, so the computer stays free for other work.
   for(const one of chosen)await play(one)

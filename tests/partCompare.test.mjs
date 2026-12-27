@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {compareCar,comparisonHtml,noSkillBonus} from '../src/garage/partCompare.ts'
+import {compareCar,noSkillBonus,statsHtml} from '../src/garage/partCompare.ts'
 import {models,parts,resolveCar,rollPart,turbo} from '../src/game/vehicles.ts'
 import {solo,equipmentSeed} from '../src/game/race.ts'
 import {chaosConfig} from '../src/game/chaos.ts'
@@ -48,11 +48,15 @@ test('changes are marked better or worse, and the text shows before, after and p
   assert.equal(rows.wear.change,'better')
   assert.equal(rows.wear.text,'100% → 68%（−32%）')
   assert.equal(rows.lanePenalty.text,`${formatLoss(.02)} → ${formatLoss(.02)}（±0%）`)
-  const html=comparisonHtml(compareCar(car),true)
+  const html=statsHtml(compareCar(car),true,true)
   assert.match(html,/class="better"/)
   assert.match(html,/class="worse"/)
   assert.match(html,/無技能加成/)
-  assert.doesNotMatch(comparisonHtml(compareCar(car),false),/無技能加成/)
+  assert.doesNotMatch(statsHtml(compareCar(car),true,false),/無技能加成/)
+  // Before a part is chosen: the bare numbers and nothing about the part.
+  assert.doesNotMatch(statsHtml(compareCar(car),false,true),/→|better|worse|無技能加成/)
+  // The panel keeps its height whichever part is shown.
+  for(let part=0;part<parts.length;part++)assert.equal(statsHtml(compareCar({...car,part}),true,true).match(/<div/g).length,7)
 })
 
 test('a duck loses nothing to side scrapes, before or after',()=>{
@@ -69,8 +73,8 @@ test('the turbo shows what it does out of a bend, and for how long',()=>{
   assert.equal(rows.boostPower.change,'better')
   assert.equal(rows.boostTop.pct,turbo.topPct)
   assert.equal(rows.top.change,'same')
-  assert.ok(comparisonHtml(list,true).includes(`出彎後 ${turbo.seconds} 秒`))
-  assert.doesNotMatch(comparisonHtml(compareCar({...car,part:0}),true),/出彎/)
+  assert.ok(statsHtml(list,true,true).includes(`出彎後 ${turbo.seconds} 秒`))
+  assert.doesNotMatch(statsHtml(compareCar({...car,part:0}),true,true),/出彎/)
 })
 
 test('the no-skill note follows the race config',()=>{

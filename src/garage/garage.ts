@@ -1,21 +1,16 @@
 import {cityIds,cityTracks,type TrackId} from '../game/cityTracks'
 import {currentTrack} from '../game/track'
 import {Race,draw,solo,equipmentSeed,hz,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
-import {duckDashRegen} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
 import {changedTuning,chaosCars,chaosConfig,chaosTracks,rollCount} from '../game/chaos'
 import {loadTuning,settingsPanel} from './chaosSettings.ts'
 import {colors,applyPaint,loadTrack} from '../rendering/scene'
-import {playerLook,playerSkin,setPlayerSkin} from './paintEditor'
+import {playerLook} from './paintEditor'
 import {modelIds} from '../game/modelIds'
-import {formatLoss,modelCatalog,skinsFor} from './looks'
-import {rollPart,growthRules} from '../game/vehicles'
-import {soundButton} from '../audio/sound'
-import {themes,theme,setTheme,type Theme} from '../ui/theme'
-import {speedBlurRow,wireSpeedBlur} from '../ui/speedBlur'
-import {debugRow,wireDebug} from '../ui/debugSetting'
-import {impactFx,setImpactFx} from '../ui/impactSetting'
-import {main,ui,closeMenu,toggleMenu} from '../ui/chrome'
+import {modelCatalog} from './looks'
+import {rollPart} from '../game/vehicles'
+import {main,ui,closeMenu} from '../ui/chrome'
+import {openDialog} from '../ui/dialog'
 import {names} from '../game/lineup'
 import type {StartRace} from '../game/raceController'
 import {casterMenu,casterDialog} from '../commentary/casterDialog'
@@ -25,7 +20,8 @@ import {openHangar,replayHangarTour} from './hangar'
 import {garageTour} from './tours'
 import {playTour,seen} from '../ui/tour'
 import {partCards,partText} from './partCards'
-import {compareCar,comparisonHtml,noSkillBonus} from './partCompare'
+import {noSkillBonus} from './partCompare'
+import {carNumbers,modelNameHtml,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml,skillOptions} from './readyScreen'
 import {showDraw} from './drawDialog'
 import {playWithFriends} from '../room/session'
 import type {RoomCar,Settings} from '../room/protocol'
@@ -74,74 +70,81 @@ export function keepCar({model,skill}:RoomCar){
   skills[0]=skill
 }
 let race:Race
-// The part offer on screen, and which card the comparison follows: hover, then focus, then the pick.
-let offer:{seed:number,offers:readonly number[]}|undefined
-const shown:{hover?:number,focus?:number,pick?:number}={}
-function showCompare(){
-  const box=main.querySelector<HTMLElement>('#partCompare')
-  if(!box)return
-  const slot=shown.hover??shown.focus??shown.pick
-  const config=offer && slot!==undefined?configured(offer.seed,offer.offers[slot]):undefined
-  box.hidden=!config
-  box.innerHTML=config?comparisonHtml(compareCar(config.cars[0]),noSkillBonus(config)):''
+// The part offer on screen and the picked card.
+let offer:{seed:number,offers:readonly number[],pick?:number}|undefined
+let numbers:ReturnType<typeof carNumbers>|undefined
+const skillNames={warp:'亞空間跳躍',dash:'暴走衝鋒'}
+// A click on a computer's car sets what it drives.
+function rivalDialog(i:number){
+  const dialog=openDialog('person','電腦車手',`<strong>${names[i]}</strong>
+    <label>車款<select class="model">${modelIds.map(key=>`<option value="${key}">${modelCatalog[key].spec.name}</option>`).join('')}</select></label>
+    <label>奇蹟技能<select class="ability">${skillOptions}</select></label>
+    <button class="go">完成</button>`)
+  const [model,skill]=dialog.querySelectorAll('select')
+  model.value=carModels[i]
+  skill.value=skills[i]??''
+  model.onchange=()=>{
+    carModels[i]=modelIds[model.selectedIndex]
+    updateGrid()
+  }
+  skill.onchange=()=>{
+    skills[i]=choices[skill.selectedIndex]
+    updateGrid()
+  }
+  dialog.querySelector('button')!.onclick=()=>dialog.close()
 }
-function carPickers(){
-  const picker=main.querySelector('#skills')!
-  picker.replaceChildren(...names.slice(0,carCount).map((name,i)=>{
-    const label=document.createElement('div')
-    label.innerHTML=`<span><em style="background:${colors[i]}"></em>${name}${i?'':' (你)'}</span>
-      <select class="model" aria-label="${name}的車款">
-        ${modelIds.map(key=>`<option value="${key}">${modelCatalog[key].spec.name}</option>`).join('')}
-      </select>
-      <select class="ability" aria-label="${name}的技能">
-        <option value="">無技能</option><option value="warp">亞空間跳躍</option><option value="dash">暴走衝鋒</option>
-      </select>`
-    const [model,select]=label.querySelectorAll('select')
-    model.value=carModels[i]
-    model.onchange=()=>{
-      carModels[i]=modelIds[model.selectedIndex]
-      updateGrid()
-    }
-    select.value=skills[i]??''
-    select.onchange=()=>{
-      skills[i]=choices[select.selectedIndex]
-      showCompare()
-    }
-    return label
-  }))
+function showRoster(){
+  const seat=(i:number)=>{
+    const name=modelCatalog[carModels[i]].spec.name
+    if(!i)return seatHtml({color:colors[0],name:names[0],note:name,state:'',own:true})
+    return seatHtml({color:colors[i],name:names[i],note:[name,skills[i]?skillNames[skills[i]]:'無技能'].join('・'),state:'<span class="state">電腦</span>',
+      computer:true,click:'選車款和技能',data:`data-rival="${i}"`})
+  }
+  // Chaos mode deals the teams and the other cars at the draw.
+  const roster=main.querySelector('.roster')!
+  roster.className='roster field'
+  roster.innerHTML=rosterHead+seatGroup('上場',chaos?
+    seat(0)+seatHtml({color:'var(--muted)',name:`其餘 ${chaosCars-1} 台`,note:'車款與分隊開賽時抽籤決定',state:'<span class="state">電腦</span>',computer:true}):
+    Array.from({length:carCount},(_,i)=>seat(i)).join(''))
+}
+function openGarageHangar(){
+  openHangar(carModels[0],model=>{
+    carModels[0]=model
+    updateGrid()
+    updateParts()
+  },true)
 }
 function updateGrid(){
   applyPaint(0,playerLook(carModels[0]))
-  // Only skins of this model are offered; the picker hides while the model has none.
-  const choices=skinsFor(carModels[0]),worn=playerSkin(carModels[0])
-  const pick=main.querySelector<HTMLElement>('.skinPick')!,select=pick.querySelector('select')!
-  pick.hidden=!choices.length
-  select.replaceChildren(...choices.map(skin=>new Option(skin.name,skin.id)))
-  select.value=worn
-  const marker=main.querySelector<HTMLElement>('#skills em')
-  if(marker)marker.style.background=colors[0]
   race.cars.forEach(c=>{c.model=carModels[c.id]})
-  const place=track?cityTracks[track].name:currentTrack.name
-  main.querySelector('#team')!.innerHTML=`<small>比賽設定</small><span>${chaos?'惡搞':'競速'} · ${place}<i class="sep"> · </i></span><span>${chaos?chaosCars:carCount} 台 · ${lapCount} 圈${chaos && changedTuning(tuning)?' · 自訂':''}</span>`
+  main.querySelector('#modelName')!.innerHTML=modelNameHtml(carModels[0],colors[0])
+  const more=main.querySelector<HTMLElement>('.rideMore')!
+  if(more.dataset.chaos!==String(chaos)){
+    more.dataset.chaos=String(chaos)
+    more.innerHTML=rideMoreHtml(!chaos)
+    more.querySelector<HTMLButtonElement>('#paint')!.onclick=openGarageHangar
+  }
+  const skill=more.querySelector('select')
+  if(skill){
+    skill.value=skills[0]??''
+    skill.onchange=()=>{
+      skills[0]=choices[skill.selectedIndex]
+      updateGrid()
+    }
+  }
+  main.querySelector('.raceInfo')!.innerHTML=raceInfoHtml({track:track?cityTracks[track].name:currentTrack.name,chaos,cars:carCount,laps:lapCount,
+    custom:chaos && !!changedTuning(tuning),editable:true})
+  main.querySelector<HTMLButtonElement>('#editRace')!.onclick=()=>main.querySelector<HTMLDialogElement>('dialog.soloSettings')!.showModal()
+  showRoster()
   showChaos()
-  const {spec,ratios}=modelCatalog[carModels[0]]
-  main.querySelector('#modelName')!.innerHTML=`<em style="background:${colors[0]}"></em><strong>${names[0]}</strong><small>${spec.name}</small>`
-  const stat=(label:string,value:number,ratio:number)=>`<div class="stat"><small>${label}</small><span class="bar"><span style="width:${Math.round(ratio*100)}%"></span></span><span class="value">${value.toFixed(1)}</span></div>`
-  main.querySelector('#modelStats')!.innerHTML=stat('極速',spec.top*3.6,ratios.top)+stat('彎速',spec.turn*3.6,ratios.turn)
-  const num=(label:string,value:string)=>`<div><small>${label}</small><span class="value">${value}</span></div>`
-  main.querySelector('#modelNums')!.innerHTML=num('極速',(spec.top*3.6).toFixed(1))+num('彎速',(spec.turn*3.6).toFixed(1))+
-    num('變道損失',formatLoss(spec.lanePenalty))+num('側擦損失',formatLoss(spec.sideLoss))
-  main.querySelector('#modelMore')!.innerHTML=`<small>速度單位 km/h</small>
-    <small>變道損失 ${formatLoss(spec.lanePenalty)} · 側擦損失 ${formatLoss(spec.sideLoss)}</small>
-    <small>馬力 ${spec.power} · 重量 ${spec.mass}${carModels[0]==='duck'?'（洩氣時降至 '+spec.mass*.7+'）· 氣飽飽：滿氣動力 +3%，85% 時 +2%，70% 時 +1%，55% 以下無加成且不能發動技能。暴走衝鋒每秒回充 '+duckDashRegen+' 點，衝刺不額外耗胎':''}${carModels[0]==='growth'?` · 長 ${growthRules.box.length} m、寬 ${growthRules.box.width} m · 依賽程進度提升極速、動力及抗撞能力`:''}${spec.awd?' · 四驅：不主動甩尾，較難打滑、恢復較快':''}</small>`
   main.querySelectorAll('#gridSize button').forEach((button,i)=>{
     button.setAttribute('aria-pressed',String(i+1===carCount))
   })
-  showCompare()
+  numbers?.draw()
 }
 // Parts of the garage that differ between racing and chaos mode.
 function showChaos(){
-  for(const selector of ['#gridSize','#shuffleCars','.columns','#skills'])main.querySelector<HTMLElement>(selector)!.hidden=chaos
+  for(const selector of ['#gridSize','.rivals'])main.querySelector<HTMLElement>(selector)!.hidden=chaos
   for(const selector of ['.chaosNote','.advanced'])main.querySelector<HTMLElement>(selector)!.hidden=!chaos
   const circuit=track??'forest',seconds=lapCount*chaosTracks[circuit].seconds,rolls=rollCount(lapCount,tuning.every,circuit)
   main.querySelector('.lapTime')!.textContent=chaos?`約 ${Math.floor(seconds/60)?Math.floor(seconds/60)+' 分 ':''}${seconds%60?seconds%60+' 秒':''}`.trim()+`・約擲 ${rolls} 次骰子`:''
@@ -156,7 +159,6 @@ function showChaos(){
 let updateParts=()=>{}
 export function switchModel(step:number){
   carModels[0]=modelIds[(modelIds.indexOf(carModels[0])+step+modelIds.length)%modelIds.length]
-  carPickers()
   updateGrid()
   updateParts()
 }
@@ -178,50 +180,16 @@ export function cruise(dt:number,race:Race,preview?:TrackId){
 export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   race=preview
   cruise(0,race,trackPreview)
-  main.innerHTML=`<div class="garage">
-  <div class="topbar">
-    <header class="brand"><i aria-hidden="true"></i><span class="title">AUTO CRASH</span><small>全自動肇事</small></header>
-    <div class="menu">
-      <button id="menuButton" aria-label="選單" aria-expanded="false" aria-controls="menuList">${ui.menu}</button>
-      <div id="menuList" hidden>
-        <section class="menuGroup" aria-labelledby="menuSettings"><small class="menuHead" id="menuSettings">設定</small>
-          <div class="toggleRow" id="soundRow"><small>聲音</small></div>
-          <div class="toggleRow impactToggle"><small>撞擊特效</small><button id="impactToggle" aria-pressed="${impactFx}" aria-label="撞擊特效開關">${impactFx?'開':'關'}</button></div>
-          ${speedBlurRow()}
-          <div class="toggleRow broadcast"><small>實況轉播</small><button id="casterOpen" class="rowTool" aria-haspopup="dialog" aria-label="實況轉播設定" title="實況轉播設定">${ui.gear}</button><button id="casterToggle" aria-pressed="false" aria-label="實況轉播開關">關</button></div>
-          <div class="themes" role="group" aria-label="介面風格"><small>介面風格</small>
-            <span class="segments">${themes.map(t=>`<button data-pick="${t.id}" aria-pressed="${t.id===theme}">${t.name}</button>`).join('')}</span>
-          </div>
-          ${debugRow()}
-        </section>
-        <section class="menuGroup" aria-labelledby="menuTools"><small class="menuHead" id="menuTools">功能</small>
-          <button id="preview">${ui.camera}預覽鏡頭</button>
-          <button id="records" aria-haspopup="dialog">${ui.clock}比賽紀錄</button>
-          <button id="tour" aria-haspopup="dialog">${ui.eye}導覽</button>
-          <button id="about" aria-haspopup="dialog">${ui.info}關於遊戲</button>
-        </section>
-      </div>
-    </div>
-  </div>
-  <div class="dock">
-    <div class="dockRow">
-      <div id="carCard">
-        <div class="carHead"><button aria-label="上一款車">${ui.prev}</button><div id="modelName" aria-live="polite"></div><button aria-label="下一款車">${ui.next}</button></div>
-        <div id="modelStats"></div>
-        <div id="modelNums"></div>
-        <label class="skinPick" hidden>造型<select id="skin"></select></label>
-        <details><summary>詳細數據</summary><div id="modelMore"></div></details>
-        <button id="paint" aria-haspopup="dialog" title="格納庫">${ui.wrench}<span>格納庫</span></button>
-      </div>
-      <div id="partCompare" aria-live="polite" hidden></div>
-    </div>
-    <section class="tray"><div class="label"><strong>選擇一個零件</strong><button id="refresh">${ui.refresh}免費刷新</button></div>
-    <div class="cards"></div>
-    <div class="actions"><button id="team" aria-haspopup="dialog"></button>
-    <button id="friends" aria-haspopup="dialog">${ui.friends}和朋友一起玩</button>
-    <button class="go" disabled>開始比賽${ui.go}</button></div></section>
-  </div></div>
-  <dialog aria-labelledby="teamTitle">
+  numbers=offer=undefined
+  readyPage({
+    bar:`<button id="friends" aria-haspopup="dialog">${ui.friends}和朋友一起玩</button>`,
+    settings:`<div class="toggleRow broadcast"><small>實況轉播</small><button id="casterOpen" class="rowTool" aria-haspopup="dialog" aria-label="實況轉播設定" title="實況轉播設定">${ui.gear}</button><button id="casterToggle" aria-pressed="false" aria-label="實況轉播開關">關</button></div>`,
+    tools:`<button id="preview">${ui.camera}預覽鏡頭</button><button id="tour" aria-haspopup="dialog">${ui.eye}導覽</button>`,
+    model:switchModel,records:()=>historyDialog(start),grid:()=>false
+  })
+  main.querySelector('.label strong')!.textContent='改你的車'
+  main.querySelector('#refresh')!.innerHTML=ui.refresh+'免費刷新'
+  main.insertAdjacentHTML('beforeend',`<dialog class="soloSettings" aria-labelledby="teamTitle">
   <strong id="teamTitle">比賽設定</strong>
   <div class="trackChoices" role="group" aria-label="選擇模式">
     <span>${ui.go}模式</span>
@@ -243,30 +211,14 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   <p class="lapHint" role="status" hidden><span></span> <button></button></p>
   <p class="chaosNote" hidden>${chaosCars} 台 · 4v4，隊友與對手隨機</p>
   <details class="advanced" hidden></details>
-  <button id="shuffleCars" title="隨機分配每台車的車款與技能">${ui.refresh}隨機車款與技能</button>
-  <div class="columns"><small>車輛</small><small>型號</small><small>奇蹟技能</small></div>
-  <div id="skills" role="group" aria-label="各車款與技能"></div>
+  <div class="rivals"><p class="rivalNote">點名單上的電腦車，可以個別指定</p>
+    <button id="shuffleCars" title="隨機分配每台車的車款與技能">${ui.refresh}隨機車款與技能</button>
+  </div>
   <button id="done" class="go">完成</button></dialog>
   <dialog class="notice" aria-labelledby="noticeText"><strong id="noticeText"></strong>
-  <button class="go">好啦</button></dialog>
-  <dialog class="aboutGame" aria-labelledby="aboutTitle">
-  <strong id="aboutTitle">AUTO CRASH 全自動肇事</strong>
-  <p>選好車、裝上零件，接下來就交給 AI 自己開、自己撞，還有 AI 實況幫你轉播。</p>
-  <p><a href="https://github.com/AUDOSt0ck1ng/auto-crash" target="_blank" rel="noopener noreferrer">https://github.com/AUDOSt0ck1ng/auto-crash</a></p>
-  <p>喜歡的話幫忙點個 ⭐ Star！</p>
-  <button class="go">關閉</button></dialog>`
+  <button class="go">好啦</button></dialog>`)
   const go=main.querySelector<HTMLButtonElement>('.actions .go')!
-  main.querySelector<HTMLButtonElement>('#paint')!.onclick=()=>openHangar(carModels[0],model=>{
-    carModels[0]=model
-    carPickers()
-    updateGrid()
-  },true)
-  main.querySelector<HTMLSelectElement>('#skin')!.onchange=e=>{
-    const value=(e.target as HTMLSelectElement).value
-    setPlayerSkin(carModels[0],value)
-    updateGrid()
-  }
-  const dialog=main.querySelector('dialog')!
+  const dialog=main.querySelector<HTMLDialogElement>('dialog.soloSettings')!
   const noticeBox=main.querySelector<HTMLDialogElement>('dialog.notice')!
   noticeBox.querySelector('button')!.onclick=()=>noticeBox.close()
   const notice=(text:string)=>{
@@ -321,42 +273,16 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     chaos=next
     selectTrack()
   }
-  main.querySelector<HTMLButtonElement>('#records')!.onclick=()=>{
-    closeMenu()
-    historyDialog(start)
-  }
-  const aboutBox=main.querySelector<HTMLDialogElement>('dialog.aboutGame')!
-  aboutBox.querySelector('button')!.onclick=()=>aboutBox.close()
-  main.querySelector<HTMLButtonElement>('#about')!.onclick=()=>{
-    closeMenu()
-    aboutBox.showModal()
-  }
   main.querySelector<HTMLButtonElement>('#tour')!.onclick=()=>{
     closeMenu()
     // The hangar borrows this menu.
     if(!replayHangarTour())playTour('garage',garageTour)
   }
-  main.querySelector<HTMLButtonElement>('#menuButton')!.onclick=()=>toggleMenu()
   casterMenu()
   main.querySelector<HTMLButtonElement>('#casterOpen')!.onclick=()=>{
     closeMenu()
     casterDialog()
   }
-  wireSpeedBlur(main)
-  wireDebug(main)
-  main.querySelectorAll<HTMLButtonElement>('.themes button').forEach(button=>{
-    button.onclick=()=>{
-      setTheme(button.dataset.pick as Theme)
-      main.querySelectorAll('.themes button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
-    }
-  })
-  main.querySelector<HTMLButtonElement>('#impactToggle')!.onclick=e=>{
-    const button=e.currentTarget as HTMLButtonElement
-    setImpactFx(!impactFx)
-    button.setAttribute('aria-pressed',String(impactFx))
-    button.textContent=impactFx?'開':'關'
-  }
-  main.querySelector<HTMLButtonElement>('#team')!.onclick=()=>dialog.showModal()
   main.querySelector<HTMLButtonElement>('#done')!.onclick=()=>dialog.close()
   main.querySelector<HTMLButtonElement>('#shuffleCars')!.onclick=()=>{
     const any=<T,>(list:readonly T[])=>list[Math.floor(Math.random()*list.length)]
@@ -364,30 +290,27 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
       carModels[i]=any(modelIds)
       skills[i]=any(choices)
     }
-    carPickers()
     updateGrid()
   }
   main.querySelectorAll<HTMLButtonElement>('#gridSize button').forEach((button,i)=>{
     button.onclick=()=>{
       carCount=i+1
-      carPickers()
       updateGrid()
     }
   })
-  main.querySelectorAll<HTMLButtonElement>('.carHead button').forEach((button,i)=>{
-    button.onclick=()=>switchModel(i?1:-1)
-  })
   main.querySelector<HTMLButtonElement>('#friends')!.onclick=()=>playWithFriends()
-  switchModel(0)
+  main.querySelector<HTMLElement>('.roster')!.onclick=e=>{
+    const seat=(e.target as Element).closest<HTMLElement>('[data-rival]')
+    if(seat)rivalDialog(Number(seat.dataset.rival))
+  }
   const cards=main.querySelector('.cards')!
   function refresh(){
     go.disabled=true
+    go.innerHTML='<span>先選一個零件</span>'
     const raceSeed=seed()
     const offers=draw(seed()),roll=(index:number)=>rollPart(index,equipmentSeed(raceSeed,0),carModels[0])
-    offer={seed:raceSeed,offers}
-    delete shown.hover
-    delete shown.focus
-    delete shown.pick
+    const now=offer={seed:raceSeed,offers,pick:undefined as number|undefined}
+    numbers?.forget()
     updateParts=()=>offers.forEach((index,slot)=>{
       cards.children[slot].querySelector('.partText')!.firstElementChild!.outerHTML=partText(roll(index))
     })
@@ -395,9 +318,10 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     cards.replaceChildren(...partCards(offers,roll,i=>rollPart(i,19),(slot,button)=>{
       cards.querySelector('.selected')?.classList.remove('selected')
       button.classList.add('selected')
-      shown.pick=slot
-      showCompare()
+      now.pick=slot
+      numbers?.draw()
       go.disabled=false
+      go.innerHTML=`<span>開始比賽${ui.go}</span>`
       go.onclick=async()=>{
         const config=configured(raceSeed,offers[slot])
         // Development only: ?players fills the race with made-up people, to see it as a room would.
@@ -409,18 +333,19 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
         }
         showDraw(config,start)
       }
-    },(via,slot)=>{
-      shown[via]=slot
-      showCompare()
-    }))
-    showCompare()
+    },(via,slot)=>numbers?.preview(via,slot)))
+    numbers?.draw()
   }
   main.querySelector<HTMLButtonElement>('#refresh')!.onclick=refresh
-  main.querySelector('#soundRow')!.append(soundButton)
   main.querySelector<HTMLButtonElement>('#preview')!.onclick=()=>{
     closeMenu()
     previewCamera()
   }
   refresh()
+  numbers=carNumbers(slot=>{
+    const config=configured(offer!.seed,offer!.offers[slot??0])
+    return {car:config.cars[0],noSkill:noSkillBonus(config)}
+  },()=>offer!.pick)
+  updateGrid()
   if(!seen('garage'))playTour('garage',garageTour)
 }

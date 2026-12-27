@@ -46,7 +46,7 @@ const snap=async(page,name)=>{if(shots)writeFileSync(`${shots}/${name}.jpg`,awai
 // Gives a player an animal of their own as the driver of the first car, as if imported in the hangar.
 async function adopt(page,card){
   await page.goto(url)
-  await page.waitForSelector('#goAlone')
+  await page.waitForSelector('#goPlay')
   await page.evaluate(card=>new Promise((resolve,reject)=>{
     localStorage.setItem('auto-crash.rider.starter-standard',`pet:${card.id}@${card.revision}`)
     localStorage.setItem('auto-crash.crew.starter-standard',JSON.stringify({seat:{position:[0,1.5,0],scale:1,pose:'seated'}}))
@@ -105,7 +105,9 @@ const says=(page,pattern)=>page.waitForFunction(([source])=>new RegExp(source).t
 const seated=(page,count)=>page.waitForFunction(count=>globalThis.document.querySelectorAll('.seat[data-id]').length===count,count)
 async function create(page){
   await page.goto(url)
-  await page.click('#goCreate')
+  await page.click('#goPlay')
+  await page.click('#friends')
+  await page.click('.friends [value=create]')
   await page.waitForSelector('.roomCode strong')
   return (await text(page,'.roomCode strong')).trim()
 }
@@ -135,12 +137,12 @@ const plain=rows=>rows.map(r=>r.replace(/\((你|電腦)\)$/,''))
 async function racing(look,name){
   const host=await person('阿德',look),guest=await person('',look),third=await person('<b>阿凱</b>',look),all=[host,guest,third]
   await host.goto(url)
-  await host.waitForSelector('#goAlone')
+  await host.waitForSelector('#goPlay')
   await tidy(host,`${name} start`)
   await snap(host,`${name}-1-start`)
   // From the garage, with the mode and laps chosen there.
-  await host.click('#goAlone')
-  await host.click('#team')
+  await host.click('#goPlay')
+  await host.click('#editRace')
   await host.fill('#lapCount','1')
   await host.click('#done')
   await tidy(host,`${name} garage`)
@@ -253,6 +255,28 @@ async function racing(look,name){
   await guest.waitForFunction(()=>globalThis.document.querySelector('#refresh').textContent.includes('剩 3 次'))
   assert.match(await action(host).innerText(),/先選一個零件/)
 
+  // The race is on record in the room as well. A replay goes on while the next race starts, and offers the way back.
+  await ready(guest)
+  await ready(third)
+  await host.locator('.cards button').first().click()
+  await guest.click('#menuButton')
+  await guest.click('#records')
+  await guest.getByRole('button',{name:'重播',exact:true}).first().click()
+  await guest.waitForSelector('#scrub')
+  await race(host,[host,third],`${name}-again`)
+  await guest.waitForSelector('.roomCall')
+  assert.equal(await guest.locator('#scrub').count(),1)
+  assert.equal(await guest.locator('#gridDraw').count(),0)
+  await snap(guest,`${name}-9-call`)
+  await guest.click('.roomCall button')
+  await guest.waitForSelector('#scrub',{state:'detached'})
+  await guest.waitForSelector('#abortRace')
+  assert.equal(await guest.locator('.roomCall').count(),0)
+  await Promise.all(all.map(p=>p.waitForSelector('.results',{timeout:40000})))
+  assert.deepEqual(plain(await standing(guest)),plain(await standing(host)))
+  await Promise.all(all.map(p=>p.click('.results .go')))
+  await Promise.all(all.map(p=>p.waitForSelector('.roster .seat.me')))
+
   // The connection goes and comes back.
   await guest.context().setOffline(true)
   await guest.evaluate(()=>globalThis.dispatchEvent(new Event('offline')))
@@ -270,7 +294,7 @@ async function racing(look,name){
   await guest.waitForSelector('#editRace')
   await host.goto('about:blank')
   await host.goto(url)
-  await host.waitForSelector('#goAlone')
+  await host.waitForSelector('#goPlay')
   assert.equal(await host.locator('#goBack').count(),0)
   // Closing the page without leaving does offer one.
   await third.goto('about:blank')
@@ -398,7 +422,8 @@ try{
   const alone=await person('',cases[0])
   await alone.route('**/api/rooms',route=>route.fulfill({status:503}))
   await alone.goto(url)
-  await alone.click('#goCreate')
+  await alone.click('#goPlay')
+  await alone.click('#friends')
   await alone.fill('#playerName','阿德')
   await alone.click('[value=create]')
   await alone.waitForSelector('.notice[open]:not(.entering)')
