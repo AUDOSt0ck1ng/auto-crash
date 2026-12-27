@@ -17,11 +17,11 @@ import {casterMenu,casterDialog} from '../commentary/casterDialog'
 import {historyDialog} from '../history/historyDialog'
 
 import {openHangar,replayHangarTour} from './hangar'
-import {garageTour} from './tours'
+import {garageTour,phoneGarageTour} from './tours'
 import {playTour,seen} from '../ui/tour'
 import {partCards,partText} from './partCards'
 import {noSkillBonus} from './partCompare'
-import {carNumbers,modelNameHtml,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml,skillOptions} from './readyScreen'
+import {carNumbers,modelNameHtml,onPhone,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml,skillOptions} from './readyScreen'
 import {showDraw} from './drawDialog'
 import {playWithFriends} from '../room/session'
 import type {RoomCar,Settings} from '../room/protocol'
@@ -182,13 +182,13 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   cruise(0,race,trackPreview)
   numbers=offer=undefined
   readyPage({
-    bar:`<button id="friends" aria-haspopup="dialog">${ui.friends}和朋友一起玩</button>`,
+    bar:`<button id="friends" aria-haspopup="dialog">${ui.friends}<span><span class="wideOnly">和朋友</span>一起玩</span></button>`,
     settings:`<div class="toggleRow broadcast"><small>實況轉播</small><button id="casterOpen" class="rowTool" aria-haspopup="dialog" aria-label="實況轉播設定" title="實況轉播設定">${ui.gear}</button><button id="casterToggle" aria-pressed="false" aria-label="實況轉播開關">關</button></div>`,
     tools:`<button id="preview">${ui.camera}預覽鏡頭</button><button id="tour" aria-haspopup="dialog">${ui.eye}導覽</button>`,
     model:switchModel,records:()=>historyDialog(start),grid:()=>false
   })
-  main.querySelector('.label strong')!.textContent='改你的車'
-  main.querySelector('#refresh')!.innerHTML=ui.refresh+'免費刷新'
+  main.querySelector('.label strong')!.innerHTML='<span class="wideOnly">改你的車</span><span class="phoneOnly">零件三選一</span>'
+  main.querySelector('#refresh')!.innerHTML=ui.refresh+'<span><span class="wideOnly">免費</span>刷新</span>'
   main.insertAdjacentHTML('beforeend',`<dialog class="soloSettings" aria-labelledby="teamTitle">
   <strong id="teamTitle">比賽設定</strong>
   <div class="trackChoices" role="group" aria-label="選擇模式">
@@ -276,7 +276,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   main.querySelector<HTMLButtonElement>('#tour')!.onclick=()=>{
     closeMenu()
     // The hangar borrows this menu.
-    if(!replayHangarTour())playTour('garage',garageTour)
+    if(!replayHangarTour())playTour('garage',onPhone()?phoneGarageTour:garageTour)
   }
   casterMenu()
   main.querySelector<HTMLButtonElement>('#casterOpen')!.onclick=()=>{
@@ -347,5 +347,5 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     return {car:config.cars[0],noSkill:noSkillBonus(config)}
   },()=>offer!.pick)
   updateGrid()
-  if(!seen('garage'))playTour('garage',garageTour)
+  if(!seen('garage'))playTour('garage',onPhone()?phoneGarageTour:garageTour)
 }
