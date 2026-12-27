@@ -1,5 +1,5 @@
 import {applyPaint} from '../rendering/scene'
-import {riderName} from './animalCard'
+import {hasRider,riderName} from './animalCard'
 import {readDriver,ridersOf,withDriver,type Driver} from './riders'
 import {crewEditor} from './crewEditor'
 import {helpHint} from '../ui/helpHint'
@@ -7,7 +7,7 @@ import {confirmRemoval} from './confirmRemoval'
 import {exportCar} from './share'
 import {stageSkin,clearPreview,savePreview} from './skinCard'
 import type {Paint} from './paint'
-import {carSkin,hasCarSkin,parseCarCard,unpackCar,maxCarBytes,type CarCard} from './carCard'
+import {carSkin,hasCarSkin,missingAnimals,nameAnimals,parseCarCard,unpackCar,maxCarBytes,type CarCard} from './carCard'
 import {starterId,findSkin} from './looks'
 import {models} from '../game/vehicles'
 
@@ -54,7 +54,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   const el=(selector:string)=>panel.querySelector<HTMLElement>(selector)!
   el('.cardTools strong').append(helpHint('可從「⋯」匯入車輛卡，或到「外觀造型」選好造型後，按「存成車輛卡」。'))
   const form=panel.querySelector('form')!,file=panel.querySelector<HTMLInputElement>('[type=file]')!
-  let crew:Driver={}
+  let crew:Driver={},animalNames:CarCard['animalNames']
   function showCrew(){
     if(form.hidden)return
     crewEditor(el('.cardCrew'),crew,findSkin(current().skin!)?.rider,next=>{
@@ -103,7 +103,8 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
       button.style.setProperty('--body',look?.defaults.body??'var(--muted)')
       button.style.setProperty('--rim',look?.defaults.rim??'var(--line)')
       const info=document.createElement('small')
-      info.textContent=[models[card.model].name,look?.name??'缺少造型',card.rider&&ridersOf(card).map(id=>riderName(id)).join('、'),card.author].filter(Boolean).join(' · ')
+      info.textContent=[models[card.model].name,look?.name??'缺少造型',ridersOf(card).filter(hasRider).map(id=>riderName(id)).join('、'),
+        ...missingAnimals(card).map(name=>'缺少動物「'+name+'」'),card.author].filter(Boolean).join(' · ')
       button.append(card.name,info)
       button.onclick=()=>{if(!busy)accept(card,id)}
       shelf.append(button)
@@ -120,6 +121,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     selected=id
     el('.cardRider').hidden=!card
     crew=readDriver(card??{})
+    animalNames=card?.animalNames
     edit(!!card&&!id)
     el('.cardInfo p').textContent=card?.description??''
     for(const field of ['name','author','description'] as const){
@@ -161,7 +163,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   }
   function draft(){
     const {model,skin}=current()
-    return parseCarCard({...Object.fromEntries(new FormData(form)),version:2,...crew,model,skin:carSkin(model,skin!)})
+    return nameAnimals(parseCarCard({...Object.fromEntries(new FormData(form)),version:2,...crew,animalNames,model,skin:carSkin(model,skin!)}))
   }
   async function save(id:string,card=draft()){
     await savePreview()
