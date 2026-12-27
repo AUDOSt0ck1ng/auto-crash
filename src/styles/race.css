@@ -192,5 +192,3 @@ aside.mini .teamScore{margin:4px 0 0}
 #dash .lights span[hidden]{display:none}
 #dash .lights [data-tone=gold]{color:#0f1115}
 @media(prefers-reduced-motion:reduce){#dash .lit{transition:none}}
-/* Kept clear of the dashboard: above it, or for the die on a narrow screen. */
-@media(max-width:900px){main:has(#dash) #fate{bottom:calc(var(--dashTop,40%) + 12px)}}
