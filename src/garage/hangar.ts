@@ -213,7 +213,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     crewEditor(el('#crew'),look,findSkin(look.skin!)?.rider,driver=>{
       draft=withDriver(paint(),driver)
       applyPaint(0,draft)
-    })
+    },{uses:cards.animalUses,names:previewCard?.animalNames})
   }
   select.onchange=()=>{
     draft=select.value?defaultPaint(fleetModel,select.value):undefined
@@ -354,11 +354,11 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
   }
   equip.onclick=async()=>{
     if(tab===2){
-      const selected=paint()
+      const selected=paint(),names=previewCard?.animalNames
       previewCard=undefined
       tab=1
       show()
-      try{await cards.create(selected)}
+      try{await cards.create(selected,names)}
       catch(error){message.textContent=String(error)}
       return
     }

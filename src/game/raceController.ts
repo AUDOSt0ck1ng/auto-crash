@@ -51,7 +51,7 @@ const rowClass=(car:number)=>lineup.humans && car===lineup.me?'row me':'row'
 function dress(){
   race.cars.forEach((c,i)=>{
     const look=lineup.looks[i]
-    if(look?.paint.model===c.model)applyPaint(i,look.paint,undefined,look.card)
+    if(look?.paint.model===c.model)applyPaint(i,look.paint,undefined,look.card,look.animals)
     else resetPaint(i)
   })
   setSigns(lineup.names,!!lineup.humans)

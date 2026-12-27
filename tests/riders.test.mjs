@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {riders} from '../src/garage/riders.ts'
+import {riders,ridersOf} from '../src/garage/riders.ts'
 import {modelLooks} from '../src/garage/looks.ts'
 import {parseSkinCard,installSkin} from '../src/garage/skinCard.ts'
 import {parseCarCard,carPaint,packCar,unpackCar} from '../src/garage/carCard.ts'
-import {parsePaint} from '../src/garage/paint.ts'
+import {defaultPaint,parsePaint} from '../src/garage/paint.ts'
 
 const base={...modelLooks.agile,model:'agile',id:'test-seat',version:1,revision:1,name:'座位'}
 const seat={position:[0,1.2,-.3],pose:'motorcycle',scale:1}
@@ -76,4 +76,13 @@ test('each selectable pet ships with a body and a local palette',()=>{
     assert.equal(data.images[0].uri,'Textures/colormap.png')
     assert.equal(bytes.readUInt32LE(8),bytes.length)
   }
+})
+
+test('a car keeps a custom animal this browser does not have',()=>{
+  const card=parseCarCard({version:2,model:'agile',name:'車',skin:{id:'starter-agile'},rider:'pet:corgi@1',passengers:[{rider:'pet:cat-2@12',seat}]})
+  assert.deepEqual(ridersOf(card),['pet:corgi@1','pet:cat-2@12'])
+  assert.deepEqual(ridersOf({}),[])
+  assert.equal(parsePaint({...defaultPaint('agile'),rider:'pet:corgi@1'}).rider,'pet:corgi@1')
+  for(const rider of ['pet:','pet:corgi','pet:corgi@0','pet:corgi@01','pet:Corgi@1','pet:../x@1','pet:corgi@1/x','pet:corgi@1\n','pet:corgi@99999999999999999999'])
+    assert.throws(()=>parseCarCard({...card,rider}),/駕駛/)
 })

@@ -1,4 +1,4 @@
-export function confirmRemoval(action:'刪除車輛卡'|'移除造型',name:string,detail:string){
+export function confirmRemoval(action:'刪除車輛卡'|'刪除動物'|'移除造型',name:string,detail:string){
   const dialog=document.createElement('dialog')
   dialog.className='garageRemoval'
   dialog.setAttribute('aria-labelledby','removalTitle')
@@ -13,7 +13,7 @@ export function confirmRemoval(action:'刪除車輛卡'|'移除造型',name:stri
   </form>`
   dialog.querySelector('strong')!.textContent=action+'「'+name+'」？'
   dialog.querySelector('p')!.textContent=detail
-  dialog.querySelector('[value=remove]')!.textContent=action==='刪除車輛卡'?'確認刪除':'確認移除'
+  dialog.querySelector('[value=remove]')!.textContent=action==='移除造型'?'確認移除':'確認刪除'
   dialog.onkeydown=event=>event.stopPropagation()
   document.body.append(dialog)
   return new Promise<boolean>(resolve=>{

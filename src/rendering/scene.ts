@@ -7,7 +7,8 @@ import {birdTrail} from './birdTrail'
 import {skinSmoke} from './skinSmoke'
 import * as T from 'three'
 import {carShell} from './carShell'
-import type {Seat} from '../garage/riders'
+import type {Rider,Seat} from '../garage/riders'
+import {findAnimal,riderOf,type AnimalCard} from '../garage/animalCard'
 import {crew} from './rider'
 import type {Paint} from '../garage/paint'
 import {portal} from './portal'
@@ -350,15 +351,17 @@ export function ensureCars(count:number){
 }
 // The body each painted car wears, so a skin with a body of its own is drawn in the race.
 const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
-// card is a skin this browser has not collected, worn by another player.
-export function applyPaint(id:number,{model:kind,skin,rider,seat:own,passengers=[],colors:palette}:Paint,seat?:Seat|null,card?:Skin){
+// card is a skin this browser has not collected, worn by another player. animals are that player's too: when given, even empty,
+// only those are used, because the own collection can have another animal with the same ID.
+export function applyPaint(id:number,{model:kind,skin,rider,seat:own,passengers=[],colors:palette}:Paint,seat?:Seat|null,card?:Skin,animals?:readonly AnimalCard[]){
   ensureCars(id+1)
   const found=card??(skin?findSkin(skin):undefined),look=found?.model===kind?found:undefined
   const car=cars[id], model=(look??modelLooks[kind]).body
   worn[id]={model:kind,body:model}
   colors[id]=palette.body
   const first=seat===undefined?own??look?.rider:seat??undefined
-  car.rider.set([{rider,seat:first},...passengers])
+  const cardOf=(rider?:Rider)=>rider&&(animals?animals.find(a=>riderOf(a)===rider):findAnimal(rider))
+  car.rider.set([{rider,seat:first},...passengers].map(member=>({...member,animal:cardOf(member.rider)})))
   const shell=look?.shell??bodyShell[model]
   const bounds=car.dressBody(model,shell,palette)
   car.dash.fit(bounds,vehicleDynamics[model].tracks.length===1)

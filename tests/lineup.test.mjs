@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Race,solo} from '../src/game/race.ts'
 import {chaosConfig} from '../src/game/chaos.ts'
-import {cleanName,html,lineupOf,names,readLook,seatPlayers,soloLineup,teamLabels} from '../src/game/lineup.ts'
+import {cleanName,html,inSeatColor,lineupOf,names,readLook,seatPlayers,soloLineup,teamLabels} from '../src/game/lineup.ts'
 import {createRecord,parseRecord} from '../src/history/history.ts'
 import {defaultPaint} from '../src/garage/paint.ts'
+import {animals,installAnimal,parseAnimalCard} from '../src/garage/animalCard.ts'
 import {bodyShell,findSkin,skins,starterId} from '../src/garage/looks.ts'
 
 const finish=config=>{
@@ -42,7 +43,7 @@ test('looks of other players are checked and never touch the own collection',()=
   // The same id with other content stays a different look.
   assert.equal(readLook(wearing(card('friend-bike','#445566')),'motorcycle').paint.colors.body,'#445566')
   const plain={paint:defaultPaint('jeep',starterId('jeep'))}
-  assert.deepEqual(readLook(plain,'jeep'),plain)
+  assert.deepEqual(readLook(plain,'jeep'),{...plain,animals:[]})
   const bad={
     'nothing':undefined,
     'other model':plain,
@@ -52,6 +53,27 @@ test('looks of other players are checked and never touch the own collection',()=
     'too large':{...wearing(card('friend-bike','#112233')),note:'x'.repeat(400*1024)}
   }
   for(const [name,raw] of Object.entries(bad))assert.throws(()=>readLook(raw,'motorcycle'),Error,name)
+})
+test('the animals of other players come along and stay out of the own collection',async()=>{
+  const pet=(fields={})=>parseAnimalCard({version:1,kind:'animal',id:'corgi',revision:1,name:'柯基',glb:'H4sI',...fields})
+  const seat={position:[0,1,0],scale:1,pose:'seated'},rider='pet:corgi@1',cat=pet({id:'cat'})
+  await installAnimal(pet({glb:'H4sJ'}),false)
+  const paint={...defaultPaint('jeep',starterId('jeep')),rider,passengers:[{rider,seat},{rider:'pet:cat@1',seat}]}
+  const look=readLook({paint,animals:[pet(),pet(),cat,pet({id:'unused'})]},'jeep')
+  assert.deepEqual(look.animals,[pet(),cat])
+  assert.deepEqual(animals(),[pet({glb:'H4sJ'})])
+  // A broken one only loses itself.
+  assert.deepEqual(readLook({paint,animals:[{...pet(),glb:5},null,cat]},'jeep').animals,[cat])
+  for(const odd of [undefined,'x',{},5])assert.deepEqual(readLook({paint,animals:odd},'jeep').animals,[])
+  // Nobody has more than four aboard, so a long list is not even read.
+  let read=0
+  const endless=new Proxy([],{get:(list,key)=>key==='length'?1000:typeof key==='string'&&/^\d+$/.test(key)?(read++,0):list[key],has:()=>true})
+  assert.deepEqual(readLook({paint,animals:endless,toJSON:()=>({})},'jeep').animals,[])
+  assert.ok(read<=4,`${read} read`)
+  // The colour of the seat must not cost a car its animals.
+  const coloured=inSeatColor(look,'#123456')
+  assert.equal(coloured.paint.colors.body,'#123456')
+  assert.deepEqual(coloured.animals,look.animals)
 })
 test('players take their seats and the computer keeps the rest',()=>{
   for(const config of [chaosConfig(3,2,{model:'standard',part:0}),solo(3,1,4,2)]){

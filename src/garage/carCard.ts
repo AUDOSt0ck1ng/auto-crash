@@ -1,10 +1,12 @@
-import {readDriver,type Driver} from './riders.ts'
+import {isCustom,readDriver,ridersOf,type CustomRider,type Driver} from './riders.ts'
+import {hasRider,knownName,riderName} from './animalCard.ts'
 import {installed,skinRef,parseSkinCard,type SkinCard,type SkinRef} from './skinCard.ts'
 import {isStarter,modelLooks,starterId,type Model} from './looks.ts'
 import {defaultPaint} from './paint.ts'
 
 type Reference={id:string}&Partial<Omit<SkinRef,'model'|'id'>>
-export type CarCard=Driver&{version:2,name:string,author?:string,description?:string,model:Model,skin:Reference}
+// animalNames tells what a custom animal is called where nobody has collected it.
+export type CarCard=Driver&{animalNames?:Partial<Record<CustomRider,string>>,version:2,name:string,author?:string,description?:string,model:Model,skin:Reference}
 
 function reference(model:Model,value:unknown):Reference{
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('缺少造型資訊')
@@ -17,6 +19,13 @@ function reference(model:Model,value:unknown):Reference{
     ...(ref.downloadUrl&&{downloadUrl:ref.downloadUrl})}
 }
 
+function readAnimalNames(value:unknown,driver:Driver):Pick<CarCard,'animalNames'>{
+  if(value===undefined)return {}
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('動物名稱無效')
+  const names=Object.entries(value).filter(([id])=>isCustom(id)&&ridersOf(driver).includes(id))
+  if(names.some(([,name])=>typeof name!=='string'||!name.trim()||name.length>40))throw Error('動物名稱須為 1 至 40 字')
+  return names.length?{animalNames:Object.fromEntries(names)}:{}
+}
 export function parseCarCard(raw:unknown):CarCard{
   if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('請提供車輛卡 JSON')
   const {version,name,author='',description='',model,skin}=raw as CarCard
@@ -25,7 +34,8 @@ export function parseCarCard(raw:unknown):CarCard{
   if(typeof name!=='string'||!name.trim()||name.length>40)throw Error('請輸入 1 至 40 字的車名')
   if(typeof author!=='string'||author.length>40||typeof description!=='string'||description.length>200)
     throw Error('作者限 40 字，簡介限 200 字')
-  return {version,...readDriver(raw as CarCard),name:name.trim(),...(author.trim()&&{author:author.trim()}),
+  const driver=readDriver(raw as CarCard)
+  return {version,...driver,...readAnimalNames((raw as CarCard).animalNames,driver),name:name.trim(),...(author.trim()&&{author:author.trim()}),
     ...(description.trim()&&{description:description.trim()}),model,skin:reference(model,skin)}
 }
 
@@ -45,6 +55,17 @@ export function carPaint(card:CarCard){
   if(!hasCarSkin(card))throw Error('缺少相符的造型或版本')
   return {...defaultPaint(card.model,card.skin.id),...readDriver(card)}
 }
+
+// Writes down the names of the animals collected here and keeps the names of the others.
+export function nameAnimals(card:CarCard):CarCard{
+  const names={...card.animalNames}
+  for(const id of ridersOf(card)){
+    const name=isCustom(id)&&knownName(id)
+    if(name)names[id]=name
+  }
+  return Object.keys(names).length?{...card,animalNames:names}:card
+}
+export const missingAnimals=(card:CarCard)=>[...new Set(ridersOf(card))].filter(id=>!hasRider(id)).map(id=>riderName(id,card.animalNames))
 
 // Local cards reference the library. A shared car carries the complete custom skin.
 export const maxCarBytes=24*1024

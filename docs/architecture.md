@@ -21,7 +21,7 @@
 | 維修站 | [pit.ts](../rulesets/v26/pit.ts)（進站判斷、路線與秒數），車頂看板的文字在 [pitSign.ts](../src/game/pitSign.ts)，畫面在 [pitScene.ts](../src/rendering/pitScene.ts) |
 | 新手導覽 | [tours.ts](../src/garage/tours.ts)（車庫、格納庫的步驟與文字）和 [tour.ts](../src/ui/tour.ts)（遮罩、框選與已看過紀錄） |
 | 錄製與重播 | [recording](../src/recording/) 中的 record.ts（錄製）、pack.ts（壓縮與檢查）、playback.ts（播放）和 worker.ts（背景計算） |
-| 動物駕駛 | [riders.ts](../src/garage/riders.ts)（動物清單、座位與資料檢查）、[rider.ts](../src/rendering/rider.ts)（載入與擺放模型）和 [tools/pets](../tools/pets/)（自製動物的產生程式） |
+| 動物駕駛 | [riders.ts](../src/garage/riders.ts)（內建清單、座位與資料檢查）、[animalCard.ts](../src/garage/animalCard.ts)（動物卡與收藏）、[animalModel.ts](../src/garage/animalModel.ts)（檢查匯入的模型）、[animalGallery.ts](../src/garage/animalGallery.ts)（圖鑑）、[rider.ts](../src/rendering/rider.ts)（載入與擺放模型）和 [tools/pets](../tools/pets/)（自製動物的產生程式） |
 | 主題、共用圖示、畫面樣式 | [ui](../src/ui/) 和 [樣式入口](../src/styles/style.css)，後者決定 CSS 載入順序 |
 
 ## 模擬與重播

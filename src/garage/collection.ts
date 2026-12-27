@@ -1,12 +1,13 @@
 import {applyPaint} from '../rendering/scene'
-import {readDriver,riders,withDriver,type Driver} from './riders'
+import {hasRider,riderName} from './animalCard'
+import {readDriver,ridersOf,withDriver,type CustomRider,type Driver} from './riders'
 import {crewEditor} from './crewEditor'
 import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
 import {exportCar} from './share'
 import {stageSkin,clearPreview,savePreview} from './skinCard'
 import type {Paint} from './paint'
-import {carSkin,hasCarSkin,parseCarCard,unpackCar,maxCarBytes,type CarCard} from './carCard'
+import {carSkin,hasCarSkin,missingAnimals,nameAnimals,parseCarCard,unpackCar,maxCarBytes,type CarCard} from './carCard'
 import {starterId,findSkin} from './looks'
 import {models} from '../game/vehicles'
 
@@ -53,13 +54,13 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   const el=(selector:string)=>panel.querySelector<HTMLElement>(selector)!
   el('.cardTools strong').append(helpHint('可從「⋯」匯入車輛卡，或到「外觀造型」選好造型後，按「存成車輛卡」。'))
   const form=panel.querySelector('form')!,file=panel.querySelector<HTMLInputElement>('[type=file]')!
-  let crew:Driver={}
+  let crew:Driver={},animalNames:CarCard['animalNames']
   function showCrew(){
     if(form.hidden)return
     crewEditor(el('.cardCrew'),crew,findSkin(current().skin!)?.rider,next=>{
       crew=next
       applyPaint(0,withDriver(current(),crew))
-    })
+    },{uses:animalUses,names:animalNames})
   }
   const status=el('[role=status]')
   let entries:Entry[]=[],selected='',local=false,ready=false,busy=false
@@ -102,7 +103,8 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
       button.style.setProperty('--body',look?.defaults.body??'var(--muted)')
       button.style.setProperty('--rim',look?.defaults.rim??'var(--line)')
       const info=document.createElement('small')
-      info.textContent=[models[card.model].name,look?.name??'缺少造型',card.rider&&[card.rider,...(card.passengers??[]).map(p=>p.rider)].map(id=>riders[id]).join('、'),card.author].filter(Boolean).join(' · ')
+      info.textContent=[models[card.model].name,look?.name??'缺少造型',ridersOf(card).filter(hasRider).map(id=>riderName(id)).join('、'),
+        ...missingAnimals(card).map(name=>'缺少動物「'+name+'」'),card.author].filter(Boolean).join(' · ')
       button.append(card.name,info)
       button.onclick=()=>{if(!busy)accept(card,id)}
       shelf.append(button)
@@ -119,6 +121,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     selected=id
     el('.cardRider').hidden=!card
     crew=readDriver(card??{})
+    animalNames=card?.animalNames
     edit(!!card&&!id)
     el('.cardInfo p').textContent=card?.description??''
     for(const field of ['name','author','description'] as const){
@@ -160,7 +163,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   }
   function draft(){
     const {model,skin}=current()
-    return parseCarCard({...Object.fromEntries(new FormData(form)),version:2,...crew,model,skin:carSkin(model,skin!)})
+    return nameAnimals(parseCarCard({...Object.fromEntries(new FormData(form)),version:2,...crew,animalNames,model,skin:carSkin(model,skin!)}))
   }
   async function save(id:string,card=draft()){
     await savePreview()
@@ -235,9 +238,15 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     el('.missingLook p').textContent='缺少造型「'+card.skin.name+'」，請匯入完整車輛卡或本機造型檔。'
     el('#baseOnly').textContent='改用起始造型並儲存'
   }
+  async function animalUses(id:CustomRider){
+    if(!ready)await ensureLoaded()
+    if(!ready)throw Error('無法讀取車輛卡')
+    return entries.filter(({card})=>ridersOf(card).includes(id)).length
+  }
   let loading:Promise<void>|undefined
   const ensureLoaded=()=>loading??=run(load).finally(()=>{loading=undefined})
   return {
+    animalUses,
     clearPreview,
     receive:async(data:CarCard)=>{
       if(!ready)await ensureLoaded()
@@ -260,13 +269,18 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
       }finally{busy=false}
     },
     editing:()=>!form.hidden,
-    create:async(paint:Paint)=>{
+    // names are those of the car card the look comes from.
+    create:async(paint:Paint,names?:CarCard['animalNames'])=>{
       if(!ready)await ensureLoaded()
       if(!ready||busy||!form.hidden)throw Error('請先完成車輛卡操作')
-      begin({version:2,...readDriver(paint),name:findSkin(paint.skin!)!.name,model:paint.model,skin:carSkin(paint.model,paint.skin!)})
+      begin({version:2,...readDriver(paint),...(names&&{animalNames:names}),name:findSkin(paint.skin!)!.name,model:paint.model,skin:carSkin(paint.model,paint.skin!)})
       panel.querySelector<HTMLInputElement>('[name=name]')!.select()
     },
-    load:()=>{if(!ready)void ensureLoaded()},
+    // Animals and skins may have come or gone since the cards were drawn.
+    load:()=>{
+      if(ready)draw()
+      else void ensureLoaded()
+    },
     reset:()=>{selected='';edit(false);status.textContent='';draw()
       for(const button of panel.querySelectorAll<HTMLButtonElement>('.cardActions button:not(#importCar)'))button.hidden=true
     }

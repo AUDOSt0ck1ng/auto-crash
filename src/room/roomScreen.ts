@@ -6,6 +6,7 @@ import {cityIds,cityTracks,type TrackId} from '../game/cityTracks'
 import {currentTrack} from '../game/track'
 import {html,maxName,names as stockNames} from '../game/names'
 import {inSeatColor,readLook,type Look} from '../game/lineup'
+import {sharedLook} from './look'
 import {setStage,show} from '../game/raceController'
 import {applyPaint,colors,loadTrack,resetPaint,setSigns,shiftView,stockColors} from '../rendering/scene'
 import {soundButton} from '../audio/sound'
@@ -124,7 +125,7 @@ export class RoomScreen{
       else if(raw)try{look=readLook(raw,car)}catch{}
       if(look){
         look=inSeatColor(look,stockColors[i])
-        applyPaint(i,look.paint,undefined,look.card)
+        applyPaint(i,look.paint,undefined,look.card,look.animals)
       }else resetPaint(i)
     })
     const labels=JSON.stringify(seats.map(s=>s.name))
@@ -229,10 +230,11 @@ export class RoomScreen{
     const me=this.mine()
     if(me.look && this.locked(me))return
     const paint=playerLook(this.car.model),card=paint.skin && !isStarter(paint.skin)?installed(paint.skin):undefined
-    const look=card?{paint,card}:{paint},text=JSON.stringify(look)
+    const {look,dropped}=sharedLook(paint,card),text=JSON.stringify([look,paint])
     if(text===this.sentLook)return
     this.sentLook=text
-    if(new TextEncoder().encode(text).length>limits.look)return this.say('這個造型太大，朋友會看到基本外觀')
+    if(!look)return this.say('這個造型太大，朋友會看到基本外觀')
+    if(dropped)this.say('自製動物太大，朋友看不到')
     this.link.send({type:'look',look})
   }
 

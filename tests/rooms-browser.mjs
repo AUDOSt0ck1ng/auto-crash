@@ -10,6 +10,7 @@ import {constants,setPriority} from 'node:os'
 import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
 import {Connection} from '../src/room/connection.ts'
+import {animal} from './animalFixture.mjs'
 
 const shots=process.argv[2]
 setPriority(constants.priority.PRIORITY_LOW)
@@ -42,6 +43,31 @@ async function person(name,{theme,size}){
   return Object.assign(page,{errors,who:name})
 }
 const snap=async(page,name)=>{if(shots)writeFileSync(`${shots}/${name}.jpg`,await page.screenshot({type:'jpeg',quality:85}))}
+// Gives a player an animal of their own as the driver of the first car, as if imported in the hangar.
+async function adopt(page,card){
+  await page.goto(url)
+  await page.waitForSelector('#goAlone')
+  await page.evaluate(card=>new Promise((resolve,reject)=>{
+    localStorage.setItem('auto-crash.rider.starter-standard',`pet:${card.id}@${card.revision}`)
+    localStorage.setItem('auto-crash.crew.starter-standard',JSON.stringify({seat:{position:[0,1.5,0],scale:1,pose:'seated'}}))
+    const open=globalThis.indexedDB.open('auto-crash-animals')
+    open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const tx=open.result.transaction('animals','readwrite')
+      tx.objectStore('animals').put({key:`pet:${card.id}@${card.revision}`,card})
+      tx.oncomplete=()=>{open.result.close();resolve()}
+    }
+  }),card)
+  // The invitation is opened afresh, or only the part after # would change.
+  await page.goto('about:blank')
+}
+const collected=page=>page.evaluate(()=>new Promise(resolve=>{
+  const open=globalThis.indexedDB.open('auto-crash-animals')
+  open.onsuccess=()=>{
+    const count=open.result.transaction('animals').objectStore('animals').count()
+    count.onsuccess=()=>{open.result.close();resolve(count.result)}
+  }
+}))
 // Nothing sticks out of the window or its box, overlaps its neighbours or hides behind them.
 async function tidy(page,what){
   const problems=await page.evaluate(()=>{
@@ -140,6 +166,13 @@ async function racing(look,name){
   await host.waitForFunction(()=>/已複製/.test(globalThis.document.querySelector('#invite').textContent))
   assert.equal(await host.evaluate(()=>navigator.clipboard.readText()),`${url.replace('//localhost','//friend.localhost')}#${code}`)
 
+  // The guest drives with an animal nobody else has. It is the only one in the room, so only its model asks for the palette.
+  await adopt(guest,await animal())
+  const palette=host.waitForRequest(request=>request.url().endsWith('/pets/Textures/colormap.png'))
+  palette.catch(()=>{})
+  const builtIn=[]
+  host.on('request',request=>{if(request.url().endsWith('.glb') && request.url().includes('/pets/'))builtIn.push(request.url())})
+
   // Without a name yet the invitation asks for one.
   await guest.goto(`${url}#${code}`)
   await guest.click('.friends [value=join]')
@@ -148,6 +181,9 @@ async function racing(look,name){
   await tidy(guest,`${name} invitation`)
   await guest.click('.friends [value=join]')
   await guest.waitForSelector('.roster .seat.me')
+  await palette
+  assert.deepEqual([builtIn,await collected(host),await collected(guest)],[[],0,1],'the animal is shown, not collected')
+  await snap(host,`${name}-3-animal`)
   // The third types the code, with a slip first.
   await third.goto(url)
   await third.click('#goJoin')

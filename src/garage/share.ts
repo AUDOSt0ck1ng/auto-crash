@@ -5,6 +5,8 @@ import {models} from '../game/vehicles'
 import {findSkin} from './looks'
 import {carPaint,packCar,type CarCard} from './carCard'
 import type {Paint} from './paint'
+import {riderName} from './animalCard'
+import {isCustom,ridersOf} from './riders'
 
 export {discussions}
 
@@ -134,6 +136,7 @@ async function output(dialog:HTMLDialogElement,event:SubmitEvent,data:CarCard,pr
 export function exportCar(card:CarCard,cardId:string){
   const lines=[card.name+' · '+models[card.model].name,'外觀 · '+(card.skin?.name??findSkin(card.skin.id)!.name)]
   if(card.skin.revision)lines.push('已包含完整造型，匯入時會一併收藏。')
+  for(const id of new Set(ridersOf(card)))if(isCustom(id))lines.push('自製動物「'+riderName(id,card.animalNames)+'」不包含在車輛卡內，請另外傳送動物卡。')
   const dialog=summary('匯出車輛卡',lines)
   dialog.querySelector('form')!.onsubmit=e=>{
     e.preventDefault()

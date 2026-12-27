@@ -49,14 +49,20 @@ export const riders={
   'zebra':'斑馬',
 }
 
-export type Rider=keyof typeof riders
+export type BuiltInRider=keyof typeof riders
+// An animal from an animal card, named by its ID and revision.
+export type CustomRider=`pet:${string}@${number}`
+export type Rider=BuiltInRider|CustomRider
+export const isBuiltIn=(id:string):id is BuiltInRider=>Object.hasOwn(riders,id)
+// Only the form is checked. Whether this browser has the animal is asked when it is shown.
+export const isCustom=(id:string):id is CustomRider=>/^pet:[a-z0-9-]{1,64}@[1-9]\d{0,8}$/.test(id)
 export type Seat={position:[number,number,number],scale:number,pose:'motorcycle'|'seated',facing?:'back'}
 export const maxSeatScale=4
 
 export function readRider(value:unknown){
   if(value===undefined)return {}
-  if(typeof value!=='string'||!Object.hasOwn(riders,value))throw Error('無效的動物駕駛')
-  return {rider:value as Rider}
+  if(typeof value!=='string'||!(isBuiltIn(value)||isCustom(value)))throw Error('無效的動物駕駛')
+  return {rider:value}
 }
 
 function parseSeat(value:unknown):Seat{
@@ -86,6 +92,8 @@ export function readDriver(raw:{rider?:unknown,seat?:unknown,passengers?:unknown
   })
   return rider===undefined?{}:{...readRider(rider),...own,...(others&&{passengers:others})}
 }
+// Everyone on a car in the order of their seats.
+export const ridersOf=({rider,passengers=[]}:Driver):Rider[]=>rider===undefined?[]:[rider,...passengers.map(p=>p.rider)]
 // Swap everyone on a car.
 export function withDriver<C extends Driver>(car:C,driver:Driver):C{
   const next={...car}
@@ -93,8 +101,4 @@ export function withDriver<C extends Driver>(car:C,driver:Driver):C{
   delete next.seat
   delete next.passengers
   return Object.assign(next,driver)
-}
-
-export function populateRiders(select:HTMLSelectElement,empty?:string){
-  select.replaceChildren(...(empty?[new Option(empty,'')]:[]),...Object.entries(riders).map(([id,name])=>new Option(name,id)))
 }
