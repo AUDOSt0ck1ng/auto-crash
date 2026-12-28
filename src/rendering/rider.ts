@@ -98,7 +98,7 @@ function pose(root:T.Group,seat:Seat){
 
 function driver(parent:T.Group){
   let selected:Rider|undefined,anchor:Seat|undefined,card:AnimalCard|undefined,model:T.Group|undefined
-  let tail:T.Object3D|undefined,base=0,restZ=0,swaying:T.Object3D|undefined,held:ReturnType<typeof hold>|undefined
+  let tail:T.Object3D|undefined,base=0,restZ=0,swaying:T.Object3D|undefined,held:ReturnType<typeof hold>|undefined,loading:Promise<void>|undefined
   function set(seat?:Seat,id?:Rider,animalCard?:AnimalCard){
     if(selected===id&&seat===anchor&&card?.glb===animalCard?.glb&&card?.sway===animalCard?.sway){
       if(model&&seat){
@@ -108,7 +108,7 @@ function driver(parent:T.Group){
       return
     }
     if(model)parent.remove(model)
-    model=tail=swaying=undefined
+    model=tail=swaying=loading=undefined
     const before=held
     held=seat&&id&&!isBuiltIn(id)&&animalCard?hold(animalCard):undefined
     before?.release()
@@ -130,7 +130,7 @@ function driver(parent:T.Group){
       restZ=swaying?.rotation.z??0
       parent.add(model)
     }
-    source.then(mount).catch(error=>{
+    loading=source.then(mount).catch(error=>{
       if(selected===id&&anchor===seat&&card===animalCard)selected=undefined
       console.warn('動物駕駛載入失敗',error)
     })
@@ -146,7 +146,7 @@ function driver(parent:T.Group){
       swaying.rotation.z=restZ+(rock ? .1*Math.sin(time*2.6+distance*.4) : 0)
     }
   }
-  return {set,move,get model(){return model}}
+  return {set,move,get model(){return model},get loading(){return loading}}
 }
 
 // Everyone on one car. Places are only built once somebody has sat in them.
@@ -160,6 +160,8 @@ export function crew(parent:T.Group){
     move(...pose:Parameters<ReturnType<typeof driver>['move']>){
       for(const place of places)place.move(...pose)
     },
+    // Everyone has taken their seat, or could not be loaded.
+    async seated(){await Promise.all(places.map(place=>place.loading))},
     get models(){return places.flatMap(place=>place.model??[])}
   }
 }

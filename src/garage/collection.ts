@@ -10,8 +10,11 @@ import type {Paint} from './paint'
 import {carSkin,hasCarSkin,missingAnimals,nameAnimals,parseCarCard,unpackCar,maxCarBytes,type CarCard} from './carCard'
 import {starterId,findSkin} from './looks'
 import {models} from '../game/vehicles'
+import {carGallery} from './carGallery'
+import type {CarEntry} from './carFilter'
+import {toggleFavorite} from './favoriteCars'
 
-type Entry={id:string,card:CarCard}
+type Entry=CarEntry
 const api='/api/car-cards'
 const key='auto-crash.carCards.v2'
 async function request(path:string,method:string,card?:CarCard){
@@ -34,7 +37,8 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
         </div>
       </details>
     </div>
-    <div class="carShelf"></div>
+    <div class="carNow"></div>
+    <div class="carBrowse"><button type="button" id="openCars" hidden>開啟圖鑑<b></b></button></div>
     <div class="cardInfo" hidden><p></p></div>
     <input type="file" accept=".json,application/json" hidden>
     <div class="missingLook" hidden>
@@ -86,36 +90,27 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     clearMissing()
     menu.open=false
     form.hidden=!active
-    el('.cardTools').hidden=el('.carShelf').hidden=active
+    el('.cardTools').hidden=el('.carNow').hidden=el('.carBrowse').hidden=active
     el('#editCar').hidden=!selected
     el('.cardInfo').hidden=active||!selected
     el('form strong').textContent=selected?'編輯卡片':'新增車輛卡'
   }
   function draw(){
-    const shelf=el('.carShelf')
-    const scroll=shelf.scrollTop
-    shelf.replaceChildren()
-    if(!entries.length)shelf.textContent='還沒有收藏。請到「外觀造型」選擇造型，再按「存成車輛卡」。'
-    for(const {id,card} of entries){
-      const button=document.createElement('button')
-      button.setAttribute('aria-pressed',String(selected===id))
-      const look=hasCarSkin(card)?findSkin(card.skin.id):undefined
-      button.style.setProperty('--body',look?.defaults.body??'var(--muted)')
-      button.style.setProperty('--rim',look?.defaults.rim??'var(--line)')
-      const info=document.createElement('small')
-      info.textContent=[models[card.model].name,look?.name??'缺少造型',ridersOf(card).filter(hasRider).map(id=>riderName(id)).join('、'),
-        ...missingAnimals(card).map(name=>'缺少動物「'+name+'」'),card.author].filter(Boolean).join(' · ')
-      button.append(card.name,info)
-      button.onclick=()=>{if(!busy)accept(card,id)}
-      shelf.append(button)
+    const now=el('.carNow'),entry=entries.find(({id})=>id===selected)
+    el('#openCars').hidden=!entries.length
+    el('#openCars b').textContent=String(entries.length)
+    now.classList.toggle('chosen',!!entry)
+    if(!entry){
+      now.textContent=entries.length?'按「開啟圖鑑」挑一張車輛卡。':'還沒有收藏。請到「外觀造型」選擇造型，再按「存成車輛卡」。'
+      return
     }
-    shelf.scrollTop=scroll
-    const active=shelf.querySelector<HTMLElement>('[aria-pressed=true]')
-    if(active&&!panel.hidden){
-      const bounds=shelf.getBoundingClientRect(),row=active.getBoundingClientRect()
-      if(row.top<bounds.top)shelf.scrollTop+=row.top-bounds.top
-      else if(row.bottom>bounds.bottom)shelf.scrollTop+=row.bottom-bounds.bottom
-    }
+    const {card}=entry,look=hasCarSkin(card)?findSkin(card.skin.id):undefined
+    now.style.setProperty('--body',look?.defaults.body??'var(--muted)')
+    now.style.setProperty('--rim',look?.defaults.rim??'var(--line)')
+    const info=document.createElement('small')
+    info.textContent=[models[card.model].name,look?.name??'缺少造型',ridersOf(card).filter(hasRider).map(id=>riderName(id)).join('、'),
+      ...missingAnimals(card).map(name=>'缺少動物「'+name+'」'),card.author].filter(Boolean).join(' · ')
+    now.replaceChildren(card.name,info)
   }
   function open(card?:CarCard,id=''){
     selected=id
@@ -179,6 +174,11 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     previous=entries.find(item=>item.id===selected)
     open(card)
   }
+  el('#openCars').onclick=async()=>{
+    if(busy)return
+    const entry=await carGallery(entries,selected)
+    if(entry)await run(async()=>accept(entry.card,entry.id))
+  }
   el('#editCar').onclick=()=>{
     previous=entries.find(item=>item.id===selected)
     edit(true)
@@ -198,6 +198,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     if(local)localStorage.setItem(key,JSON.stringify(list))
     else await request('/'+selected,'DELETE')
     entries=list
+    try{toggleFavorite(selected,false)}catch{/* A favourite without its card is never shown. */}
     open()
   })
   el('#exportCar').onclick=()=>run(async()=>exportCar(draft(),selected))

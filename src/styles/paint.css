@@ -108,15 +108,46 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 .fleet button[aria-pressed=true]:before{color:var(--ink)}
 .fleet[inert]{opacity:.6}
 .collection{margin:14px 0}
-.catalog:has(.collection:not([hidden]) .carShelf:not([hidden])){display:flex;flex-direction:column;height:100%}
-.catalog:has(.collection:not([hidden]))>:not(.collection){flex-shrink:0}
-.collection:has(.carShelf:not([hidden])){display:flex;flex-direction:column;flex:1 1 auto;min-height:128px;margin:0 0 8px}
-.collection:has(.carShelf:not([hidden]))>:not(.carShelf){flex-shrink:0}
 .variantName{display:block;margin:16px 0;font-size:14px}
 .variantName input{display:block;width:100%;margin-top:6px}
-.carShelf{display:grid;align-content:start;grid-auto-rows:max-content;gap:6px;min-height:72px;overflow:auto;font-size:14px;color:var(--muted);padding-bottom:10px}
-.carShelf button{text-align:left;overflow-wrap:anywhere;color:var(--text)}
-.carShelf button:before{content:"";float:left;width:34px;height:34px;margin:3px 12px 0 0;border-radius:50%;border:1px solid var(--line);background:linear-gradient(125deg,var(--body) 65%,var(--rim) 65%)}
+.carNow{font-size:14px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+.carNow.chosen{display:flow-root;padding:10px 12px;color:var(--text);background:var(--selected);border:var(--btn-edge);border-color:var(--selected-edge);border-radius:var(--radius-sm)}
+.carNow.chosen:before{content:"";float:left;width:34px;height:34px;margin:3px 12px 0 0;border-radius:50%;border:1px solid var(--line);background:linear-gradient(125deg,var(--body) 65%,var(--rim) 65%)}
+.carNow small{display:block}
+.carNow[hidden]{display:none}
+#openCars{width:100%;margin-top:10px}
+#openCars b,.carModels b{margin-left:8px;font-weight:500;color:var(--muted)}
+/* The catalogue of car cards */
+dialog.carGallery{width:min(860px,95vw);max-width:none;color:var(--text)}
+.carFilters{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;margin-top:16px}
+.carFilters>*{height:42px;min-width:0;margin:0;padding:0 12px;font:inherit;font-size:15px;color:var(--text);box-shadow:none}
+.carFilters :is(input,select){background:var(--btn);border:var(--btn-edge);border-radius:var(--radius-sm)}
+.carFilters input{font-size:16px}
+.carFilters input::placeholder{color:var(--muted)}
+.carModels{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.carModels button{padding:6px 12px;font-size:14px;box-shadow:none}
+:is(.carModels button,.onlyFavorites)[aria-pressed=true]{background:var(--selected);color:var(--text);border-color:var(--selected-edge)}
+.carGallery>small{display:block;color:var(--muted)}
+/* The height stays while a filter leaves fewer of them. */
+.carGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));align-content:start;gap:10px;height:min(560px,56dvh);margin-top:8px;padding:2px 4px 2px 2px;overflow:auto;scrollbar-gutter:stable}
+.carTile{position:relative;min-width:0}
+.carPick{display:grid;align-content:start;gap:2px;width:100%;height:100%;padding:6px 8px 9px;text-align:left;line-height:1.4;overflow-wrap:anywhere;color:var(--text);background:var(--card);border:2px solid var(--line);border-radius:var(--radius-sm);box-shadow:none}
+.carPick:hover,.carPick:focus-visible{border-color:var(--accent)}
+.carPick[aria-pressed=true]{border-color:var(--selected-edge);background:var(--selected)}
+.carPick strong{font-size:15px}
+.carPick small{font-size:12px;color:var(--muted)}
+.carPick .carMissing{color:var(--warn)}
+.carPhoto{display:grid;place-items:center;aspect-ratio:8/5;margin-bottom:4px;overflow:hidden;font-size:26px;color:var(--muted);background:#121925;border-radius:calc(var(--radius-sm)*.6)}
+.carPhoto img{display:block;width:100%;height:100%;object-fit:cover}
+.carStar{position:absolute;top:8px;right:10px;display:grid;place-items:center;width:36px;height:36px;padding:0;font-size:20px;line-height:1;color:#fff;text-shadow:0 1px 3px #000;background:none;border:0;box-shadow:none}
+.carStar:hover{background:#0006}
+.carStar[aria-pressed=true]{color:#ffc93c}
+.carNone{grid-column:1/-1;display:grid;justify-items:center;gap:14px;padding:40px 12px;color:var(--muted);text-align:center}
+@media(max-width:560px){
+.carFilters{grid-template-columns:minmax(0,1fr) auto}
+.carFilters input{grid-column:1/-1}
+.carGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+}
 .collection label,.cardRider{display:block;font-size:13px;margin:8px 0}
 .collection input:not([type=file]),.collection textarea{display:block;width:100%;margin:4px 0;height:auto}
 .collection .paintRow{margin-top:8px}
