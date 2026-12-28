@@ -2,6 +2,8 @@
 
 所有開發與多分支整合都在功能分支進行，推送功能分支後在 GitHub 開 PR，由遠端合併至 `main`。合併完成後才切回本機 `main`，執行 `git pull --ff-only origin main` 更新。禁止直接在本機 `main` 提交、cherry-pick、合併分支或直接推送至遠端 `main`。
 
+**提交前檢查漏傳的檔案**：對這次改動會讀取的每個檔案路徑執行 `git check-ignore -v <路徑>`，並看 `git status` 有沒有未追蹤的檔案。被忽略的檔案（`data/`、`example/` 等）若是功能必需，剛 clone 的人也要能用：由程式自動建立預設值，或把不含個人資料的範本放進 Git、缺檔時自動複製，並用測試涵蓋缺檔的情況。改了本機檔案的通用內容時，同步更新它在 Git 裡的範本。檢查結果（哪些檔案沒上傳、會不會影響別人）要告訴使用者。
+
 製作或修改現有車款的造型時，先讀取 [create-skin Skill](skills/create-skin/SKILL.md)。
 
 製作人形駕駛或替換人形表情時，先讀取 [create-humanoid Skill](skills/create-humanoid/SKILL.md)。
@@ -16,4 +18,4 @@
 
 改動模擬結果（物理、數值、賽道、AI、隨機數）時，不可修改已發布的規則版本，先依 [rulesets/README.md](rulesets/README.md) 開新版本。
 
-實況轉播（預設關閉）只在 `npm run dev`／`preview` 下運作：agent 指令與配音方式（Windows 內建語音或本機 VoiceStudio，`dubs`）在 `data/commentary.json`（第一次使用自動建立），提示詞模板只在 `data/commentary-prompt.json`（程式裡不放提示詞），每位主播是一張主播卡 `data/casters/<id>/card.json`（名字、人設、招牌梗、經紀公司、配音、聲音、轉簡體；頭像 `avatar.*` 放同一個資料夾），都需要 uv。快取在 `data/commentary/<比賽鍵>/`，一場只有一份：重播永遠是當初報的主播，只有「重做實況」會由目前選的主播重做。設計見 [docs/superpowers/specs/2026-12-21-live-commentary-design.md](docs/superpowers/specs/2026-12-21-live-commentary-design.md) 與 [docs/superpowers/specs/2026-12-22-caster-cards.md](docs/superpowers/specs/2026-12-22-caster-cards.md)。
+實況轉播（預設關閉）只在 `npm run dev`／`preview` 下運作：agent 指令與配音方式（Windows 內建語音或本機 VoiceStudio，`dubs`）在 `data/commentary.json`（第一次使用自動建立），提示詞模板只在 `data/commentary-prompt.json`（程式裡不放提示詞；第一次使用從進 Git 的範本 `server/commentary-prompt.default.json` 複製），每位主播是一張主播卡 `data/casters/<id>/card.json`（名字、人設、招牌梗、經紀公司、配音、聲音、轉簡體；頭像 `avatar.*` 放同一個資料夾），都需要 uv。快取在 `data/commentary/<比賽鍵>/`，一場只有一份：重播永遠是當初報的主播，只有「重做實況」會由目前選的主播重做。設計見 [docs/superpowers/specs/2026-12-21-live-commentary-design.md](docs/superpowers/specs/2026-12-21-live-commentary-design.md) 與 [docs/superpowers/specs/2026-12-22-caster-cards.md](docs/superpowers/specs/2026-12-22-caster-cards.md)。

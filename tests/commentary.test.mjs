@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as sim from '../rulesets/v26/rules.ts'
-import {digest,schedule,raceKey,due,lead,resume} from '../src/commentary/commentary.ts'
+import {digest,condense,schedule,raceKey,due,lead,resume} from '../src/commentary/commentary.ts'
+import {detect} from '../src/game/incidents.ts'
+import {chaosConfig} from '../src/game/chaos.ts'
 
 const names=['赤焰','海浪','芒果','葡萄']
 const clip=(t,duration)=>({t,text:'句'+t,file:t+'.mp3',duration})
@@ -80,4 +82,44 @@ test('the digest names cars as the garage does',async()=>{
   config.cars[1].model='duck'
   const cars=digest(sim,config,['甲','乙','丙']).cars.map(c=>c.model)
   assert.deepEqual(cars.slice(0,2),['越野吉普','橡皮鴨'])
+})
+test('the digest tells who ran into whom as the crash report does',()=>{
+  let checked=0
+  for(let seed=1;seed<=5;seed++){
+    const config=sim.solo(seed,seed%4)
+    const hits=detect(sim,config).incidents.filter(i=>i.kind==='rearHit')
+    const told=digest(sim,config,names).events.filter(e=>e.type==='追撞')
+    assert.equal(told.reduce((n,e)=>n+(e.count??1),0),hits.length)
+    for(const e of told){
+      assert.ok(hits.some(h=>h.t===e.t && names[h.carId]===e.car && names[h.otherId]===e.other),`${seed} ${e.t}`)
+      checked++
+    }
+  }
+  assert.ok(checked>0)
+})
+test('the digest gives causes, builds, and one order for the start',()=>{
+  const config=sim.solo(1,1)
+  config.cars[0].tuning={grip:2}
+  const d=digest(sim,config,names)
+  const reasons=[1,2,3,4,5].flatMap(seed=>digest(sim,sim.solo(seed,seed%4),names).events).flatMap(e=>[...e.why??[],...e.otherWhy??[]])
+  assert.ok(reasons.length>0)
+  assert.ok(!reasons.some(r=>r.includes('配點')),'build points are told with the car')
+  assert.ok(d.cars.every(c=>c.part))
+  assert.deepEqual(d.cars[0].points,{抓地:2})
+  assert.equal(d.cars[1].points,undefined)
+  assert.equal(d.events.filter(e=>e.type==='起跑後排名').length,1)
+  assert.ok(!d.events.some(e=>e.t<5 && e.type.includes('超車')))
+  assert.ok(!reasons.some(r=>r.includes('{')))
+})
+test('a chaos digest names the events of the die',()=>{
+  const cars=Array.from({length:20},(_,i)=>'車'+i)
+  const fates=[1,2,3,4,5].flatMap(seed=>digest(sim,chaosConfig(seed,3,{model:'jeep',part:0}),cars).events.filter(e=>e.type==='突發事件'))
+  assert.ok(fates.length>0 && fates.every(e=>e.detail))
+})
+test('condense counts repeats and joins a pass with the lead it takes',()=>{
+  const e=(t,type,car='甲',other='乙')=>({t,type,car,other})
+  assert.deepEqual(condense([e(10,'追撞'),e(12,'追撞'),e(14,'追撞'),e(20,'追撞'),e(20.5,'追撞','乙','甲')]),
+    [{...e(10,'追撞'),count:3,until:14},e(20,'追撞'),e(20.5,'追撞','乙','甲')])
+  assert.deepEqual(condense([{...e(10,'超車'),why:['出彎渦輪']},e(10.2,'搶下領先')]).map(x=>[x.t,x.type,x.why]),[[10,'超車搶下領先',['出彎渦輪']]])
+  assert.deepEqual(condense([{t:5,type:'打滑',car:'甲'},{t:6,type:'打滑轉圈',car:'甲'}]).map(x=>x.type),['打滑轉圈'])
 })

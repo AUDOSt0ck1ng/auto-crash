@@ -4,7 +4,7 @@ import {createServer,request} from 'node:http'
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,unlinkSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {openCommentary,handle,extractLines,cleanLines,renderPrompt,imageType} from '../server/commentary.mjs'
+import {openCommentary,defaultPromptTemplate,handle,extractLines,cleanLines,renderPrompt,imageType} from '../server/commentary.mjs'
 import {schedule,raceKey} from '../src/commentary/commentary.ts'
 import {zip,unzip} from '../src/history/zip.ts'
 
@@ -16,7 +16,7 @@ const key='0123456789abcdef'
 // A caster card as the store takes it: who calls the race and with which agent and voice.
 const c=(agent='fake',dub='windows',voice=null,simplify=null)=>({id:'t',name:'測試',persona:'測試主播',gags:[],agent,dub,voice,simplify})
 const testPrompt={host:{persona:'測試主播'},template:['人設：{{persona}}','只輸出 JSON 陣列，t 不超過 {{duration}}','{{digest}}']}
-function setup(config={},prompt=testPrompt){
+function setup(config={},prompt=testPrompt,promptTemplate='missing.json'){
   const dir=mkdtempSync(join(tmpdir(),'commentary-'))
   const file=join(dir,'commentary.json')
   const promptFile=join(dir,'commentary-prompt.json')
@@ -25,7 +25,7 @@ function setup(config={},prompt=testPrompt){
   process.env.FAKE_AGENT_COUNT=count
   writeFileSync(file,JSON.stringify({agent:'fake',agents:{fake:agent()},
     tts:{command:node,args:[join(import.meta.dirname,'fixtures/fake-tts.mjs')]},...config}))
-  return {dir,file,count,store:openCommentary({file,promptFile,root:join(dir,'cache'),casters:join(dir,'casters')}),calls:()=>existsSync(count)?readFileSync(count,'utf8').length:0}
+  return {dir,file,count,promptFile,store:openCommentary({file,promptFile,promptTemplate,root:join(dir,'cache'),casters:join(dir,'casters')}),calls:()=>existsSync(count)?readFileSync(count,'utf8').length:0}
 }
 async function serve(store,run){
   const server=createServer((req,res)=>{req.url=req.url.replace(/^\/api\/commentary/,'')||'/';void handle(store,req,res)})
@@ -67,6 +67,20 @@ test('a missing prompt file stops before the agent is asked',async()=>{
   assert.match(status.promptFile,/commentary-prompt\.json$/)
   await assert.rejects(store.generate(key,digest,c('fake')),/提示詞/)
   assert.equal(calls(),0)
+})
+test('a missing prompt file is made from the shipped template, and an existing one is kept',async()=>{
+  const {store,promptFile,calls}=setup({},null,defaultPromptTemplate)
+  assert.equal((await store.status()).prompt,true)
+  const made=JSON.parse(readFileSync(promptFile,'utf8'))
+  assert.equal(made.host,undefined,'no caster of its own')
+  const text=renderPrompt(made,digest,c())
+  assert.ok(text.includes(JSON.stringify(digest)) && text.includes('測試主播'))
+  assert.ok(!/\{\{\w+\}\}/.test(text),'every placeholder is filled')
+  await store.generate(key,digest,c('fake'))
+  assert.equal(calls(),1)
+  const own=setup({},testPrompt,defaultPromptTemplate)
+  await own.store.status()
+  assert.deepEqual(JSON.parse(readFileSync(own.promptFile,'utf8')).template,testPrompt.template)
 })
 test('extractLines handles fences and prose',()=>{
   assert.deepEqual(extractLines('好的：\n```json\n[{"t":1,"text":"a"}]\n```'),[{t:1,text:'a'}])

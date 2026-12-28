@@ -12,6 +12,8 @@ import {zip,unzip} from '../src/history/zip.ts'
 export const defaultFile='data/commentary.json'
 export const defaultRoot='data/commentary'
 export const defaultPromptFile='data/commentary-prompt.json'
+// Copied to the prompt file when there is none yet. An existing prompt file is never touched.
+export const defaultPromptTemplate='server/commentary-prompt.default.json'
 // One folder per caster card: card.json holds who the caster is (name, persona, gags) and how they
 // work (agent, dub, voice, simplify); an avatar picture will sit beside it.
 export const defaultCasters='data/casters'
@@ -186,7 +188,7 @@ function voiced(options,voice,simplify){
   return {options:used,record:{voice:voice||null,simplify:used.simplify}}
 }
 
-export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,root=defaultRoot,casters=defaultCasters}={}){
+export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,promptTemplate=defaultPromptTemplate,root=defaultRoot,casters=defaultCasters}={}){
   const pending=new Map()
   // What each dub offers is looked up once (the server starts it; Windows voices take about a second
   // through uv, VoiceStudio's model about two) and kept until the page asks to look again, or the
@@ -222,6 +224,13 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
     }
     const saved=JSON.parse(readFileSync(file,'utf8'))
     return {...defaults,...saved,agents:saved.agents??defaults.agents,tts:saved.tts??defaults.tts,dubs:saved.dubs??defaults.dubs}
+  }
+  function hasPrompt(){
+    if(!existsSync(promptFile) && existsSync(promptTemplate)){
+      mkdirSync(dirname(promptFile),{recursive:true})
+      copyFileSync(promptTemplate,promptFile)
+    }
+    return existsSync(promptFile)
   }
   // A card as the page and the agent see it; what a card leaves out takes the config's defaults.
   function readCard(id){
@@ -319,7 +328,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
     return readCard(id)
   }
   function promptText(digest,card){
-    if(!existsSync(promptFile))throw Error('缺少提示詞檔：'+resolve(promptFile))
+    if(!hasPrompt())throw Error('缺少提示詞檔：'+resolve(promptFile))
     return renderPrompt(JSON.parse(readFileSync(promptFile,'utf8')),digest,card)
   }
   const folder=key=>join(root,key)
@@ -396,7 +405,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,ro
         agents:Object.entries(settings.agents).map(([name,program])=>({name,found:found(program.command)})),
         dubs:await Promise.all(Object.entries(settings.dubs).map(async([name,options])=>({name,...await dubStatus(name,options,settings,refresh)}))),
         tts:found(settings.tts.command),configFile:resolve(file),
-        prompt:existsSync(promptFile),promptFile:resolve(promptFile),cards:cards(),castersDir:resolve(casters)}
+        prompt:hasPrompt(),promptFile:resolve(promptFile),cards:cards(),castersDir:resolve(casters)}
     },
     cards,
     card:id=>{migrate();return readCard(id)},

@@ -1,5 +1,6 @@
 import type {Simulator} from '../../rulesets/index.ts'
 import type {RaceConfig} from './race.ts'
+import {IncidentDetector} from './incidents.ts'
 import {fateText} from './fateText.ts'
 
 // The replay seek bar: where each lap starts and which moments are worth jumping to. No DOM here.
@@ -23,9 +24,12 @@ export function timeline(sim:Simulator,config:RaceConfig,names:string[]):Timelin
   const on=race.events?.on.bind(race.events)
   if(on){
     on('OnOvertake',e=>add(e.tick,'pass',weights.pass,`${names[e.carId]} 超車 ${names[e.otherId]}`))
-    on('OnCollision',e=>e.kind==='rear'
-      ?add(e.tick,'crash',weights.rear,`${names[e.carId]} 追撞 ${names[e.otherId]}`)
-      :add(e.tick,'crash',weights.side,`${names[e.carId]} 側撞 ${names[e.otherId]}`))
+    // The event of a rear hit lists the cars in no telling order; the detector knows who hit whom.
+    const detector=new IncidentDetector().attach(race,sim.hz,config)
+    detector.onIncident=i=>{
+      if(i.kind==='rearHit' && i.otherId!==undefined)add(i.tick,'crash',weights.rear,`${names[i.carId]} 追撞 ${names[i.otherId]}`)
+    }
+    on('OnCollision',e=>{if(e.kind!=='rear')add(e.tick,'crash',weights.side,`${names[e.carId]} 側撞 ${names[e.otherId]}`)})
     on('OnLaunch',e=>add(e.tick,'crash',weights.launch,e.byId===undefined?`${names[e.carId]} 噴飛`
       :`${names[e.byId]} 暴衝把 ${names[e.carId]} 撞飛`))
     on('OnLand',e=>{if(e.otherId!==undefined)add(e.tick,'crash',weights.land,`${names[e.carId]} 從天而降砸中 ${names[e.otherId]}`)})
