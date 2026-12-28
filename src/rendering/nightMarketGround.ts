@@ -2,6 +2,7 @@ import * as T from 'three'
 import {nightMarket} from '../game/nightMarket'
 import {shapeGround} from './industrialTerrain'
 import {addYards,approachYards,paintYards} from './industrialYards'
+import {paintViaductYards} from './viaductYards'
 import {dockAccess,freightRoads,loadingLanes,paintApproach} from './portApproach'
 
 // Painted ground and water. Coordinates are [z, y] metres with y pointing south, as on the plan.
@@ -116,19 +117,11 @@ function paint(c:CanvasRenderingContext2D){
   // Waterside promenade beside the basin, the fishing harbour and the sea wall.
   c.fillStyle='#c9c0ab'
   c.fillRect(690,256,220,5)
-  c.fillRect(935,150,6,84)
-  c.beginPath()
-  c.arc(907,156,31,-Math.PI/2,0)
-  c.lineWidth=6
-  c.strokeStyle='#c9c0ab'
-  c.stroke()
+  paintViaductYards(c)
   c.fillRect(552,288,144,12)
   c.fillRect(552,224,8,70)
   c.fillRect(560,224,92,8)
   c.fillRect(800,118,122,10)
-  // Truck park beneath the viaduct.
-  c.fillStyle='#8b949a'
-  c.fillRect(950,140,20,88)
   c.fillStyle='#b5b1a8'
   c.beginPath()
   c.roundRect(808,84,94,44,2)

@@ -3,17 +3,19 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {coastLoop as map} from '../game/coast'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 import {instanceFixtures,loadModels} from './cityKit'
-import {area,buildGround,hillHeight,inWater,onPlot,rocky} from './coastGround'
+import {area,basin,buildGround,hillHeight,inWater,lighthouse as light,onPlot,pathHeight,rocky} from './coastGround'
 import {boulders,breakwater,lighthouse} from './coastline'
 import {blockBatch} from './feeder'
 import {lampsAlong} from './industrialLights'
 import {decalSheet,finishLine,paveRoads} from './industrialSurface'
 import {quayKerb} from './portApproach'
-import {modelName,noise,scatter} from './town'
+import {signBoards} from './signBoards'
+import {createTown,modelName,noise,scatter} from './town'
 import {buildViaduct} from './viaduct'
+import {buildViaductYards} from './viaductYards'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{industrial/building-{d,g,m}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
 const {roads,closed}=map
 export const bridges:Road[]=[roads.cliff,roads.viaduct]
@@ -59,12 +61,39 @@ export async function buildCoast(scene:T.Scene){
     fixtures.push(group)
     return group
   }
-  const {parts,block}=blockBatch(),glow=blockBatch()
+  const {parts,block}=blockBatch(),glow=blockBatch(),boards=signBoards()
+  const floors:[number,number,number,number,number][]=[],solids:T.Box3[]=[],pools:[number,number,number,number][]=[]
+  const floorAt=(z:number,y:number)=>floors.reduce((h,[a,b,c,d,top])=>z>=a&&z<=c&&y>=b&&y<=d?Math.max(h,top):h,hillHeight(z,y))
+  function extent(name:string){return new T.Box3().setFromObject(models.get(name)!).getSize(new T.Vector3())}
+  const put=(name:string,z:number,y:number,scale:number,yaw:number)=>{
+    const {x,z:deep}=extent(name)
+    return sized(name,z,y,scale*Math.max(x,deep),yaw,floorAt(z,y))
+  }
+  const {lot}=createTown({extent,put,block,boards,floors,solids,floorAt})
+  buildViaductYards({lot,block,glow,boards,solids,pools,sized:(name,z,y,size,yaw)=>sized(name,z,y,size,yaw,floorAt(z,y))})
+  // The basin's east quay, as in district C.
+  basin.slice(1).forEach(([c,d],i)=>{
+    const [a,b]=basin[i]
+    if(Math.min(a,c)>=area.left&&Math.hypot(c-a,d-b)>.01)quayKerb(block,a,b,c,d)
+  })
 
+  // Stone steps climb the knoll, with a timber handrail on the downhill side.
+  const path=map.lighthousePath,stones=[0xc9c2ae,0xb8b09b,0xd6cfbb]
+  for(let i=0;i*.9<path.length;i++){
+    const d=i*.9,{x,z,yaw}=path.sample(d),up=pathHeight(d)
+    block(stones[i%3],z,up-.3,x,1,.8,path.width,0,yaw)
+    if(i%3)continue
+    const post=path.sample(d,-1.35)
+    block(0x8a6644,post.z,up+.55,post.x,.18,1.3,.18)
+    const next=path.sample(Math.min(d+2.7,path.length),-1.35),rise=pathHeight(d+2.7)-up
+    const rail=new T.Vector3(next.x-post.x,rise,next.z-post.z)
+    // A run of short blocks keeps the rail on the slope.
+    for(let k=0;k<4;k++)block(0x9a7450,post.z+rail.z*(k+.5)/4,up+1.1+rail.y*(k+.5)/4,post.x+rail.x*(k+.5)/4,rail.length()/4+.06,.14,.14,0,Math.atan2(rail.x,rail.z))
+  }
   // Kerbs line the harbour quay. The open coast is loose rock, larger under the cliff.
   rocky.slice(1).forEach(([c,d],i)=>{
     const [a,b]=rocky[i]
-    if(Math.hypot(c-a,d-b)<.01)return
+    if(Math.hypot(c-a,d-b)<.01||Math.min(a,c)<area.left+2)return
     if(Math.min(a,c)>=1272&&Math.max(a,c)<=1376)quayKerb(block,a,b,c,d)
     // The viaduct's abutments stand among the rocks. Keep those off the road.
     else if(offRoad((a+c)/2,(b+d)/2,2))boulders(block,a,b,c,d,i,a>1480&&b>100&&b<230?1.7:1.15)
@@ -80,22 +109,39 @@ export async function buildCoast(scene:T.Scene){
     breakwater(block,z0,y0,z1,y1)
   lighthouse(world,glow.block,1307,-132,0xe5402e,2.4,.45)
   lighthouse(world,glow.block,1337,-132,0x27a36f,2.4,.45)
-  lighthouse(world,glow.block,1500,-104,0xe5402e,hillHeight(1500,-104)-.5,1.5)
+  lighthouse(world,glow.block,light.z,light.y,0xe5402e,light.top,1.5)
+  // A paved court around the tower, with a railing.
+  const court=new T.Mesh(new T.CylinderGeometry(10.5,11,1,32),new T.MeshLambertMaterial({color:0xd3d0c4}))
+  court.position.set(-light.y,light.top-.46,light.z)
+  court.receiveShadow=true
+  world.add(court)
+  for(let i=0;i<24;i++){
+    // The gap faces the footpath.
+    const turn=i*Math.PI/12,z=light.z+10*Math.cos(turn),y=light.y+10*Math.sin(turn)
+    if(Math.hypot(z-1492,y+110)<3.5)continue
+    block(0xf6f4df,z,light.top+.6,-y,.3,1.2,.3)
+    block(0xf6f4df,z,light.top+1.1,-y,2.7,.18,.18,0,Math.PI/2-turn)
+  }
 
   const tree=(z:number,y:number,size:number)=>{
-    if(inWater(z,y)||inWater(z+5,y)||onPlot(z,y)||!offRoad(z,y,2.5)||z>1476&&y>80&&y<245)return
+    if(z<area.left+2||z>940&&z<974&&y>105&&y<260||floors.some(([a,b,c,d])=>z>a-2&&z<c+2&&y>b-2&&y<d+2)||inWater(z,y)||inWater(z+5,y)||onPlot(z,y)||Math.hypot(z-light.z,y-light.y)<14||path.points.some(([a,b])=>Math.hypot(a-z,-b-y)<3)||!offRoad(z,y,2.5)||z>1476&&y>80&&y<245)return
     sized('treeLarge',z,y,size)
   }
   // The ridge is wooded. Plots and the beach stay clear for the buildings to come.
-  scatter([[1225,125,1475,300,330],[1458,-126,1524,-70,14],[1100,145,1202,176,22],[1100,196,1202,228,22],
+  scatter([[1225,125,1475,300,330],[1458,-126,1524,-70,14],[1118,145,1202,176,20],[1118,196,1202,228,20],
     [1100,-58,1255,-16,34],[1395,-62,1450,-20,16],[985,60,1072,320,46],[1212,24,1236,130,12],[1080,302,1230,320,24],
     [950,360,1120,430,50],[1000,430,1090,490,26],[1140,350,1250,366,10],[1180,30,1232,120,16],[1362,60,1380,120,5],[1455,40,1480,80,6]],tree)
-  // Cones close the links to district C.
-  for(const x of [0,-336])for(let i=-3;i<=3;i++)sized('construction-cone',951,-x+i*2.2,2.2)
+  // Cones close the viewpoint lane and every road that belongs to district C.
+  for(const [road,d] of [[closed.viewpointLane,14],[closed.fromC,50],[closed.toC,75],[closed.eastC,.6*closed.eastC.length],[closed.landingC,.4*closed.landingC.length]] as const)
+    for(let i=-3;i<=3;i++){
+      if(Math.abs(i)*2.2>road.width/2)continue
+      const p=road.sample(d,i*2.2)
+      sized('construction-cone',p.z,-p.x,2.2)
+    }
 
   const lamps=lampsAlong({roads:Object.values(roads),shift,bridges,chains:[
     [roads.grid,roads.coast,roads.leave,roads.cliff,roads.headland,roads.merged,roads.main,roads.beach,roads.foot,roads.viaduct,roads.head],[roads.village]
-  ]},Object.values(closed),(x,z)=>inWater(z,-x))
+  ]},Object.values(closed),(x,z)=>inWater(z,-x)||z<area.left+2||solids.some(b=>x>b.min.x-1&&x<b.max.x+1&&z>b.min.z-1&&z<b.max.z+1))
   lamps.forEach((lamp,i)=>{
     // Two chains that meet can each put a lamp at the joint.
     if(!lamps.slice(0,i).some(other=>Math.hypot(other.x-lamp.x,other.z-lamp.z)<6))
@@ -105,6 +151,7 @@ export async function buildCoast(scene:T.Scene){
   const solid=new T.Mesh(mergeGeometries(parts),new T.MeshLambertMaterial({vertexColors:true}))
   solid.castShadow=solid.receiveShadow=true
   world.add(solid,new T.Mesh(mergeGeometries(glow.parts),new T.MeshBasicMaterial({vertexColors:true})))
+  boards.finish(world)
   const cars=['Red','Green','Orange','White'].map(color=>{
     const car=models.get('raceCar'+color)!.clone(),box=new T.Box3().setFromObject(car),group=new T.Group()
     const dim=box.getSize(new T.Vector3())

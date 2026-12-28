@@ -1,14 +1,18 @@
 import * as T from 'three'
+import {coastLoop} from '../game/coast'
+import {shore as harbourShore} from './nightMarketGround'
 import {noise} from './town'
+import {paintViaductYards} from './viaductYards'
 
 // Painted ground, water and hills. Coordinates are [z, y] metres with y pointing south, as on the plan.
-export const area={left:938,right:1700,top:-190,bottom:500}
+export const area={left:900,right:1700,top:-190,bottom:500}
 const width=area.right-area.left,depth=area.bottom-area.top
 
 function shorePath(){
   const p=new T.Path()
-  p.moveTo(area.left,-33.5) // District C's coast ends here.
-  p.quadraticCurveTo(1010.6,-38.6,1085,-60)
+  // The same curve as in district C, which runs on west of the map.
+  p.moveTo(840,-34)
+  p.quadraticCurveTo(960,-24,1085,-60)
   p.bezierCurveTo(1140,-76,1200,-84,1250,-86)
   // Slip of the fishing harbour, inside the hairpin.
   p.lineTo(1272,-86)
@@ -40,7 +44,7 @@ function beachPath(){
 }
 const list=(path:T.Path)=>path.getPoints(24).map(p=>[p.x,p.y] as const)
 export const rocky=list(shorePath()),beach=list(beachPath())
-const sea=[...rocky,...beach,[area.right,area.bottom],[area.right,area.top],[area.left,area.top]] as const
+const sea=[...rocky,...beach,[area.right,area.bottom],[area.right,area.top],[840,area.top]] as const
 
 function inside(outline:readonly (readonly [number,number])[],z:number,y:number){
   let hit=false
@@ -50,7 +54,9 @@ function inside(outline:readonly (readonly [number,number])[],z:number,y:number)
   }
   return hit
 }
-export const inWater=(z:number,y:number)=>inside(sea,z,y)
+// District C's turning basin reaches in from the west.
+export const basin=[[area.left,128],...harbourShore.filter(([z,y])=>z>area.left&&y>100&&y<260),[area.left,256]] as [number,number][]
+export const inWater=(z:number,y:number)=>inside(sea,z,y)||inside(basin,z,y)
 
 // The ridge walls the village off from the south and drops into the sea on its last side,
 // which is why the road takes to piers.
@@ -71,8 +77,31 @@ function reach(line:typeof ridge,z:number,y:number){
   }
   return best
 }
+// The lighthouse stands on a level top. A footpath climbs there from the car park on a graded bench.
+export const lighthouse={z:1500,y:-104,top:12.5}
+const path=coastLoop.lighthousePath
+export const pathHeight=(d:number)=>lighthouse.top*T.MathUtils.clamp((d-6)/(path.length-8),0,1)
+const bench=Array.from({length:Math.ceil(path.length)+1},(_,d)=>{
+  const {x,z}=path.sample(d)
+  return {z,y:-x,height:pathHeight(d)}
+})
+function nearestBench(z:number,y:number){
+  let gap=Infinity,height=0
+  for(const p of bench){
+    const g=Math.hypot(p.z-z,p.y-y)
+    if(g<gap){gap=g;height=p.height}
+  }
+  return {gap,height}
+}
+function knollHeight(z:number,y:number){
+  const natural=inside(knoll,z,y)?13*T.MathUtils.smoothstep(reach(knoll,z,y),0,20):0
+  const {gap,height}=nearestBench(z,y)
+  const graded=T.MathUtils.lerp(height,natural,T.MathUtils.smoothstep(gap,1.8,6))
+  return T.MathUtils.lerp(lighthouse.top,graded,T.MathUtils.smoothstep(Math.hypot(z-lighthouse.z,y-lighthouse.y),10,17))
+}
+const onKnoll=(z:number,y:number)=>z>1440&&z<1540&&y<-55
 export function hillHeight(z:number,y:number){
-  if(inside(knoll,z,y))return 13*T.MathUtils.smoothstep(reach(knoll,z,y),0,20)
+  if(onKnoll(z,y))return knollHeight(z,y)
   if(!inside(ridge,z,y))return 0
   const top=34+7*Math.sin(z*.043+y*.021)+4*Math.sin(y*.09-z*.03)
   return top*T.MathUtils.smoothstep(reach(ridge,z,y),0,56)*(1-T.MathUtils.smoothstep(z,1480,1491))
@@ -93,13 +122,13 @@ function paint(c:CanvasRenderingContext2D){
   c.fillRect(area.left,area.top,width,depth)
   c.fillStyle='#7fae6c'
   c.beginPath()
-  c.roundRect(1092,140,118,92,8)
+  c.roundRect(1112,140,98,92,8)
   c.fill()
   c.strokeStyle='#dccfa9'
   c.lineWidth=3
   c.beginPath()
-  c.moveTo(1094,186)
-  for(let z=1115;z<=1208;z+=23)c.quadraticCurveTo(z-12,z%2?172:200,z,186)
+  c.moveTo(1114,186)
+  for(let z=1138;z<=1208;z+=23)c.quadraticCurveTo(z-12,z%2?172:200,z,186)
   c.stroke()
   // Dry sand, then wet sand at the water's edge.
   for(const [w,color] of [[44,'#ead9a4'],[14,'#d6bf87']] as const){
@@ -121,19 +150,22 @@ function paint(c:CanvasRenderingContext2D){
     c.roundRect(z,y,w,d,2)
     c.fill()
   }
+  paintViaductYards(c)
   c.fillStyle='#c9c0ab'
   c.fillRect(1262,-87,122,9)
   c.fillRect(1306,-87,28,45)
   const water=new Path2D()
-  trace(water,sea)
-  water.closePath()
+  for(const outline of [sea,basin]){
+    trace(water,outline)
+    water.closePath()
+  }
   c.fillStyle='#277e95'
   c.fill(water)
   c.save()
   c.clip(water)
   // Shallows fade out from the shore, widest off the beach.
   c.lineJoin=c.lineCap='round'
-  for(const [line,widths] of [[rocky,[26,14,6]],[beach,[84,48,22,7]]] as const)widths.forEach((w,i)=>{
+  for(const [line,widths] of [[rocky,[26,14,6]],[basin,[5]],[beach,[84,48,22,7]]] as const)widths.forEach((w,i)=>{
     c.beginPath()
     trace(c,line)
     c.lineWidth=w
@@ -150,15 +182,20 @@ function paint(c:CanvasRenderingContext2D){
 
 // One faceted mesh for the hills. Steep faces show rock, the rest is grass.
 function buildHills(){
-  const step=5,positions:number[]=[],colors:number[]=[]
-  const at=(i:number,j:number)=>{
-    const z=1205+i*step+(i%60?(noise(i*13+j*7)-.5)*2.6:0),y=-140+j*step+(noise(i*5+j*17)-.5)*2.6
-    const h=hillHeight(z,y)
-    return new T.Vector3(-y,h>0?h+(h>4?noise(i*3+j*29)*1.8:0):-.4,z)
-  }
+  const positions:number[]=[],colors:number[]=[]
   const a=new T.Vector3(),b=new T.Vector3()
   const grass=[0x7cab66,0x6f9f5b,0x628f51].map(c=>new T.Color(c)),rock=[0x9a9c94,0x868a85,0xa8a79b].map(c=>new T.Color(c))
-  for(let i=0;i<68;i++)for(let j=0;j<92;j++){
+  // The knoll needs a finer grid, to carry the footpath. Both leave the ground flat outside their own hill.
+  for(const {z0,y0,step,columns,rows,rough} of [
+    {z0:1205,y0:80,step:5,columns:60,rows:48,rough:1.8},{z0:1442,y0:-138,step:1.7,columns:56,rows:49,rough:.35}
+  ])for(let i=0;i<columns;i++)for(let j=0;j<rows;j++){
+    const at=(i:number,j:number)=>{
+      const z=z0+i*step+(noise(i*13+j*7)-.5)*step/2,y=y0+j*step+(noise(i*5+j*17)-.5)*step/2,h=hillHeight(z,y)
+      if(h<=.05)return new T.Vector3(-y,-.4,z)
+      // Sink the ground a little below the paving.
+      const paved=onKnoll(z,y)&&(nearestBench(z,y).gap<2.4||Math.hypot(z-lighthouse.z,y-lighthouse.y)<11)
+      return new T.Vector3(-y,paved?h-.35:h+(h>4?noise(i*3+j*29)*rough:0),z)
+    }
     const p=at(i,j),q=at(i+1,j),r=at(i,j+1),s=at(i+1,j+1)
     for(const [n,face] of [[p,q,r],[q,s,r]].entries()){
       if(face.every(v=>v.y<0))continue

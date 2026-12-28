@@ -14,6 +14,7 @@ import {yardHeight,yardLevel} from './industrialYards'
 import {buildApproach,dockAccess,factoryPlot,quayKerb} from './portApproach'
 import {boulders,breakwater,lighthouse} from './coastline'
 import {buildViaduct} from './viaduct'
+import {buildViaductYards} from './viaductYards'
 import {signBoards} from './signBoards'
 import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees,truck} from './town'
 import type {Road} from './road'
@@ -99,33 +100,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   lot(985,21,1079,108)
   terrace(987,1077,24,north,['l','k','e'])
   terrace(987,1077,106,south,['j','g','i'])
-  // Cold store with loading docks, and gear warehouses, on the freight road.
-  lot(985,138,1079,176,.4,0x949da6)
-  block(white,1032,6.4,-150,86,12,20)
-  block(0x3d83a8,1032,12.7,-150,87,.8,21)
-  block(0x3d83a8,1032,8.6,-160.1,86.2,1,.3)
-  for(let i=0;i<4;i++)for(const dz of [-1.8,1.8])block(steel,1000+i*20,13.8,-146+dz,5,1.8,2.6)
-  for(let i=0;i<8;i++){
-    const z=997+i*10
-    block(0x6f8794,z,2.7,-160.1,4.6,4.2,.4)
-    block(yellow,z,5.1,-161.2,5.6,.3,2.6,.12)
-    for(const dz of [-2.6,2.6])block(navy,z+dz,1.1,-160.6,.5,1.4,.9)
-    if(i%3!==1)truck(block,z,166.4,south,[0x3d83a8,0xe07b4a,white,0x2c8f77][i%4],.4)
-    glow.block(0xffe1a0,z,5.9,-160.5,1.2,.4,.4)
-    if(i%2===0)pools.push([-166,z+5,13,.4])
-  }
-  boards.sign('港邊冷凍廠','#1f5f8a',-160.4,10.6,1032,2.6,south)
-  lot(985,192,1079,232,.4,0x949da6)
-  for(const [i,[z,kind,name]] of ([[1001,'d','漁具倉庫'],[1032,'g','水產加工'],[1063,'m','漁網行']] as const).entries()){
-    const store=sized('building-'+kind,z,214,27,north)
-    store.updateMatrixWorld(true)
-    const box=new T.Box3().setFromObject(store)
-    solids.push(box)
-    boards.sign(name,['#14806a','#c9771b','#2b5fa8'][i],box.max.x+.4,6.6,z,2,north)
-    for(let k=0;k<7;k++)for(let j=0;j<1+(k+i)%3;j++)
-      block([0x5aa9c4,0xe07b4a,0xf0c04a,0x2f9e79][(k+j+i)%4],z-9+k*3,.95+j*1.05,-195.2,2.5,1,1.8)
-    pools.push([-196,z,14,.4])
-  }
+  buildViaductYards({lot,block,glow,boards,solids,pools,sized})
   lot(985,274,1079,319)
   terrace(987,1077,316,south,['e','n','a'])
   lot(985,354,1079,424)
@@ -391,11 +366,6 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   for(let i=0;i<26;i++)scooter(694+i*1.6,386.6,north,i*5+1)
   for(let i=0;i<20;i++)scooter(792+i*1.6,386.6,north,i*5+2)
   for(let i=0;i<20;i++)if(i%5!==2)sized('raceCar'+['Red','White','Green','Orange'][i%4],596.5+i*5,98.5,4.5,i%2?north:south)
-
-  // Fish trucks wait under the viaduct, between the piers.
-  for(const [i,y] of [148,163,205,222].entries())truck(block,960.5,y,i%2?east:Math.PI,[0x3d83a8,0xe07b4a,0x2c8f77,white][i])
-  for(const z of [955,965])glow.block(0xffe1a0,z,6.3,-184,2.4,.3,.6)
-  pools.push([-184,960,15,0],[-155,945,14,0],[-184,1000,14,0],[-184,1050,14,0])
 
   // Trees fill what is left of the grass.
   const tree=(z:number,y:number,size:number)=>{

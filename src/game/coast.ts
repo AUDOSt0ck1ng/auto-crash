@@ -56,11 +56,21 @@ const viaduct=straight(bridgeFoot,bridgeHead)
 const head=section(bridgeHead,[[[960,-42],[998,0],[1060,0]]])
 
 // The links to district C, and the way under the viaduct. Races on this circuit never use them.
-const closed={fromC:straight([938,0],[1060,0]),toC:straight([1030,-336],[938,-336]),freight:nightMarket.closed.freight}
+// A lane leads from the bend to the viewpoint's car park. From there a footpath winds up to the lighthouse.
+const viewpointLane=section([1464,-1],[line([1464,-1],[1464,38])],6)
+const lighthousePath=section([1486,60],[
+  [[1486,68],[1480,72],[1473,74]],[[1463,77],[1460,85],[1465,91]],[[1470,97],[1478,92],[1482,96]],
+  [[1486,101],[1474,106],[1478,112]],[[1481,116],[1488,115],[1492,110]]
+],2.4)
+const closed={viewpointLane,fromC:straight([900,0],[1060,0]),toC:straight([1030,-336],[900,-336]),
+  // District C's own bends at the viaduct, and its freight road, which carries on to the hotels.
+  eastC:nightMarket.roads.east,landingC:nightMarket.roads.landing,freight:nightMarket.closed.freight,
+  hotelRoad:section([1085,-184],[[[1096,-184],[1101,-177],[1101,-166]],line([1101,-166],[1101,-110])],8)
+}
 const roads={grid,coast,village,leave,cliff,headland,merged,main,pit,beach,foot,viaduct,head}
 type Leg=ReturnType<typeof section>
 const lap=(branch:Leg[],service=false)=>[grid,...branch,leave,cliff,headland,merged,service?pit:main,beach,foot,viaduct,head]
 export const coastLoop={
-  roads,closed,jump,station:pit.sample(pit.length/2),finish:1130,
+  roads,closed,lighthousePath,jump,station:pit.sample(pit.length/2),finish:1130,
   laps:[lap([coast]),lap([village],true),lap([village]),lap([twoLane(fork,coastIn),jump,twoLane(touchdown,coastOut)])]
 }
