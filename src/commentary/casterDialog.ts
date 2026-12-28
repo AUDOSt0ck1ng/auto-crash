@@ -288,7 +288,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
     const making=redo==='voice'?'重新配音中':'配音中'
     const watch=setInterval(()=>void fetchProgress(config).then(now=>{
       if(done || !now?.phase)return
-      marqueeText.textContent=now.phase==='voice'?`${making}… ${now.done}/${now.total} 句`:redo?'主播重寫講稿中…':'主播寫講稿中…'
+      marqueeText.textContent=now.phase==='voice'?`${making}… ${now.done}/${now.total} 句`:now.phase==='fill'?'主播補空檔中…':redo?'主播重寫講稿中…':'主播寫講稿中…'
     }),2000)
     const finish=(value?:Broadcast)=>{
       if(done)return

@@ -77,7 +77,7 @@ test('a missing prompt file is made from the shipped template, and an existing o
   assert.ok(text.includes(JSON.stringify(digest)) && text.includes('測試主播'))
   assert.ok(!/\{\{\w+\}\}/.test(text),'every placeholder is filled')
   await store.generate(key,digest,c('fake'))
-  assert.equal(calls(),1)
+  assert.equal(calls(),2,'the script, then lines for its silences')
   const own=setup({},testPrompt,defaultPromptTemplate)
   await own.store.status()
   assert.deepEqual(JSON.parse(readFileSync(own.promptFile,'utf8')).template,testPrompt.template)
@@ -103,6 +103,57 @@ test('generate caches and shares in-flight calls',async()=>{
   assert.deepEqual(a,again)
   assert.deepEqual(a.map(l=>l.text),['x','起跑！'])
   assert.ok(existsSync(join(dir,'cache',key,'script.json')))
+})
+// The fake script speaks at -5 and 1, a second each: silent from -4 to 1 and from 2 to the finish at 10.
+const fillPrompt={...testPrompt,fill:['補空檔，只輸出 JSON 陣列','{{gaps}}','{{script}}']}
+async function filling(answer,run,prompt=fillPrompt,template){
+  if(answer!==undefined)process.env.FAKE_AGENT_FILL=answer
+  try{await run(setup({},prompt,template))}finally{delete process.env.FAKE_AGENT_FILL}
+}
+const fillers=JSON.stringify([{t:4,text:'閒聊'},{t:1.5,text:'插嘴'},{t:7,text:'吐槽'}])
+test('silences are filled with new lines, voiced on their own',()=>filling(fillers,async({store,calls,dir})=>{
+  const clips=await store.generate(key,digest,c('fake'))
+  assert.equal(calls(),2)
+  assert.deepEqual(clips.map(({t,text,file})=>[t,text,file]),[[-5,'x','00.mp3'],[1,'起跑！','01.mp3'],[4,'閒聊','02.mp3'],[7,'吐槽','03.mp3']])
+  const cache=join(dir,'cache',key)
+  assert.deepEqual(readdirSync(cache).sort(),['00.mp3','01.mp3','02.mp3','03.mp3','dub.json','lines.json','script.json','speak-input.json'])
+  assert.deepEqual(JSON.parse(readFileSync(join(cache,'script.json'),'utf8')),clips)
+  // Voicing it again keeps the added lines and asks no agent.
+  assert.deepEqual((await store.redo(key,'voice',digest,c('fake'))).map(l=>l.text),['x','起跑！','閒聊','吐槽'])
+  assert.equal(calls(),2)
+}))
+test('English is lower case in the voice and the subtitle, also in a script from before',async()=>{
+  const {store,dir}=setup()
+  await store.generate(key,digest,c('fake'))
+  writeFileSync(join(dir,'cache',key,'lines.json'),JSON.stringify([{t:1,text:'歡迎收看 Auto Crash，GO！'}]))
+  const clips=await store.redo(key,'voice',digest,c('fake'))
+  assert.equal(clips[0].text,'歡迎收看 auto crash，go！')
+  assert.equal(JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8')).lines[0].text,'歡迎收看 auto crash，go！')
+})
+test('a script without silences is not asked about',()=>filling(fillers,async({store,calls})=>{
+  // The opening line lasts to -4, under 5 s before the next at .9.
+  await store.generate(key,{...digest,duration:.9},c('fake'))
+  assert.equal(calls(),1)
+}))
+test('no answer for the silences leaves the commentary as written',()=>filling(undefined,async({store,calls})=>{
+  assert.deepEqual((await store.generate(key,digest,c('fake'))).map(l=>l.text),['x','起跑！'])
+  assert.equal(calls(),2)
+  assert.equal(store.cached(key),true)
+}))
+test('a prompt file from before the silences uses the shipped fill, and an empty fill turns it off',async()=>{
+  await filling(fillers,async({store})=>{
+    assert.equal((await store.generate(key,digest,c('fake'))).length,4)
+  },testPrompt,defaultPromptTemplate)
+  await filling(fillers,async({store,calls})=>{
+    assert.equal((await store.generate(key,digest,c('fake'))).length,2)
+    assert.equal(calls(),1)
+  },{...testPrompt,fill:''},defaultPromptTemplate)
+})
+test('the shipped fill has every placeholder filled',()=>{
+  const {fill}=JSON.parse(readFileSync(defaultPromptTemplate,'utf8'))
+  const text=renderPrompt({template:fill},digest,c(),{gaps:'[空檔]',script:'[講稿]'})
+  assert.ok(text.includes('[空檔]') && text.includes('[講稿]') && text.includes(JSON.stringify(digest)))
+  assert.ok(!/\{\{\w+\}\}/.test(text))
 })
 test('the picked dub reaches the voice program',async()=>{
   const studio={provider:'voicestudio',speed:1.3}

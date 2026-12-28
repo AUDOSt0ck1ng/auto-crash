@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as sim from '../rulesets/v26/rules.ts'
-import {digest,condense,schedule,raceKey,due,lead,resume} from '../src/commentary/commentary.ts'
+import {digest,condense,schedule,silences,fillIn,raceKey,due,lead,resume} from '../src/commentary/commentary.ts'
 import {detect} from '../src/game/incidents.ts'
 import {chaosConfig} from '../src/game/chaos.ts'
 
@@ -27,6 +27,21 @@ test('digest lists the grid left to right',()=>{
   assert.deepEqual(digest(sim,config,names).grid,names.slice(0,config.cars.length))
   config.grid=[2,0,3,1]
   assert.deepEqual(digest(sim,config,names).grid,[names[1],names[3],names[0],names[2]])
+})
+test('silences are the stretches of 5 s or more without a voice, up to the last finish',()=>{
+  const clips=[{t:-6,text:'a',file:'00.mp3',duration:2},{t:3,text:'b',file:'01.mp3',duration:1.23},{t:9.23,text:'c',file:'02.mp3',duration:2},
+    {t:15,text:'d',file:'03.mp3',duration:1}]
+  assert.deepEqual(silences(clips,22),[{from:-4,to:3},{from:4.3,to:9.2},{from:16,to:22}])
+  assert.deepEqual(silences(clips,20.9),[{from:-4,to:3},{from:4.3,to:9.2}],'a short wait for the last finish is fine')
+  assert.deepEqual(silences([{t:6,text:'a',file:'00.mp3',duration:1}],8),[{from:0,to:6}],'without an opening it counts from GO')
+})
+test('a filler goes only where it fits, so no written line is pushed late',()=>{
+  const gaps=[{from:10,to:16},{from:30,to:36}]
+  const clip=(t,duration,text='x')=>({t,text,file:'00.mp3',duration})
+  assert.deepEqual(fillIn([clip(11,2),clip(5,1),clip(20,1)],gaps).map(c=>c.t),[11],'outside a silence')
+  assert.deepEqual(fillIn([clip(15,3)],gaps).map(c=>c.t),[13],'moved earlier to end in time')
+  assert.deepEqual(fillIn([clip(31,7)],gaps),[],'too long for the silence')
+  assert.deepEqual(fillIn([clip(10,4),clip(12,2),clip(13,2)],gaps).map(c=>c.t),[10,14],'one after another')
 })
 test('schedule sorts by t',()=>{
   assert.deepEqual(schedule([clip(5,1),clip(1,1)]).map(s=>s.t),[1,5])

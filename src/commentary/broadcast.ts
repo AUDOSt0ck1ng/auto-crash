@@ -143,9 +143,9 @@ export async function prepare(sim:Simulator,config:RaceConfig,names:string[],cas
   return new Broadcast(key,slots,buffers)
 }
 
-// How far the commentary of a race being made has got: the script being written, or n of total
-// lines voiced; phase null when nothing is being made.
-export type Progress={phase:'script'|null}|{phase:'voice',done:number,total:number}
+// How far the commentary of a race being made has got: the script being written, n of total lines
+// voiced, or more lines being written for its silences; phase null when nothing is being made.
+export type Progress={phase:'script'|'fill'|null}|{phase:'voice',done:number,total:number}
 export async function fetchProgress(config:RaceConfig):Promise<Progress|null>{
   try{
     const res=await fetch(`/api/commentary/${await raceKey(config)}/progress`)
