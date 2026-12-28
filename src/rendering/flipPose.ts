@@ -1,5 +1,5 @@
 // The hangar's driving demo: the full driving loop, then one sideways roll that shows the underside.
-const driveSeconds=8,flipSeconds=2.2
+export const driveSeconds=8,flipSeconds=2.2
 
 // Seconds into the driving loop, held at its end during the roll, and how far the roll is (0-1).
 export function demoClock(time:number){

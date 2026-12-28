@@ -23,7 +23,7 @@ import {cityTracks,type TrackId} from '../game/cityTracks'
 import {buildMap} from './maps'
 import {chaosScene} from './chaosScene'
 import {airHeight,tumble,stamp} from './hitPose.ts'
-import {demoClock,flipPose} from './flipPose.ts'
+import {demoClock,flipPose,driveSeconds,flipSeconds} from './flipPose.ts'
 import {chaseFeel,surge,windStreaks,vignetteMax,clearRadius} from './speedFeel.ts'
 import {speedBlurPass} from './speedBlur.ts'
 import {speedBlur} from '../ui/speedBlur.ts'
@@ -355,10 +355,14 @@ const worn:({model:Paint['model'],body:Body}|undefined)[]=[]
 // only those are used, because the own collection can have another animal with the same ID.
 export function applyPaint(id:number,{model:kind,skin,rider,seat:own,passengers=[],colors:palette}:Paint,seat?:Seat|null,card?:Skin,animals?:readonly AnimalCard[]){
   ensureCars(id+1)
-  const found=card??(skin?findSkin(skin):undefined),look=found?.model===kind?found:undefined
-  const car=cars[id], model=(look??modelLooks[kind]).body
-  worn[id]={model:kind,body:model}
+  worn[id]={model:kind,body:wear(cars[id],{version:1,model:kind,skin,rider,seat:own,passengers,colors:palette},seat,card,animals)}
   colors[id]=palette.body
+}
+type Car=ReturnType<typeof createCar>
+// Dresses a car in a paint and returns the body it now has.
+function wear(car:Car,{model:kind,skin,rider,seat:own,passengers=[],colors:palette}:Paint,seat?:Seat|null,card?:Skin,animals?:readonly AnimalCard[]){
+  const found=card??(skin?findSkin(skin):undefined),look=found?.model===kind?found:undefined
+  const model=(look??modelLooks[kind]).body
   const first=seat===undefined?own??look?.rider:seat??undefined
   const cardOf=(rider?:Rider)=>rider&&(animals?animals.find(a=>riderOf(a)===rider):findAnimal(rider))
   car.rider.set([{rider,seat:first},...passengers].map(member=>({...member,animal:cardOf(member.rider)})))
@@ -368,6 +372,7 @@ export function applyPaint(id:number,{model:kind,skin,rider,seat:own,passengers=
   car.charge.fit(look?.dashEffect==='charge',look?.warpEffect==='charge',bounds)
   car.smoke.fit(look?.smoke)
   car.prints.fit(look)
+  return model
 }
 // Back to the stock look, so nothing of an earlier race stays on the car.
 export function resetPaint(id:number){
@@ -379,8 +384,8 @@ export function resetPaint(id:number){
 }
 // A free seat on top of the car in the hangar, clear of the seats already taken.
 const roofSpots=[[0,0],[0,-.9],[0,.9],[0,-1.8],[.8,-.45],[-.8,-.45],[0,1.8]]
-export function roofSeat(taken:Seat[]=[]):Seat{
-  const {body,visual}=cars[0]
+export function roofSeat(taken:Seat[]=[],car=cars[0]):Seat{
+  const {body,visual}=car
   body.updateWorldMatrix(true,true)
   const down=new T.Vector3(0,-1,0).transformDirection(body.matrixWorld)
   function surface(x:number,z:number){
@@ -466,32 +471,32 @@ const studioCamera=new T.PerspectiveCamera(36,1,.1,150)
 export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number,zoom:number,time=0,dt=0,referenceYaw?:number){
   renderStudio(template(kind,skin).body,area.getBoundingClientRect(),yaw,zoom,.88,time,dt,referenceYaw,swayTime())
 }
-function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom:number,aim:number,time=0,dt=0,referenceYaw?:number,sway?:number){
+function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom:number,aim:number,time=0,dt=0,referenceYaw?:number,sway?:number,car=cars[0]){
   if(!width||!height)return
-  cars.forEach(({root},i)=>root.visible=i===0)
-  const {root,body}=cars[0]
+  if(car===cars[0])cars.forEach(({root},i)=>root.visible=i===0)
+  const {root,body}=car
   const distance=time*6
   const {drive,flip}=demoClock(time)
   const phase=drive*Math.PI/4
   const turn=Math.sin(phase)**3
   const dash=dt?T.MathUtils.smoothstep(time,.15,.45)*(1-T.MathUtils.smoothstep(Math.abs(Math.sin(phase)),.32,.72))
     *(1-T.MathUtils.smoothstep(flip,0,.12)+T.MathUtils.smoothstep(flip,.88,1)):0
-  cars[0].showModel(model,distance,dt,!dt,dash)
-  cars[0].steam(time,dt?18:0,dt ? .65 : .05)
-  cars[0].smoke.draw(time,dt?18:0)
-  cars[0].dash.draw(dash,time)
-  cars[0].charge.draw(dash,0,time)
-  cars[0].visual.rollingShell?.swing(dash,dt,!dt)
+  car.showModel(model,distance,dt,!dt,dash)
+  car.steam(time,dt?18:0,dt ? .65 : .05)
+  car.smoke.draw(time,dt?18:0)
+  car.dash.draw(dash,time)
+  car.charge.draw(dash,0,time)
+  car.visual.rollingShell?.swing(dash,dt,!dt)
   studioLines(dash,time)
-  for(const car of cars){car.trail(null,0);car.prints.clear()}
-  const {chassis,ground}=cars[0]
+  for(const each of car===cars[0]?cars:[car]){each.trail(null,0);each.prints.clear()}
+  const {chassis,ground}=car
   chassis.position.set(0,0,0)
   chassis.rotation.set(0,.36*turn,0)
   const motion=vehicleDynamics[model]
   body.position.y=motion.bounce*Math.sin(distance*motion.frequency)
   body.rotation.set(-motion.dashPitch*dash,0,motion.roll*turn)
   // The turntable only rolls slowly, so hurry the rocking along as if at racing speed.
-  cars[0].rider.move(distance,body.rotation.z,-body.rotation.x,true,sway===undefined?undefined:sway+6*time)
+  car.rider.move(distance,body.rotation.z,-body.rotation.x,true,sway===undefined?undefined:sway+6*time)
   const comparing=referenceYaw!==undefined,long=model==='growth'
   const offset=comparing?(long?3.65:2.95):0
   // Show the camera the underside, whichever side of the car it is on.
@@ -503,7 +508,7 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
     root.rotation.set(0,0,0)
     root.updateMatrixWorld(true)
     flipBounds.makeEmpty()
-    for(const part of [cars[0].visual.root,...cars[0].rider.models,...cars[0].wheels])if(part?.visible)flipBounds.expandByObject(part)
+    for(const part of [car.visual.root,...car.rider.models,...car.wheels])if(part?.visible)flipBounds.expandByObject(part)
     flipBounds.getSize(flipSize)
     const pose=flipPose(flip,flipSide,flipSize.x,flipSize.y)
     lift=pose.lift
@@ -513,7 +518,7 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
     ground.rotation.z=-pose.roll
     ground.position.set(-pose.x,-pose.y,0).applyAxisAngle(new T.Vector3(0,0,1),-pose.roll)
   }
-  cars[0].shadow.lift(body.position.y+lift)
+  car.shadow.lift(body.position.y+lift)
   if(comparing)prepareReference()
   reference.visible=referenceDeck.visible=comparing
   reference.position.x=referenceDeck.position.x=-offset
@@ -544,11 +549,37 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   renderer.setViewport(left,innerHeight-top-height,width,height)
   studio.add(root)
   renderer.render(studio,studioCamera)
-  scene.add(root)
+  if(car===showCar)studio.remove(root)
+  else scene.add(root)
   // Races draw the same car, so leave its shadow where they expect it.
   ground.position.set(0,0,0)
   ground.rotation.set(0,0,0)
   renderer.setViewport(0,0,innerWidth,innerHeight)
+}
+// A car of its own for the commercials, so nobody's car has to be repainted and put back.
+let showCar:Car|undefined,showPaint:Paint|undefined,seated=false
+export function dressShowCar(paint:Paint){
+  if(!showCar){
+    showCar=createCar(paint.colors.body,0)
+    scene.remove(showCar.root)
+    // What only a race shows.
+    showCar.miss.visible=showCar.entry.disc.visible=showCar.exit.disc.visible=false
+  }
+  showPaint=paint
+  seated=false
+  wear(showCar,paint)
+}
+// at is the time within a shot. A roll is the end of the hangar's driving demo.
+export function renderShowCar(yaw:number,zoom:number,move:'still'|'drive'|'roll',at:number,dt:number){
+  if(!showCar||!showPaint)return
+  const moving=move!=='still'
+  renderStudio(template(showPaint.model,showPaint.skin).body,new DOMRect(0,0,innerWidth,innerHeight),yaw,zoom*(innerWidth>innerHeight?.74:1),.7,
+    move==='roll'?driveSeconds+Math.min(at,flipSeconds-.01):at,moving?Math.max(dt,1e-3):0,undefined,swayTime(),showCar)
+  // The roof is only known once the body has been drawn.
+  if(!seated&&showCar.visual.root&&!(showPaint.skin&&findSkin(showPaint.skin)?.rider)){
+    showCar.rider.set([{rider:showPaint.rider,seat:roofSeat([],showCar)}])
+    seated=true
+  }
 }
 // Capture just the WebGL turntable, without the player's UI or desktop.
 export async function prepareThumbnail(paint:Paint){

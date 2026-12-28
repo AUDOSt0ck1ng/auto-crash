@@ -1,69 +1,71 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {WaitText,dramas,skits,stageOf} from '../src/commentary/waitText.ts'
+import {readdirSync,readFileSync} from 'node:fs'
+import {WaitText,readStory,breakLines,failedLines,redoFailedLines} from '../src/commentary/waitText.ts'
 
+const folder=new URL('../src/commentary/stories/',import.meta.url)
+const files=readdirSync(folder).filter(f=>f.endsWith('.txt'))
+const stories=files.map(f=>readStory(readFileSync(new URL(f,folder),'utf8')))
 const named=lines=>lines.map(l=>l.replaceAll('{主播}','阿狗'))
-// The next n lines while the making stays at one stage.
-const watch=(text,stage,n)=>Array.from({length:n},()=>{
-  const line=text.show(stage)
+const watch=(text,n)=>Array.from({length:n},()=>{
+  const line=text.show()
   text.next()
   return line
 })
-// Always the first drama and the skits in a fixed order.
-const first=()=>new WaitText('阿狗',()=>0)
+// The story whose lines come next, read to its end.
+function story(text){
+  const start=text.show(),found=stories.find(s=>named(s)[0]===start)
+  assert.ok(found,start)
+  assert.deepEqual(watch(text,found.length),named(found))
+  return found
+}
 
-test('each step of making a commentary has its own part of the drama',()=>{
-  assert.equal(stageOf(null),'find')
-  assert.equal(stageOf('script'),'write')
-  assert.equal(stageOf('voice'),'voice')
-  assert.equal(stageOf('fill'),'fill')
-  assert.equal(stageOf(null,'script'),'rewrite')
-  assert.equal(stageOf('script','script'),'rewrite')
-  assert.equal(stageOf('voice','script'),'voice')
-  assert.equal(stageOf(null,'voice'),'revoice')
-  assert.equal(stageOf('voice','voice'),'revoice')
+test('a story file is one line each, without notes and blank lines',()=>{
+  assert.deepEqual(readStory('# 備註\r\n第一句\r\n\r\n  第二句  \n'),['第一句','第二句'])
 })
-test('one drama is told in order from step to step',()=>{
-  const text=first(),{find,write,voice,fill}=dramas[0]
-  for(const [stage,part] of Object.entries({find,write,voice,fill}))assert.deepEqual(watch(text,stage,part.length),named(part))
+test('every story file has a story of its own',()=>{
+  assert.ok(files.length)
+  for(const [i,file] of files.entries()){
+    assert.match(file,/^[a-z0-9-]+\.txt$/)
+    assert.ok(stories[i].length>1,file)
+  }
+  assert.equal(new Set(stories.map(s=>s[0])).size,files.length,'two stories begin alike')
 })
-test('a part is told to its end before the next step takes over',()=>{
-  const text=first(),{find,write}=dramas[0]
-  text.show('find')
-  assert.equal(text.show('write'),named(find)[0],'the line on screen stays')
+test('without any story, or with an empty one, there is still something to say',()=>{
+  assert.equal(new WaitText('阿狗',[[]]).show(),'阿狗準備中')
+})
+test('stories are told whole, all of them before any comes again',()=>{
+  const text=new WaitText('阿狗',stories)
+  const seen=stories.map(()=>story(text))
+  assert.equal(new Set(seen).size,stories.length)
+  story(text)
+})
+test('a line stays until the next is asked for, with the count beside it',()=>{
+  const text=new WaitText('阿狗',stories),line=text.show()
+  assert.equal(text.show({done:12,total:39}),line+'（12/39）')
+  assert.equal(text.show({done:13,total:39}),line+'（13/39）')
+})
+test('a break comes only between two stories, and keeps the count',()=>{
+  const text=new WaitText('阿狗',stories)
+  assert.equal(text.between,false,'not before anything was told')
+  const lines=stories.find(s=>named(s)[0]===text.show()).length
+  watch(text,lines-1)
+  assert.equal(text.between,false)
+  watch(text,1)
+  assert.equal(text.between,true)
+  const line=text.adBreak()
+  assert.ok(breakLines.includes(line))
+  assert.equal(text.show({done:3,total:9}),line+'（3/9）')
   text.next()
-  assert.deepEqual(watch(text,'write',find.length-1+write.length),named([...find.slice(1),...write]))
+  story(text)
 })
-test('a long wait goes on with whole skits, all of them before any comes again',()=>{
-  const text=first()
-  watch(text,'write',dramas[0].write.length)
-  const lines=watch(text,'write',skits.flat().length)
-  const seen=[]
-  while(lines.length){
-    const skit=skits.find(s=>named(s)[0]===lines[0])
-    assert.ok(skit,lines[0])
-    assert.deepEqual(lines.splice(0,skit.length),named(skit))
-    seen.push(skit)
-  }
-  assert.equal(new Set(seen).size,skits.length)
+test('a failure breaks into the story',()=>{
+  const text=new WaitText('阿狗',stories)
+  text.show()
+  assert.ok(named(failedLines).includes(text.fail(false)))
+  assert.ok(named(redoFailedLines).includes(text.fail(true)))
 })
-test('a failure cuts the drama short',()=>{
-  const text=first()
-  text.show('write')
-  assert.equal(text.cut('failed'),named(dramas[0].failed)[0])
-})
-test('voicing keeps its count beside the line',()=>{
-  const text=first()
-  const line=text.show('voice',{done:12,total:39})
-  assert.match(line,/（12\/39）$/)
-  assert.equal(text.show('voice',{done:13,total:39}),line.replace('12/39','13/39'))
-})
-test('every drama has every part, and no line shows a placeholder',()=>{
-  for(let i=0;i<dramas.length;i++){
-    const text=new WaitText('',()=>i/dramas.length)
-    for(const stage of Object.keys(dramas[0])){
-      assert.ok(dramas[i][stage].length,stage)
-      for(const line of watch(text,stage,dramas[i][stage].length))assert.doesNotMatch(line,/[{}]/)
-    }
-  }
+test('a card without a name is just the caster',()=>{
+  const text=new WaitText('',stories)
+  for(const line of watch(text,stories.flat().length))assert.doesNotMatch(line,/[{}]/)
 })

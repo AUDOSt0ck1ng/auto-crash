@@ -1,8 +1,9 @@
 import {casterSharing} from './casterSharing'
 import {helpHint} from '../ui/helpHint'
 import {type RaceConfig} from '../game/race'
-import {WaitText,stageOf} from './waitText'
-import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,saveCard,pickedCard,type Progress,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
+import {WaitText,readStory} from './waitText'
+import {playAd} from './adBreak'
+import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,hasCommentary,saveCard,pickedCard,type Progress,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
 import {StaffRoom} from './staffRoom'
 import {main,ui} from '../ui/chrome'
 import {localServer} from '../ui/localServer'
@@ -266,10 +267,13 @@ export function casterDialog(){
   askCaster(show)
   dialog.showModal()
 }
+// Every story file in the folder, so adding one is all it takes.
+const stories=Object.values(import.meta.glob<string>('./stories/*.txt',{query:'?raw',import:'default',eager:true})).map(readStory)
 // Covers the garage with a marquee while the commentary is written and voiced, with the staff
 // chatting on a mic they forgot was live. "不等主播" or any failure starts the race without commentary.
 // redo makes the race's cached commentary again first; if that fails, the old one is kept.
-function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Redo){
+// made: the race was called before, so nothing is put on: it starts as soon as the voices are loaded.
+function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,made:boolean,redo?:Redo){
   return new Promise<Broadcast|undefined>(resolve=>{
     const controller=new AbortController()
     const wait=document.createElement('div')
@@ -277,6 +281,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
     wait.setAttribute('role','status')
     wait.innerHTML=`<div class="marquee"><span></span></div><p class="staffCaption" hidden></p>
       <div class="waitActions"><button id="quietStaff">跳過閒聊</button><button id="skipCaster">不等主播</button></div>`
+    wait.hidden=made
     main.append(wait)
     const line=wait.querySelector<HTMLElement>('.staffCaption')!
     const caption=(text:string)=>{
@@ -286,10 +291,10 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
     let done=false,room:StaffRoom|undefined
     // A long race takes minutes to voice: the marquee says how far it has got.
     const marqueeText=wait.querySelector('.marquee span')!
-    const text=new WaitText(pickedCard(casterStatus)?.name??'')
+    const text=new WaitText(pickedCard(casterStatus)?.name??'',stories)
     let now:Progress={phase:null},failed=false
     const show=()=>{
-      marqueeText.textContent=text.show(stageOf(now.phase,redo),now.phase==='voice'?now:undefined)
+      marqueeText.textContent=text.show(now.phase==='voice'?now:undefined)
     }
     show()
     const watch=setInterval(()=>void fetchProgress(config).then(latest=>{
@@ -298,18 +303,43 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
       show()
     }),2000)
     // A new line each time the last has scrolled past; one that stands still is changed by the clock.
+    // Between two stories comes a commercial, unless the player wants less motion.
+    const calm=matchMedia('(prefers-reduced-motion:reduce)').matches
+    let ad:ReturnType<typeof playAd>|undefined
+    // Started afresh: setting its time back would count as having scrolled past.
+    const rewind=()=>marqueeText.getAnimations().forEach(a=>{
+      a.cancel()
+      a.play()
+    })
+    // Set once the caster is ready: what is on, a story or a commercial, is then the last.
+    let lastEnds:(()=>void)|undefined
     const nextLine=()=>{
-      if(failed)return
+      if(failed || ad)return
       text.next()
+      if(text.between && lastEnds)return lastEnds()
+      if(text.between && !calm){
+        text.adBreak()
+        const playing=ad=playAd(wait)
+        rewind()
+        void playing.done.then(()=>{
+          ad=undefined
+          if(done || failed)return
+          if(lastEnds)return lastEnds()
+          text.next()
+          show()
+          rewind()
+        })
+      }
       show()
     }
     marqueeText.addEventListener('animationiteration',nextLine)
-    const still=matchMedia('(prefers-reduced-motion:reduce)').matches?setInterval(nextLine,6000):undefined
+    const still=calm?setInterval(nextLine,6000):undefined
     const finish=(value?:Broadcast)=>{
       if(done)return
       done=true
       clearInterval(watch)
       clearInterval(still)
+      ad?.stop()
       room?.stop()
       wait.remove()
       resolve(value)
@@ -319,18 +349,27 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
       room?.quiet()
       quiet.disabled=true
     }
-    wait.querySelector<HTMLButtonElement>('#skipCaster')!.onclick=()=>{
+    const skip=wait.querySelector<HTMLButtonElement>('#skipCaster')!
+    skip.onclick=()=>{
       controller.abort()
       finish()
     }
     void StaffRoom.open().then(opened=>{
-      if(done || !opened)return
+      if(done || made || !opened)return
       room=opened
       if(quiet.disabled)room.quiet()
       else room.talk(caption)
     })
     prepare(sim,config,names,pickedCard(casterStatus)?.id??'none',controller.signal,redo).then(async broadcast=>{
       if(done)return
+      if(!made){
+        now={phase:null}
+        show()
+        skip.textContent='直接開賽'
+        skip.onclick=()=>finish(broadcast)
+        await new Promise<void>(resolve=>{lastEnds=resolve})
+        if(done)return
+      }
       quiet.disabled=true
       // Someone notices the mic is live; the race starts once they are cut off.
       await room?.caught()
@@ -341,7 +380,9 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
       quiet.disabled=true
       const sorry=room?.sorry()
       failed=true
-      marqueeText.textContent=text.cut(redo?'redoFailed':'failed')
+      wait.hidden=false
+      ad?.stop()
+      marqueeText.textContent=text.fail(!!redo)
       caption(sorry?.text??'')
       const hint=helpHint(redo?`重做實況失敗，原本的實況已保留，這場改為無轉播。錯誤訊息：${(error as Error).message}`
         :`轉播講稿生成失敗，這場改為無轉播。可能原因：LLM 的使用額度已用完，或 agent 執行時發生錯誤。錯誤訊息：${(error as Error).message}`)
@@ -356,5 +397,5 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
 }
 export async function prepareCast(sim:Parameters<typeof prepare>[0],config:RaceConfig,forced:boolean,redo?:Redo){
   if((casterSettings().on || forced) && casterStatus===undefined)casterStatus=await fetchStatus()
-  if(casterReady() || forced && casterStatus)return findCaster(sim,config,redo)
+  if(casterReady() || forced && casterStatus)return findCaster(sim,config,!redo && await hasCommentary(config)===true,redo)
 }
