@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {parseCarCard,carPaint,hasCarSkin,maxCarBytes} from '../src/garage/carCard.ts'
 import {defaultPaint} from '../src/garage/paint.ts'
 import {parseSkinCard} from '../src/garage/skinCard.ts'
-import {discussions,readPost,threadNumber,thumbnail} from '../src/garage/post.ts'
+import {addPreview,discussions,readPost,threadNumber,thumbnail} from '../src/garage/post.ts'
 
 test('v2 cards store only a model and a skin reference alongside metadata',()=>{
   const card={version:2,name:'Sunny',model:'duck',skin:{id:'starter-duck'}}
@@ -74,4 +74,19 @@ test('all models have selectable starter skins and legacy colours become reusabl
     assert.notEqual(defaultPaint(model,starterId(model)).colors.body,'#123456')
     await uninstallSkin(variant.skin)
   }
+})
+test('a large card gets a smaller picture instead of none',()=>{
+  // As long as a picture of that size is.
+  const draw=(size,quality)=>'data:image/webp;base64,'+'A'.repeat(Math.round(size*size*quality/10))
+  const added=length=>addPreview('x'.repeat(length),draw)
+  assert.equal(thumbnail(added(2000)),draw(512,.82))
+  // Discussion 82 had 48645 characters and lost its picture.
+  for(const length of [48645,58500]){
+    const body=added(length)
+    assert.ok(thumbnail(body),length+' characters leave no picture')
+    assert.ok(body.length<=65000)
+  }
+  assert.equal(added(64990),'x'.repeat(64990))
+  // A browser that cannot write WebP.
+  assert.equal(addPreview('x',()=>'data:image/png;base64,AAAA'),'x')
 })

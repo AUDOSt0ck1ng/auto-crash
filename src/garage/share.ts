@@ -1,5 +1,5 @@
 import {lookThumbnail,prepareThumbnail} from '../rendering/scene'
-import {discussions} from './post'
+import {addPreview,discussions} from './post'
 import {community,directShare} from './github'
 import {models} from '../game/vehicles'
 import {findSkin} from './looks'
@@ -55,11 +55,11 @@ async function output(dialog:HTMLDialogElement,event:SubmitEvent,data:CarCard,pr
     const clean=(text:string)=>text.replace(/[<>`\\[\]\r\n]/g,' ').replaceAll('@','＠')
     const ref=data.skin
     const details=['造型 · '+clean(ref?.name??findSkin(data.skin.id)!.name),ref?.author&&'造型作者 · '+clean(ref.author),ref?.sourceUrl,ref?.downloadUrl]
-    const body=['適用車款 · '+model,'作者 · '+clean(data.author||'未署名'),...details,clean(data.description??''),
+    const text=['適用車款 · '+model,'作者 · '+clean(data.author||'未署名'),...details,clean(data.description??''),
       '在格納庫的「瀏覽社群」貼上本篇網址即可匯入，也可將下方 JSON 存成檔案。',
       '歡迎在留言附上車輛照片。',
-      '<details><summary>作品 JSON</summary>','```json\n'+json.replaceAll('`','\\u0060')+'\n```','</details>',
-      picture.startsWith('data:image/webp;')&&picture.length<=40000&&picture.length+json.length<60000?'<!-- auto-crash-preview '+picture+' -->':''].filter(Boolean).join('\n\n')
+      '<details><summary>作品 JSON</summary>','```json\n'+json.replaceAll('`','\\u0060')+'\n```','</details>'].filter(Boolean).join('\n\n')
+    const body=addPreview(text,(size,quality)=>lookThumbnail(preview,preview,size,quality))
     shareSheet(dialog,{title,body,category,cardId,picture,caption:type+' · '+model,name:data.name,
       description:data.description??'',credits:['作者 · '+(data.author||'未署名'),...details].filter(Boolean).join('\n'),bytes:new Blob([json]).size})
     return

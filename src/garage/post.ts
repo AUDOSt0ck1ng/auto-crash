@@ -16,3 +16,13 @@ export type Page={nodes:Post[],pageInfo:{hasNextPage:boolean,endCursor:string|nu
 export function thumbnail(body:string){
   return /<!-- auto-crash-preview (data:image\/webp;base64,[a-z0-9+/=]{1,40000}) -->/i.exec(body)?.[1]
 }
+// GitHub takes 65536 characters. A large card leaves little room, so its picture gets smaller instead of being left out.
+const budget=65000
+const sizes=[[512,.82],[512,.6],[400,.6],[320,.5],[256,.4],[192,.3]] as const
+export function addPreview(body:string,draw:(size:number,quality:number)=>string){
+  for(const [size,quality] of sizes){
+    const note='\n\n<!-- auto-crash-preview '+draw(size,quality)+' -->'
+    if(thumbnail(note)&&body.length+note.length<=budget)return body+note
+  }
+  return body
+}
