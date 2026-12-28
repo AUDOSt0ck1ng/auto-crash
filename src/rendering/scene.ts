@@ -587,10 +587,10 @@ export async function prepareThumbnail(paint:Paint){
   const skin=paint.skin?findSkin(paint.skin):undefined
   if(model==='duck'&&!(skin?.model===paint.model&&skin.shell))await duckAsset.load()
 }
-export function lookThumbnail(paint:Paint,restore:Paint){
+export function lookThumbnail(paint:Paint,restore:Paint,size=512,quality=.82){
   try{
     applyPaint(0,paint)
-    return photograph(paint,512,.82)
+    return photograph(paint,size,quality)
   }finally{applyPaint(0,restore)}
 }
 // Draws a car of the collection without touching the one on the turntable.
