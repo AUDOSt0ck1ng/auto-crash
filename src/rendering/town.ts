@@ -59,16 +59,17 @@ type Kit={
   block:Block,boards:ReturnType<typeof signBoards>
   floors:[number,number,number,number,number][],solids:T.Box3[]
   floorAt:(z:number,y:number)=>number
+  shops?:number // Signs already used up by blocks off this map, so that shared blocks keep their names.
 }
 const names=['船具行','海產店','釣具行','魚丸店','五金行','海味乾貨','船員旅社','冰果室','漁網行','報關行','早餐店','柴油行','活海鮮','潛水用品','雜貨店','香鋪']
 export const inks=['#d8402f','#1f7a5c','#2b5fa8','#c9771b','#7a3f8f','#b0305c']
-export function createTown({extent,put,block,boards,floors,solids,floorAt}:Kit){
+export function createTown({extent,put,block,boards,floors,solids,floorAt,shops=0}:Kit){
   function lot(a:number,b:number,c:number,d:number,top=.4,color=0xb9b4aa){
     floors.push([a,b,c,d,top])
     block(0xd9d5c8,(a+c)/2,top/2-.1,-(b+d)/2,c-a,top-.2,d-b)
     block(color,(a+c)/2,top/2,-(b+d)/2,c-a-1.6,top,d-b-1.6)
   }
-  let shopCount=0
+  let shopCount=shops
   // A row of shops shoulder to shoulder, fronts aligned on y.
   function terrace(from:number,to:number,front:number,face:number,kinds:string[],signed=true,warm=false){
     const sizes=kinds.map(kind=>extent('commercial/building-'+kind).multiplyScalar(unit))

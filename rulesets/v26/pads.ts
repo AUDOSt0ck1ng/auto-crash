@@ -48,8 +48,16 @@ const marketPads:readonly Pad[]=[{d:1545,x:-1.6},{d:222,x:1.6},{d:1095,x:-1.6},
   {d:165,x:4.8},{d:865,x:4.8},{d:1060,x:-4.8},
   {d:1610,x:-4.8},{d:540,x:1.6},{d:1270,x:4.8},
   {d:205,x:-4.8},{d:335,x:1.6},{d:1550,x:4.8}]
-const padSets:Record<ChaosTrack,number>={forest:1,'industrial-a':3,'night-market-c':3}
-const circuitPads:Record<ChaosTrack,readonly Pad[]>={forest:forestPads,'industrial-a':harbourPads,'night-market-c':marketPads}
+const coastPads:readonly Pad[]=[{d:1150,x:-1.6},{d:640,x:1.6},{d:1450,x:-1.6},
+  {d:180,x:1.6},{d:258,x:-1.6},{d:1060,x:1.6},
+  {d:1700,x:1.6},{d:322,x:1.6},{d:950,x:-1.6},
+  {d:660,x:-4.8},{d:1225,x:4.8},{d:1560,x:-4.8},
+  {d:160,x:-1.6},{d:1010,x:-4.8},{d:1490,x:1.6},
+  {d:700,x:-1.6},{d:1120,x:4.8},{d:1740,x:-4.8},
+  {d:115,x:4.8},{d:390,x:-1.6},{d:590,x:4.8},
+  {d:1255,x:-1.6},{d:1390,x:1.6},{d:1530,x:4.8}]
+const padSets:Record<ChaosTrack,number>={forest:1,'industrial-a':3,'coast-b':3,'night-market-c':3}
+const circuitPads:Record<ChaosTrack,readonly Pad[]>={forest:forestPads,'industrial-a':harbourPads,'coast-b':coastPads,'night-market-c':marketPads}
 export const padsOn=(track:ChaosTrack,count:number)=>circuitPads[track].slice(0,count*padSets[track])
 
 // Straight on at full tilt, from a pad or a charged dash.

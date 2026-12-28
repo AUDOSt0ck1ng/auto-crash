@@ -9,8 +9,8 @@ import {knock} from '../rulesets/v26/bumper.ts'
 import {launch} from '../rulesets/v26/flight.ts'
 import {dashTarget} from '../rulesets/v26/dash.ts'
 
-// Both city circuits divide once a lap. Everyone but the car under test is parked on the straight after that, where `park` says.
-for(const {track,fork,merge,park} of [{track:'industrial-a',fork:130,merge:404,park:1100},{track:'night-market-c',fork:686,merge:1017,park:100}]){
+// Every city circuit divides once a lap. Everyone but the car under test is parked on the straight after that, where `park` says.
+for(const {track,fork,merge,park} of [{track:'industrial-a',fork:130,merge:404,park:1100},{track:'coast-b',fork:60,merge:441,park:1010},{track:'night-market-c',fork:686,merge:1017,park:100}]){
   const setup=(seed=1,laps=1,chaos)=>{
     const config=chaosConfig(seed,laps,{model:modelIds[seed%6],part:seed%5})
     return {...config,track,grid:drawGrid(seed,8).grid,...chaos?{chaos}:{}}

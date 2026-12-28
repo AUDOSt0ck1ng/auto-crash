@@ -79,5 +79,5 @@ test('city races with gravity finish and replay identically',()=>{
     assert.ok(race.done)
     return race.cars.map(c=>[c.time,c.tire,c.hits])
   }
-  for(const track of ['industrial-a','night-market-c'])for(const seed of [1,2,3])assert.deepEqual(run(seed,track),run(seed,track))
+  for(const track of ['industrial-a','coast-b','night-market-c'])for(const seed of [1,2,3])assert.deepEqual(run(seed,track),run(seed,track))
 })

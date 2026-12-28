@@ -1,5 +1,6 @@
 import {section} from './cityRoad.ts'
 import {industrialLoop} from './industrialLoop.ts'
+import {coastRoads} from '../../rulesets/v26/coastLoop.ts'
 import {nightMarketLoop} from '../../rulesets/v26/nightMarketLoop.ts'
 
 export {bridges} from '../../rulesets/v26/nightMarketLoop.ts'
@@ -36,8 +37,18 @@ const drives={
   driveTowers:section([781.5,-415],[[[781.5,-419],[781.5,-423],[781.5,-427]]],8)
 }
 
+// City blocks east of the B–C viaduct, as [west, north, east, south]. Districts B and C both show them.
+export const eastBlocks={
+  shops:[985,21,1079,108],
+  coldStore:[985,138,1079,176],
+  warehouses:[985,192,1079,232],
+  landing:[985,274,1079,319],
+  southeast:[985,354,1079,424]
+} as const
 const closed={
   ...drives,
+  // Where district B's circuit leaves the ends of the B–C viaduct.
+  bendToB:coastRoads.head,bendFromB:coastRoads.foot,
   fromA:straight([373,0],start),
   bridgeA:section([389,0],[[[444,0],[482,-12],[482,-50]]]),
   serviceA:industrialLoop.closed.serviceB,

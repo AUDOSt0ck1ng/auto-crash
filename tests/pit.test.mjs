@@ -34,7 +34,7 @@ test('every circuit has a continuous lane with a box for every car',()=>{
   }
 })
 test('a worn car stops for exactly three seconds and leaves on new cold tires',()=>{
-  for(const track of [undefined,'industrial-a','night-market-c']){
+  for(const track of [undefined,'industrial-a','coast-b','night-market-c']){
     const race=approach({track}),[c]=race.cars
     const log=[]
     race.events.on('OnPitEnter',()=>log.push('in'))

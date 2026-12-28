@@ -8,7 +8,7 @@ export const chaosCars=8
 export type Team=0|1
 // Chaos races on each circuit: the usual lap count, and roughly how long a lap takes the leader. Their pads are in
 // pads.ts.
-export const chaosTracks={forest:{laps:10,seconds:15},'industrial-a':{laps:3,seconds:52},'night-market-c':{laps:3,seconds:51}} as const satisfies Record<TrackId|'forest',{laps:number,seconds:number}>
+export const chaosTracks={forest:{laps:10,seconds:15},'industrial-a':{laps:3,seconds:52},'coast-b':{laps:3,seconds:55},'night-market-c':{laps:3,seconds:51}} as const satisfies Record<TrackId|'forest',{laps:number,seconds:number}>
 export type ChaosTrack=keyof typeof chaosTracks
 // Roughly how often the die is rolled in a race. None is rolled on the last lap.
 export function rollCount(laps:number,every:number,track:ChaosTrack='forest'){return Math.floor((laps-1)*chaosTracks[track].seconds/every)}

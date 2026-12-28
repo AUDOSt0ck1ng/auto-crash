@@ -521,7 +521,7 @@ test('warp refills on laps 2, 5, 8 and rolls by successful cast',()=>{
 })
 test('warp charges by distance, so long circuits refill as often as the forest',()=>{
   assert.deepEqual([1,2,3,4,5,8,10].map(warpLimit),[0,1,1,1,2,3,3])
-  for(const track of ['industrial-a','night-market-c']){
+  for(const track of ['industrial-a','coast-b','night-market-c']){
     const cfg={...solo(42,1,2,3),track}
     cfg.cars[0].skill='warp'
     const r=new Race(cfg),[a,b]=r.cars

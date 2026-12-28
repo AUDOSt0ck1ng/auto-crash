@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {bridgeProfile,bridgeRise} from '../game/industrialLoop'
+import {bridgeRise} from '../game/industrialLoop'
 import {nightMarket as map,bridges,fairway,freightLane,freightTurn} from '../game/nightMarket'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 import {batchClosedBridge,buildBridge} from './bascule'
@@ -12,11 +12,14 @@ import {plateauHeight} from './industrialTerrain'
 import {area,buildGround,inWater,shore} from './nightMarketGround'
 import {yardHeight,yardLevel} from './industrialYards'
 import {buildApproach,dockAccess,factoryPlot,quayKerb} from './portApproach'
+import {boulders,breakwater,lighthouse} from './coastline'
+import {buildViaduct} from './viaduct'
+import {buildEastTown,eastTrees} from './eastTown'
 import {signBoards} from './signBoards'
 import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees,truck} from './town'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,shop/*.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,shop/{clothing-rack,display-*,freezer,gacha-machine,shelf-boxes}.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
 const navy=0x243d54,steel=0x435869,white=0xf6f4df,yellow=0xffac18,red=0xc74432
 const {roads,closed}=map
@@ -80,13 +83,9 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   const {lot,terrace,yardLane}=createTown({extent,put,block,boards,floors,solids,floorAt})
   southBlock({lot,terrace,yardLane,block})
   yardLane(545.8,637,-44)
-  yardLane(985.8,1075,65)
-  yardLane(985.8,1075,281)
-  yardLane(985.8,1075,387)
   yardLane(660,895,452.5,7)
   block(0x38495b,781.5,.42,-437.8,8,.1,22.4)
-  for(const [z,y,yaw,color] of [[600,-46,east,0x3d83a8],[1040,67,east,0xe07b4a],[1022,279,Math.PI,white],
-    [1050,389,east,0x2c8f77],[845,454.2,east,0xe07b4a]] as const)truck(block,z,y,yaw,color,.45)
+  for(const [z,y,yaw,color] of [[600,-46,east,0x3d83a8],[845,454.2,east,0xe07b4a]] as const)truck(block,z,y,yaw,color,.45)
   // Start-line shops, the harbour street and the blocks beyond the closed links.
   lot(545,-78,641,-19)
   terrace(547,639,-22,south,['e','a','g','k'])
@@ -94,41 +93,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   lot(588,19,710,84)
   terrace(590,708,22,north,['b','e','c','k','a'])
   terrace(590,708,82,south,['i','h','j','f','e'])
-  lot(985,21,1079,108)
-  terrace(987,1077,24,north,['l','k','e'])
-  terrace(987,1077,106,south,['j','g','i'])
-  // Cold store with loading docks, and gear warehouses, on the freight road.
-  lot(985,138,1079,176,.4,0x949da6)
-  block(white,1032,6.4,-150,86,12,20)
-  block(0x3d83a8,1032,12.7,-150,87,.8,21)
-  block(0x3d83a8,1032,8.6,-160.1,86.2,1,.3)
-  for(let i=0;i<4;i++)for(const dz of [-1.8,1.8])block(steel,1000+i*20,13.8,-146+dz,5,1.8,2.6)
-  for(let i=0;i<8;i++){
-    const z=997+i*10
-    block(0x6f8794,z,2.7,-160.1,4.6,4.2,.4)
-    block(yellow,z,5.1,-161.2,5.6,.3,2.6,.12)
-    for(const dz of [-2.6,2.6])block(navy,z+dz,1.1,-160.6,.5,1.4,.9)
-    if(i%3!==1)truck(block,z,166.4,south,[0x3d83a8,0xe07b4a,white,0x2c8f77][i%4],.4)
-    glow.block(0xffe1a0,z,5.9,-160.5,1.2,.4,.4)
-    if(i%2===0)pools.push([-166,z+5,13,.4])
-  }
-  boards.sign('港邊冷凍廠','#1f5f8a',-160.4,10.6,1032,2.6,south)
-  lot(985,192,1079,232,.4,0x949da6)
-  for(const [i,[z,kind,name]] of ([[1001,'d','漁具倉庫'],[1032,'g','水產加工'],[1063,'m','漁網行']] as const).entries()){
-    const store=sized('building-'+kind,z,214,27,north)
-    store.updateMatrixWorld(true)
-    const box=new T.Box3().setFromObject(store)
-    solids.push(box)
-    boards.sign(name,['#14806a','#c9771b','#2b5fa8'][i],box.max.x+.4,6.6,z,2,north)
-    for(let k=0;k<7;k++)for(let j=0;j<1+(k+i)%3;j++)
-      block([0x5aa9c4,0xe07b4a,0xf0c04a,0x2f9e79][(k+j+i)%4],z-9+k*3,.95+j*1.05,-195.2,2.5,1,1.8)
-    pools.push([-196,z,14,.4])
-  }
-  lot(985,274,1079,319)
-  terrace(987,1077,316,south,['e','n','a'])
-  lot(985,354,1079,424)
-  terrace(987,1077,358,north,['i','j','c','g'])
-  terrace(987,1077,422,south,['n','l','m'],false)
+  buildEastTown({lot,terrace,yardLane,block,glow,boards,solids,pools,sized})
   // Apartment towers behind the outer ring. Low fronts keep the road in view.
   lot(655,426,900,484)
   terrace(657,773,429,north,['e','i','k','g','j'])
@@ -160,7 +125,6 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     glow.block(0xffe1a0,z+1,2.75,x+out*1.3,.36,.36,.36)
     boards.sign(dishes[n%dishes.length],inks[(n*5+1)%inks.length],x+out*2.35,3.75,z,1.02,face)
     put('shop/'+goods[n%goods.length],z-1,y+out*.7,n%goods.length===5?1.1:2,face,0)
-    put('shop/character-employee',z+1,y+out*.3,2.5,face,0)
     pools.push([x+out*3,z,8,0])
   }
   // Fronts sit just off the kerb of the shifted street.
@@ -172,16 +136,6 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   }
   for(const y of [345,362,380])pools.push([-y,763,17,0])
   for(const [y,face] of [[306,north],[311,south],[343,north],[369,south]])stall(763,y,face)
-  // Shoppers keep to the pavements.
-  for(let i=0,placed=0;placed<150&&i<1500;i++){
-    const z=692+noise(i)*142,y=277+noise(i+2000)*102
-    if(!offRoad(z,y,.6)||solids.some(b=>z>b.min.z-1&&z<b.max.z+1&&-y>b.min.x-1&&-y<b.max.x+1))continue
-    if(Math.abs(y-kerb)>9.2&&Math.abs(y-kerb)<17.5&&Math.abs(z-763)>28)continue
-    // Nobody stands under the jump.
-    if(Math.abs(y-kerb)<6)continue
-    put('shop/character-employee',z,y,2.5,noise(i+4000)*6.28)
-    placed++
-  }
   // Gateways and lantern strings over the old street.
   const street=-kerb
   for(const [z,text] of [[829,'港邊夜市'],[699,'歡迎光臨']] as const){
@@ -217,7 +171,6 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     const z=822+(i%10)*6.6,y=32+Math.floor(i/10)*13
     block([0x5aa9c4,white,0xe07b4a][i%3],z,1,-y,3.4,1.2,2.2)
     if(i%3===0)put('shop/freezer',z+3,y,3,east)
-    if(i%4===1)put('shop/character-employee',z,y+2.6,2.5,noise(i)*6)
   }
   for(let i=0;i<5;i++)put('commercial/detail-awning-wide',826+i*13,79,14,south)
   // Ice, crates and delivery trucks on the landing quay.
@@ -254,54 +207,18 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
 
   // Quay edge: hazard kerbs along the basin, boulders along the open coast.
   for(let i=1;i<shore.length;i++){
-    const [a,b]=shore[i-1],[c,d]=shore[i],length=Math.hypot(c-a,d-b)
+    const [a,b]=shore[i-1],[c,d]=shore[i]
     if((b===area.top&&d===area.top)||(a===c&&(a===area.left||a===area.right)))continue
     if((b+d)/2>-6){
       quayKerb(block,a,b,c,d)
       continue
     }
-    const n=Math.max(1,Math.round(length/4))
-    for(let k=0;k<n;k++){
-      const t=(k+.5)/n,z=a+(c-a)*t,y=b+(d-b)*t
-      for(let j=0;j<2;j++){
-        const s=1.6+2*noise(i*31+k*7+j),q=noise(i*17+k*3+j*5)
-        block([0x8d9696,0xa7aca5,0x747f82][(i+k+j)%3],z+4*q-2,s*.3,-y+4*noise(i+k*9+j)-2,s*1.4,s,s*1.2,0,q*3)
-      }
-    }
+    boulders(block,a,b,c,d,i)
   }
   // Breakwaters, rooted in the shore, with the entrance lights: red to starboard on leaving, green to port.
   for(const [z0,y0,z1,y1,lamp] of [[658,-60,727,-98,0xe5402e],[882,-30,797,-98,0x27a36f]]){
-    const n=Math.round(Math.hypot(z1-z0,y1-y0)/3.4)
-    for(let i=0;i<=n;i++){
-      const z=z0+(z1-z0)*i/n,y=y0+(y1-y0)*i/n,yaw=Math.atan2(-(y1-y0),z1-z0)
-      block(0xc9c4b4,z,1.2,-y,3.8,2.4,5,0,yaw)
-      for(const side of [-1,1]){
-        const s=2+1.4*noise(i*5+side+z0)
-        block(0x8d9696,z,s*.3,-y+side*4.2,s*1.3,s,s,0,noise(i+z0)*3)
-      }
-    }
-    lighthouse(z1,y1,lamp)
-  }
-  function lighthouse(z:number,y:number,color:number){
-    const tower:T.BufferGeometry[]=[]
-    function ring(low:number,high:number,base:number,h:number,c:number){
-      const g=new T.CylinderGeometry(high,low,h,16).toNonIndexed()
-      g.translate(-y,base+h/2,z)
-      const rgb=new Float32Array(g.attributes.position.count*3)
-      for(let i=0;i<rgb.length;i+=3)new T.Color(c).toArray(rgb,i)
-      g.setAttribute('color',new T.BufferAttribute(rgb,3))
-      tower.push(g)
-    }
-    ring(4.4,4.2,0,3,0xc9c4b4)
-    ring(2.6,2.3,3,5,color)
-    ring(2.3,2,8,4,0xfffbea)
-    ring(2,1.8,12,4,color)
-    ring(2.7,2.7,16,.6,navy)
-    ring(1.9,.2,18.8,1.8,color)
-    const body=new T.Mesh(mergeGeometries(tower),new T.MeshLambertMaterial({vertexColors:true}))
-    body.castShadow=true
-    world.add(body)
-    glow.block(color===0xe5402e?0xff8a6b:0x8dffc8,z,17.7,-y,2.2,2.2,2.2)
+    breakwater(block,z0,y0,z1,y1)
+    lighthouse(world,glow.block,z1,y1,lamp)
   }
   // Fishing boats and a timber jetty along the park.
   function boat(z:number,y:number,yaw:number,color:number){
@@ -426,11 +343,6 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   for(let i=0;i<20;i++)scooter(792+i*1.6,386.6,north,i*5+2)
   for(let i=0;i<20;i++)if(i%5!==2)sized('raceCar'+['Red','White','Green','Orange'][i%4],596.5+i*5,98.5,4.5,i%2?north:south)
 
-  // Fish trucks wait under the viaduct, between the piers.
-  for(const [i,y] of [148,163,205,222].entries())truck(block,960.5,y,i%2?east:Math.PI,[0x3d83a8,0xe07b4a,0x2c8f77,white][i])
-  for(const z of [955,965])glow.block(0xffe1a0,z,6.3,-184,2.4,.3,.6)
-  pools.push([-184,960,15,0],[-155,945,14,0],[-184,1000,14,0],[-184,1050,14,0])
-
   // Trees fill what is left of the grass.
   const tree=(z:number,y:number,size:number)=>{
     if((z>940&&z<974&&y>105&&y<260)||inWater(z,y)||!offRoad(z,y,2.5)||floorAt(z,y)>plateauHeight(z,-y)+.01)return
@@ -438,11 +350,16 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   }
   for(let i=0;i<52;i++)tree(698+noise(i)*232,261+noise(i+500)*22,2.4+1.4*noise(i+900))
   for(let i=0;i<9;i++)put('commercial/detail-parasol-'+'ab'[i%2],712+i*26,266,9)
-  scatter([[850,-22,1080,-14,22],[900,30,935,112,18],[720,392,835,398,10],
-    [862,350,975,420,30],[910,425,980,486,18],[985,432,1080,486,30],[985,240,1080,278,12],[1012,130,1080,275,34],[552,304,650,322,12],
+  scatter([[900,30,935,112,18],[720,392,835,398,10],
+    [552,304,650,322,12],
     [850,290,940,312,8],[545,-165,640,-84,26],[395,-165,540,-115,30],[850,290,940,325,8]],tree)
   scatter(southTrees,tree)
+  scatter(eastTrees,tree)
   // Cones close the links that this lap leaves out.
+  for(const [road,d] of [[closed.bendToB,75],[closed.bendFromB,50]] as const)for(let i=-3;i<=3;i++){
+    const p=road.sample(d,i*2.2)
+    put('construction-cone',p.z,-p.x,10)
+  }
   for(const [z,x,across] of [[470,0,0],[900,0,0],[925,-336,0],[455,-336,0]]){
     for(let i=-3;i<=3;i++)put('construction-cone',z+across,-x+i*2.2,10,0,plateauHeight(z,x+i*2.2))
   }
@@ -593,56 +510,9 @@ function buildDecks(world:T.Group,crossings:T.Group){
   const span=new T.Group()
   harbour.add(span)
   crossings.add(west,turned)
-  buildViaduct(world)
+  buildViaduct(world,roads.eastBridge)
   const lifts=[buildBridge(span),buildBridge(west)]
   return lifts
-}
-
-// The B–C crossing never opens. It is a concrete viaduct on the same deck profile.
-function buildViaduct(world:T.Group){
-  const road=roads.eastBridge,half=road.width/2,edge=half+1.5
-  const positions:number[]=[],colors:number[]=[],indices:number[]=[]
-  // Sweep a line from (a, low) to (b, high) in cross section. Heights follow the deck unless grounded.
-  function strip(a:number,b:number,low:number,high:number,color:number,from=0,to=road.length,grounded=false){
-    const rgb=new T.Color(color),n=Math.ceil(to-from)
-    for(let i=0;i<=n;i++){
-      const d=from+(to-from)*i/n,{height}=bridgeProfile(d)
-      const p=road.sample(d,a),q=road.sample(d,b),j=positions.length/3
-      positions.push(p.x,grounded?0:Math.max(0,height+low),p.z,q.x,height+high,q.z)
-      colors.push(rgb.r,rgb.g,rgb.b,rgb.r,rgb.g,rgb.b)
-      if(i)indices.push(j-2,j,j-1,j-1,j,j+1)
-    }
-  }
-  strip(-half,half,.03,.03,0x38495b)
-  strip(-half,half,-1.4,-1.4,0x8f959a)
-  strip(-.12,.12,.06,.06,0xffca50)
-  for(const side of [-1,1]){
-    strip(side*3.2-.1,side*3.2+.1,.06,.06,0xd8e4eb)
-    strip(side*edge,side*edge,-1.4,1,0xc9c4b4)
-    strip(side*half,side*half,0,1,0xb4afa1)
-    strip(side*half,side*edge,1,1,0xf1ecdc)
-    // The approaches are filled embankments.
-    for(const [from,to] of [[0,24],[road.length-24,road.length]])strip(side*edge,side*edge,0,0,0xb4afa1,from,to,true)
-  }
-  const geometry=new T.BufferGeometry()
-  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  geometry.setIndex(indices)
-  geometry.computeVertexNormals()
-  const deck=new T.Mesh(geometry,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
-  deck.castShadow=deck.receiveShadow=true
-  const {parts,block}=blockBatch()
-  for(const d of [24,42,60,84,102,118]){
-    const {x,z}=road.sample(d),top=bridgeProfile(d).height-1.4
-    if(d===24||d===118)block(0xa9a598,z,top/2,x,18,top,1)
-    else{
-      for(const side of [-5,5])block(0xb9b5a8,z+side,top/2,x,2,top,2)
-      block(0xa9a598,z,top-.6,x,16,1.2,2.6)
-    }
-  }
-  const piers=new T.Mesh(mergeGeometries(parts),new T.MeshLambertMaterial({vertexColors:true}))
-  piers.castShadow=piers.receiveShadow=true
-  world.add(deck,piers)
 }
 
 function buildShip(world:T.Group,place:Parameters<typeof buildFeeder>[0]){
