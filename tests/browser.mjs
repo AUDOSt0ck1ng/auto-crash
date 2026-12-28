@@ -147,10 +147,20 @@ async function chaosFlow(browser,errors){
   assert.equal(await page.locator('aside.mini .row').count(),0)
   assert.match(await page.textContent('aside .lapLine'),/^LAP 1\/10P\d\/8$/)
   assert.match(await page.textContent('.teamScore'),/預估.*我方.*敵方/s)
-  // The own car on the dashboard: its dash charge on the right ring and its team colour on the edge.
+  // The followed car on the dashboard: its dash charge on the right ring and its team colour on the edge.
   assert.deepEqual(await dashboard(page),placed)
   assert.equal(await page.getAttribute('#dash','data-team'),'1')
   assert.match(await page.textContent('#dash .skillT'),/衝鋒充能/)
+  // It shows the car the camera follows: going once round all eight passes both team colours.
+  const edge=()=>page.locator('#dash').evaluate(e=>e.style.getPropertyValue('--team'))
+  const ownEdge=await edge(),edges=new Set([ownEdge])
+  for(let i=0;i<8;i++){
+    await page.click('footer [data-step="1"]')
+    await page.evaluate(()=>new Promise(done=>globalThis.requestAnimationFrame(()=>globalThis.requestAnimationFrame(done))))
+    edges.add(await edge())
+  }
+  assert.equal(edges.size,2,'the dashboard follows the camera to the other team')
+  assert.equal(await edge(),ownEdge)
   if(process.env.SHOTS)await page.screenshot({path:`${process.env.SHOTS}/desktop-chaos.png`})
   // The status panel, held with Tab: every car in the racing format, tires and skill bar, inside the screen above the footer.
   await page.keyboard.down('Tab')

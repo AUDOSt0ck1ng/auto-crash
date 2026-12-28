@@ -618,11 +618,11 @@ function placeDash(){
 window.addEventListener('resize',()=>{
   if(active)placeDash()
 })
-// The own car (or the followed one) on the dashboard, every frame.
+// The car the camera follows on the dashboard, every frame.
 function dashboard(){
   const box=main.querySelector<HTMLElement>('#dash')
   if(!box)return
-  const c=race.cars[own()],finished=isFinite(c.time)
+  const c=race.cars[id],finished=isFinite(c.time)
   const top=c.spec.top*3.6,kmh=Math.round(c.v*3.6),wall=race.tick-c.wallTick<42
   const hurt=!finished && !c.retired && (c.air || c.knock || c.spin || wall || c.skidding || c.leaking)
   const tireTone=c.tire>=80?'good':c.tire>=50?'warn':'bad'
