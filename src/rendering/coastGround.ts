@@ -1,0 +1,202 @@
+import * as T from 'three'
+import {noise} from './town'
+
+// Painted ground, water and hills. Coordinates are [z, y] metres with y pointing south, as on the plan.
+export const area={left:938,right:1700,top:-190,bottom:500}
+const width=area.right-area.left,depth=area.bottom-area.top
+
+function shorePath(){
+  const p=new T.Path()
+  p.moveTo(area.left,-33.5) // District C's coast ends here.
+  p.quadraticCurveTo(1010.6,-38.6,1085,-60)
+  p.bezierCurveTo(1140,-76,1200,-84,1250,-86)
+  // Slip of the fishing harbour, inside the hairpin.
+  p.lineTo(1272,-86)
+  p.lineTo(1311,-86)
+  p.lineTo(1311,-47)
+  p.lineTo(1329,-47)
+  p.lineTo(1329,-86)
+  p.lineTo(1376,-86)
+  p.lineTo(1390,-88)
+  // Lighthouse point.
+  p.bezierCurveTo(1430,-92,1440,-134,1490,-136)
+  p.bezierCurveTo(1540,-136,1550,-80,1530,-48)
+  p.bezierCurveTo(1518,-20,1534,30,1532,70)
+  p.bezierCurveTo(1532,104,1516,116,1502,121)
+  // Foot of the cliff.
+  p.bezierCurveTo(1492,125,1492,132,1492,145)
+  p.lineTo(1492,200)
+  p.bezierCurveTo(1492,214,1525,212,1534,226)
+  p.bezierCurveTo(1540,240,1539,250,1538,258)
+  return p
+}
+function beachPath(){
+  const p=new T.Path()
+  p.moveTo(1538,258)
+  p.bezierCurveTo(1530,310,1492,366,1420,380)
+  p.bezierCurveTo(1350,392,1290,384,1220,392)
+  p.bezierCurveTo(1150,400,1120,440,1100,area.bottom)
+  return p
+}
+const list=(path:T.Path)=>path.getPoints(24).map(p=>[p.x,p.y] as const)
+export const rocky=list(shorePath()),beach=list(beachPath())
+const sea=[...rocky,...beach,[area.right,area.bottom],[area.right,area.top],[area.left,area.top]] as const
+
+function inside(outline:readonly (readonly [number,number])[],z:number,y:number){
+  let hit=false
+  for(let i=0,j=outline.length-1;i<outline.length;j=i++){
+    const [a,b]=outline[i],[c,d]=outline[j]
+    if((b>y)!==(d>y)&&z<a+(c-a)*(y-b)/(d-b))hit=!hit
+  }
+  return hit
+}
+export const inWater=(z:number,y:number)=>inside(sea,z,y)
+
+// The ridge walls the village off from the south and drops into the sea on its last side,
+// which is why the road takes to piers.
+const ridgePath=new T.Path().moveTo(1491,88)
+  .bezierCurveTo(1465,112,1420,114,1392,122).bezierCurveTo(1376,134,1382,180,1350,184)
+  .bezierCurveTo(1310,186,1262,176,1236,196).bezierCurveTo(1212,220,1220,276,1258,290)
+  .bezierCurveTo(1310,306,1390,312,1440,304).bezierCurveTo(1474,292,1490,262,1491,236) as T.Path
+const knollPath=new T.Path().moveTo(1456,-84)
+  .bezierCurveTo(1456,-122,1482,-130,1504,-128).bezierCurveTo(1530,-124,1532,-92,1520,-76)
+  .bezierCurveTo(1500,-66,1466,-68,1456,-84) as T.Path
+const ridge=list(ridgePath),knoll=list(knollPath)
+function reach(line:typeof ridge,z:number,y:number){
+  let best=Infinity
+  for(let i=1;i<line.length;i++){
+    const [a,b]=line[i-1],[c,d]=line[i],l=(c-a)**2+(d-b)**2
+    const t=l?T.MathUtils.clamp(((z-a)*(c-a)+(y-b)*(d-b))/l,0,1):0
+    best=Math.min(best,Math.hypot(z-a-t*(c-a),y-b-t*(d-b)))
+  }
+  return best
+}
+export function hillHeight(z:number,y:number){
+  if(inside(knoll,z,y))return 13*T.MathUtils.smoothstep(reach(knoll,z,y),0,20)
+  if(!inside(ridge,z,y))return 0
+  const top=34+7*Math.sin(z*.043+y*.021)+4*Math.sin(y*.09-z*.03)
+  return top*T.MathUtils.smoothstep(reach(ridge,z,y),0,56)*(1-T.MathUtils.smoothstep(z,1480,1491))
+}
+
+function trace(c:CanvasRenderingContext2D|Path2D,points:readonly (readonly [number,number])[]){
+  points.forEach(([z,y],i)=>{if(i)c.lineTo(z,y);else c.moveTo(z,y)})
+}
+// Paved plots for the blocks of the plan: [z, y, length, depth, colour].
+const plots=[
+  [1082,24,92,84,'#bdb7ad'],[1078,250,120,44,'#bdb7ad'],
+  [1240,76,44,62,'#c8b196'],[1303,14,54,84,'#c8b196'],[1384,60,64,50,'#c8b196'],[1282,128,96,34,'#c8b196'],
+  [1452,-62,46,26,'#7b8790'],[1285,364,92,15,'#9ba4aa']
+] as const
+export const onPlot=(z:number,y:number)=>plots.some(([a,b,w,d])=>z>a-2&&z<a+w+2&&y>b-2&&y<b+d+2)
+function paint(c:CanvasRenderingContext2D){
+  c.fillStyle='#89b775'
+  c.fillRect(area.left,area.top,width,depth)
+  c.fillStyle='#7fae6c'
+  c.beginPath()
+  c.roundRect(1092,140,118,92,8)
+  c.fill()
+  c.strokeStyle='#dccfa9'
+  c.lineWidth=3
+  c.beginPath()
+  c.moveTo(1094,186)
+  for(let z=1115;z<=1208;z+=23)c.quadraticCurveTo(z-12,z%2?172:200,z,186)
+  c.stroke()
+  // Dry sand, then wet sand at the water's edge.
+  for(const [w,color] of [[44,'#ead9a4'],[14,'#d6bf87']] as const){
+    c.beginPath()
+    trace(c,beach)
+    c.lineWidth=w
+    c.strokeStyle=color
+    c.stroke()
+  }
+  // Bare rock along the open coast.
+  c.beginPath()
+  trace(c,rocky)
+  c.lineWidth=9
+  c.strokeStyle='#9aa09c'
+  c.stroke()
+  for(const [z,y,w,d,color] of plots){
+    c.fillStyle=color
+    c.beginPath()
+    c.roundRect(z,y,w,d,2)
+    c.fill()
+  }
+  c.fillStyle='#c9c0ab'
+  c.fillRect(1262,-87,122,9)
+  c.fillRect(1306,-87,28,45)
+  const water=new Path2D()
+  trace(water,sea)
+  water.closePath()
+  c.fillStyle='#277e95'
+  c.fill(water)
+  c.save()
+  c.clip(water)
+  // Shallows fade out from the shore, widest off the beach.
+  c.lineJoin=c.lineCap='round'
+  for(const [line,widths] of [[rocky,[26,14,6]],[beach,[84,48,22,7]]] as const)widths.forEach((w,i)=>{
+    c.beginPath()
+    trace(c,line)
+    c.lineWidth=w
+    c.strokeStyle=['#2f8a9e','#3c99a8','#5cb3b6','#d5efe8'][i+(line===rocky?1:0)]
+    c.stroke()
+  })
+  c.fillStyle='#42a3ad'
+  for(let i=0;i<1500;i++){
+    c.globalAlpha=.35+.5*noise(i+9)
+    c.fillRect(area.left+noise(i)*width,area.top+noise(i+3000)*depth,2+i%7,.5)
+  }
+  c.restore()
+}
+
+// One faceted mesh for the hills. Steep faces show rock, the rest is grass.
+function buildHills(){
+  const step=5,positions:number[]=[],colors:number[]=[]
+  const at=(i:number,j:number)=>{
+    const z=1205+i*step+(i%60?(noise(i*13+j*7)-.5)*2.6:0),y=-140+j*step+(noise(i*5+j*17)-.5)*2.6
+    const h=hillHeight(z,y)
+    return new T.Vector3(-y,h>0?h+(h>4?noise(i*3+j*29)*1.8:0):-.4,z)
+  }
+  const a=new T.Vector3(),b=new T.Vector3()
+  const grass=[0x7cab66,0x6f9f5b,0x628f51].map(c=>new T.Color(c)),rock=[0x9a9c94,0x868a85,0xa8a79b].map(c=>new T.Color(c))
+  for(let i=0;i<68;i++)for(let j=0;j<92;j++){
+    const p=at(i,j),q=at(i+1,j),r=at(i,j+1),s=at(i+1,j+1)
+    for(const [n,face] of [[p,q,r],[q,s,r]].entries()){
+      if(face.every(v=>v.y<0))continue
+      const normal=a.subVectors(face[1],face[0]).cross(b.subVectors(face[2],face[0])).normalize()
+      const pick=Math.floor(noise(i*31+j*11+n)*3),color=(Math.abs(normal.y)<.66?rock:grass)[pick]
+      if(normal.y<0)face.reverse()
+      for(const v of face){
+        positions.push(v.x,v.y,v.z)
+        colors.push(color.r,color.g,color.b)
+      }
+    }
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.computeVertexNormals()
+  const hills=new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true}))
+  hills.castShadow=hills.receiveShadow=true
+  return hills
+}
+
+export function buildGround(){
+  const canvas=document.createElement('canvas')
+  canvas.width=4096
+  canvas.height=Math.round(4096*depth/width)
+  const c=canvas.getContext('2d')!
+  c.scale(4096/width,4096/width)
+  c.translate(-area.left,-area.top)
+  paint(c)
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=8
+  const ground=new T.Mesh(new T.PlaneGeometry(width,depth),new T.MeshLambertMaterial({map}))
+  ground.rotation.order='YXZ'
+  ground.rotation.set(-Math.PI/2,-Math.PI/2,0)
+  ground.position.set(-(area.top+area.bottom)/2,0,(area.left+area.right)/2)
+  ground.receiveShadow=true
+  const group=new T.Group()
+  group.add(ground,buildHills())
+  return group
+}

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {bridgeProfile,bridgeRise} from '../game/industrialLoop'
+import {bridgeRise} from '../game/industrialLoop'
 import {nightMarket as map,bridges,fairway,freightLane,freightTurn} from '../game/nightMarket'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 import {batchClosedBridge,buildBridge} from './bascule'
@@ -12,6 +12,8 @@ import {plateauHeight} from './industrialTerrain'
 import {area,buildGround,inWater,shore} from './nightMarketGround'
 import {yardHeight,yardLevel} from './industrialYards'
 import {buildApproach,dockAccess,factoryPlot,quayKerb} from './portApproach'
+import {boulders,breakwater,lighthouse} from './coastline'
+import {buildViaduct} from './viaduct'
 import {signBoards} from './signBoards'
 import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees,truck} from './town'
 import type {Road} from './road'
@@ -254,54 +256,18 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
 
   // Quay edge: hazard kerbs along the basin, boulders along the open coast.
   for(let i=1;i<shore.length;i++){
-    const [a,b]=shore[i-1],[c,d]=shore[i],length=Math.hypot(c-a,d-b)
+    const [a,b]=shore[i-1],[c,d]=shore[i]
     if((b===area.top&&d===area.top)||(a===c&&(a===area.left||a===area.right)))continue
     if((b+d)/2>-6){
       quayKerb(block,a,b,c,d)
       continue
     }
-    const n=Math.max(1,Math.round(length/4))
-    for(let k=0;k<n;k++){
-      const t=(k+.5)/n,z=a+(c-a)*t,y=b+(d-b)*t
-      for(let j=0;j<2;j++){
-        const s=1.6+2*noise(i*31+k*7+j),q=noise(i*17+k*3+j*5)
-        block([0x8d9696,0xa7aca5,0x747f82][(i+k+j)%3],z+4*q-2,s*.3,-y+4*noise(i+k*9+j)-2,s*1.4,s,s*1.2,0,q*3)
-      }
-    }
+    boulders(block,a,b,c,d,i)
   }
   // Breakwaters, rooted in the shore, with the entrance lights: red to starboard on leaving, green to port.
   for(const [z0,y0,z1,y1,lamp] of [[658,-60,727,-98,0xe5402e],[882,-30,797,-98,0x27a36f]]){
-    const n=Math.round(Math.hypot(z1-z0,y1-y0)/3.4)
-    for(let i=0;i<=n;i++){
-      const z=z0+(z1-z0)*i/n,y=y0+(y1-y0)*i/n,yaw=Math.atan2(-(y1-y0),z1-z0)
-      block(0xc9c4b4,z,1.2,-y,3.8,2.4,5,0,yaw)
-      for(const side of [-1,1]){
-        const s=2+1.4*noise(i*5+side+z0)
-        block(0x8d9696,z,s*.3,-y+side*4.2,s*1.3,s,s,0,noise(i+z0)*3)
-      }
-    }
-    lighthouse(z1,y1,lamp)
-  }
-  function lighthouse(z:number,y:number,color:number){
-    const tower:T.BufferGeometry[]=[]
-    function ring(low:number,high:number,base:number,h:number,c:number){
-      const g=new T.CylinderGeometry(high,low,h,16).toNonIndexed()
-      g.translate(-y,base+h/2,z)
-      const rgb=new Float32Array(g.attributes.position.count*3)
-      for(let i=0;i<rgb.length;i+=3)new T.Color(c).toArray(rgb,i)
-      g.setAttribute('color',new T.BufferAttribute(rgb,3))
-      tower.push(g)
-    }
-    ring(4.4,4.2,0,3,0xc9c4b4)
-    ring(2.6,2.3,3,5,color)
-    ring(2.3,2,8,4,0xfffbea)
-    ring(2,1.8,12,4,color)
-    ring(2.7,2.7,16,.6,navy)
-    ring(1.9,.2,18.8,1.8,color)
-    const body=new T.Mesh(mergeGeometries(tower),new T.MeshLambertMaterial({vertexColors:true}))
-    body.castShadow=true
-    world.add(body)
-    glow.block(color===0xe5402e?0xff8a6b:0x8dffc8,z,17.7,-y,2.2,2.2,2.2)
+    breakwater(block,z0,y0,z1,y1)
+    lighthouse(world,glow.block,z1,y1,lamp)
   }
   // Fishing boats and a timber jetty along the park.
   function boat(z:number,y:number,yaw:number,color:number){
@@ -593,56 +559,9 @@ function buildDecks(world:T.Group,crossings:T.Group){
   const span=new T.Group()
   harbour.add(span)
   crossings.add(west,turned)
-  buildViaduct(world)
+  buildViaduct(world,roads.eastBridge)
   const lifts=[buildBridge(span),buildBridge(west)]
   return lifts
-}
-
-// The B–C crossing never opens. It is a concrete viaduct on the same deck profile.
-function buildViaduct(world:T.Group){
-  const road=roads.eastBridge,half=road.width/2,edge=half+1.5
-  const positions:number[]=[],colors:number[]=[],indices:number[]=[]
-  // Sweep a line from (a, low) to (b, high) in cross section. Heights follow the deck unless grounded.
-  function strip(a:number,b:number,low:number,high:number,color:number,from=0,to=road.length,grounded=false){
-    const rgb=new T.Color(color),n=Math.ceil(to-from)
-    for(let i=0;i<=n;i++){
-      const d=from+(to-from)*i/n,{height}=bridgeProfile(d)
-      const p=road.sample(d,a),q=road.sample(d,b),j=positions.length/3
-      positions.push(p.x,grounded?0:Math.max(0,height+low),p.z,q.x,height+high,q.z)
-      colors.push(rgb.r,rgb.g,rgb.b,rgb.r,rgb.g,rgb.b)
-      if(i)indices.push(j-2,j,j-1,j-1,j,j+1)
-    }
-  }
-  strip(-half,half,.03,.03,0x38495b)
-  strip(-half,half,-1.4,-1.4,0x8f959a)
-  strip(-.12,.12,.06,.06,0xffca50)
-  for(const side of [-1,1]){
-    strip(side*3.2-.1,side*3.2+.1,.06,.06,0xd8e4eb)
-    strip(side*edge,side*edge,-1.4,1,0xc9c4b4)
-    strip(side*half,side*half,0,1,0xb4afa1)
-    strip(side*half,side*edge,1,1,0xf1ecdc)
-    // The approaches are filled embankments.
-    for(const [from,to] of [[0,24],[road.length-24,road.length]])strip(side*edge,side*edge,0,0,0xb4afa1,from,to,true)
-  }
-  const geometry=new T.BufferGeometry()
-  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  geometry.setIndex(indices)
-  geometry.computeVertexNormals()
-  const deck=new T.Mesh(geometry,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
-  deck.castShadow=deck.receiveShadow=true
-  const {parts,block}=blockBatch()
-  for(const d of [24,42,60,84,102,118]){
-    const {x,z}=road.sample(d),top=bridgeProfile(d).height-1.4
-    if(d===24||d===118)block(0xa9a598,z,top/2,x,18,top,1)
-    else{
-      for(const side of [-5,5])block(0xb9b5a8,z+side,top/2,x,2,top,2)
-      block(0xa9a598,z,top-.6,x,16,1.2,2.6)
-    }
-  }
-  const piers=new T.Mesh(mergeGeometries(parts),new T.MeshLambertMaterial({vertexColors:true}))
-  piers.castShadow=piers.receiveShadow=true
-  world.add(deck,piers)
 }
 
 function buildShip(world:T.Group,place:Parameters<typeof buildFeeder>[0]){

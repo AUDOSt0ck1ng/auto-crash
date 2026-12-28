@@ -1,4 +1,5 @@
 import {section} from './cityRoad.ts'
+import {nightMarket} from './nightMarket.ts'
 
 // District B's planned circuit, in the same [z, x] metres as districts A and C. North is +x.
 // It runs clockwise and comes home north over the B–C viaduct, against district C's direction.
@@ -54,10 +55,12 @@ const foot=section([1030,-336],[[[980,-336],[960,-304],bridgeFoot]])
 const viaduct=straight(bridgeFoot,bridgeHead)
 const head=section(bridgeHead,[[[960,-42],[998,0],[1060,0]]])
 
+// The links to district C, and the way under the viaduct. Races on this circuit never use them.
+const closed={fromC:straight([938,0],[1060,0]),toC:straight([1030,-336],[938,-336]),freight:nightMarket.closed.freight}
 const roads={grid,coast,village,leave,cliff,headland,merged,main,pit,beach,foot,viaduct,head}
 type Leg=ReturnType<typeof section>
 const lap=(branch:Leg[],service=false)=>[grid,...branch,leave,cliff,headland,merged,service?pit:main,beach,foot,viaduct,head]
 export const coastLoop={
-  roads,jump,station:pit.sample(pit.length/2),finish:1130,
+  roads,closed,jump,station:pit.sample(pit.length/2),finish:1130,
   laps:[lap([coast]),lap([village],true),lap([village]),lap([twoLane(fork,coastIn),jump,twoLane(touchdown,coastOut)])]
 }
