@@ -16,7 +16,7 @@ import {addPalettes,createTown,modelName,noise,scatter} from './town'
 import {buildViaduct} from './viaduct'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,industrial/building-{d,g,m}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern,pitsGarage}.glb,shop/{character-employee,freezer}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,industrial/building-{d,g,m}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern,pitsGarage}.glb,shop/freezer.glb}',{eager:true,import:'default',query:'?url'})
 
 const {roads,closed}=map
 const decks:readonly Road[]=bridges

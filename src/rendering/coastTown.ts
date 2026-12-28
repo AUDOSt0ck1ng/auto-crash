@@ -103,13 +103,6 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
       else house(front,mid,w,d,storeys,face,shop)
     }
   }
-  function person(z:number,y:number,yaw:number){sized('shop/character-employee',z,y,2.5,yaw)}
-  function crowd(z0:number,y0:number,z1:number,y1:number,n:number){
-    for(let i=0;i<n;i++){
-      const z=z0+noise(i+z0)*(z1-z0),y=y0+noise(i*3+y0)*(y1-y0)
-      if(offRoad(z,y,.6)&&!solids.some(b=>z>b.min.z-.8&&z<b.max.z+.8&&-y>b.min.x-.8&&-y<b.max.x+.8))person(z,y,noise(i+z1)*6.28)
-    }
-  }
   function car(z:number,y:number,yaw:number,color:number,floor=0){
     const {at}=frame(z,y,yaw,floor)
     at(color,0,0,.85,1.9,.8,4.3)
@@ -177,13 +170,8 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
   for(const [z,y] of [[1322,62],[1338,64],[1323,74],[1337,76]]){
     block(plank,z,1.25,-y,1.7,.14,1.7)
     block(timber,z,.8,-y,.3,.8,.3)
-    for(const side of [-1.5,1.5]){block(red,z+side,.75,-y,.6,.6,.6);if(noise(z+side)>.4)person(z+side*1.3,y,side>0?west:east)}
+    for(const side of [-1.5,1.5]){block(red,z+side,.75,-y,.6,.6,.6)}
   }
-  crowd(1318,34,1342,82,14)
-  // People keep to the pavements along the street.
-  crowd(1284,72,1289,136,8)
-  crowd(1312,99,1356,107,12)
-  crowd(1300,119,1372,127,16)
   // Gateway over the old street, clear of the cars.
   const street=-110-pairOffset
   for(const dx of [-6.8,6.8]){block(timber,1316,4.6,street+dx,1,9.2,1);block(navy,1316,.4,street+dx,1.6,.8,1.6)}
@@ -207,7 +195,6 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
   for(let i=0;i<20;i++){
     const z=1260+(i%7)*5.2,y=-53+Math.floor(i/7)*7.5
     block([0x5aa9c4,white,0xe07b4a][i%3],z,1,-y,2.8,1.1,1.8)
-    if(i%4===1)person(z,y+2.3,noise(i)*6)
     if(i%5===2)sized('shop/freezer',z+2.6,y,2.6,east)
   }
   lot(1346,-56,1390,-32,.4,concrete)
@@ -237,15 +224,12 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
   boat(1324.6,-54,south,hulls[0])
   boat(1322,-150,.6,hulls[2])
   boat(1238,-128,2.8,hulls[3])
-  crowd(1264,-79,1306,-75,7)
-  crowd(1334,-79,1382,-75,6)
 
   // Car park below the lighthouse.
   for(let i=0;i<11;i++)for(const y of [-58,-40.5])block(white,1455+i*4,.06,-y,.14,.04,5)
   for(const [i,color] of paint.entries())car(1457+[0,8,12,24,32,36][i],i%2?-40.5:-58,i%2?south:north,color)
   boards.sign('燈塔步道','#14806a',62.6,3.2,1482,1.3,south)
   for(const dz of [-2.2,2.2])block(timber,1482+dz,1.6,62.6,.25,3.2,.25)
-  crowd(1470,-54,1494,-45,5)
 
   // Rest stop between the pit lane and the sand.
   lot(1285,366,1377,380.5,.4,0x949da6)
@@ -267,7 +251,7 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
   boards.sign('洗手間','#2b5fa8',-366.2,3.5,1365,1,north)
   solids.push(new T.Box3(new T.Vector3(-379,0,1286),new T.Vector3(-364,8,1377)))
 
-  // Bathing beach: parasols, towels and bathers on the dry sand.
+  // Bathing beach: parasols and towels on the dry sand.
   const spots:[number,number][]=[]
   for(let i=0;i<900&&spots.length<170;i++){
     const z=1170+366*noise(i+12),y=262+215*noise(i+2012)
@@ -275,7 +259,6 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
     const n=spots.push([z,y])
     parasol(z,y,[red,blue,0xf0a030,0x2f9e79,0xd86a8a][n%5])
     block([red,blue,0xf0c04a,0x2f9e79,white][n%5],z+1.8,.12,-y,1.1,.08,2.4,0,noise(n+4)*3)
-    if(noise(n+30)>.35)person(z-2,y+1.4,noise(n+6)*6)
   }
   // Lifeguard chair and a net for beach volleyball.
   const guard=frame(1262,444,south,0)
@@ -313,7 +296,6 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
     sized('commercial/detail-parasol-'+'ab'[i%2],1125+i*4.4,74,5)
     block(white,1126.6+i*4.4,.8,-73.5,.9,.3,2.2)
   }
-  crowd(1118,52,1164,77,9)
   terrace(1112,1177,106,south,['d','h','b','c'])
   for(let i=0;i<5;i++)car(1097+(i%2)*6,60+Math.floor(i/2)*7,i%2?west:east,paint[i],.4)
 
@@ -324,12 +306,10 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
   row(1094,1198,252,north,8)
   for(const [z,name] of [[1116.5,'聽海民宿'],[1175.5,'浪花民宿']] as const)boards.sign(name,'#2b5fa8',-293.6,9.6,z,1.7,south)
   for(let i=0;i<8;i++)car(1100+i*12+(i>3?4:0),273,i%2?north:south,paint[i%6],.4)
-  crowd(1094,295,1198,300,10)
 
   // Seaside park between the freight road and the ridge.
   const pavilion=frame(1160,166,south,0)
   pavilion.at(0xd9d5c8,0,0,.25,9,.5,9)
   for(const a of [-3.6,3.6])for(const o of [-3.6,3.6])pavilion.at(timber,a,o,2.2,.4,3.8,.4)
   gable(1160,-166,4,10,2.2,10,0,0x3f6f8a,0x8a6644)
-  crowd(1120,178,1204,196,12)
 }
