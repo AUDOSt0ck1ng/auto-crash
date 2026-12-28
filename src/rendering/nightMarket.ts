@@ -19,7 +19,7 @@ import {signBoards} from './signBoards'
 import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees,truck} from './town'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,shop/*.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,shop/{clothing-rack,display-*,freezer,gacha-machine,shelf-boxes}.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
 const navy=0x243d54,steel=0x435869,white=0xf6f4df,yellow=0xffac18,red=0xc74432
 const {roads,closed}=map
@@ -125,7 +125,6 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     glow.block(0xffe1a0,z+1,2.75,x+out*1.3,.36,.36,.36)
     boards.sign(dishes[n%dishes.length],inks[(n*5+1)%inks.length],x+out*2.35,3.75,z,1.02,face)
     put('shop/'+goods[n%goods.length],z-1,y+out*.7,n%goods.length===5?1.1:2,face,0)
-    put('shop/character-employee',z+1,y+out*.3,2.5,face,0)
     pools.push([x+out*3,z,8,0])
   }
   // Fronts sit just off the kerb of the shifted street.
@@ -137,16 +136,6 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   }
   for(const y of [345,362,380])pools.push([-y,763,17,0])
   for(const [y,face] of [[306,north],[311,south],[343,north],[369,south]])stall(763,y,face)
-  // Shoppers keep to the pavements.
-  for(let i=0,placed=0;placed<150&&i<1500;i++){
-    const z=692+noise(i)*142,y=277+noise(i+2000)*102
-    if(!offRoad(z,y,.6)||solids.some(b=>z>b.min.z-1&&z<b.max.z+1&&-y>b.min.x-1&&-y<b.max.x+1))continue
-    if(Math.abs(y-kerb)>9.2&&Math.abs(y-kerb)<17.5&&Math.abs(z-763)>28)continue
-    // Nobody stands under the jump.
-    if(Math.abs(y-kerb)<6)continue
-    put('shop/character-employee',z,y,2.5,noise(i+4000)*6.28)
-    placed++
-  }
   // Gateways and lantern strings over the old street.
   const street=-kerb
   for(const [z,text] of [[829,'港邊夜市'],[699,'歡迎光臨']] as const){
@@ -182,7 +171,6 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     const z=822+(i%10)*6.6,y=32+Math.floor(i/10)*13
     block([0x5aa9c4,white,0xe07b4a][i%3],z,1,-y,3.4,1.2,2.2)
     if(i%3===0)put('shop/freezer',z+3,y,3,east)
-    if(i%4===1)put('shop/character-employee',z,y+2.6,2.5,noise(i)*6)
   }
   for(let i=0;i<5;i++)put('commercial/detail-awning-wide',826+i*13,79,14,south)
   // Ice, crates and delivery trucks on the landing quay.
