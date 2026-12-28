@@ -1,8 +1,8 @@
 import {modelLooks,zoneLabels,type Zone,type ShellPart} from './looks.ts'
-import {parseSkinCard} from './skinCard.ts'
+import {maxSkinBytes,parseSkinCard} from './skinCard.ts'
 
 const bytes=(s:string)=>new TextEncoder().encode(s).length
-const limit=16*1024
+const limit=maxSkinBytes
 
 // References save file bytes only. Never drop overlapping parts or change geometry.
 function compactParts(parts:ShellPart[]){
@@ -76,7 +76,7 @@ export function inspectSkin(text:string){
       json=candidate
     }
   }
-  if(bytes(json)>limit||bytes(JSON.stringify(card))>limit)throw Error('精簡後仍超過 16 KiB，請先減少造型細節。原檔未變更。')
+  if(bytes(json)>limit||bytes(JSON.stringify(card))>limit)throw Error('精簡後仍超過 48 KiB，請先減少造型細節。原檔未變更。')
   let triangles=0
   for(const part of card.shell??[]){
     const {rings,motion,mirror,sides}=part

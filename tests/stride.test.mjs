@@ -117,3 +117,25 @@ test('dash accelerates fast legs and their prints without resetting phase or spe
   assert.equal(shell.strideBonus,0)
   shell.dispose()
 })
+
+test('rex prints form a solid pad and switching back restores the bird geometry',()=>{
+  const scene=new Scene(),trail=birdTrail(scene,new Group())
+  const rex=parseSkinCard({...card,footprint:{...card.footprint,kind:'rex',scale:1,fade:3}})
+  assert.equal(rex.footprint.kind,'rex')
+  trail.fit(rex)
+  trail.draw(2.9,0,true)
+  trail.draw(3,.1,true)
+  const [mesh]=scene.children,g=mesh.geometry,p=g.attributes.position
+  let area=0
+  for(let i=0;i<g.drawRange.count;i+=3){
+    const x=j=>p.getX(i+j)-p.getX(i),z=j=>p.getZ(i+j)-p.getZ(i)
+    area+=Math.abs(x(1)*z(2)-x(2)*z(1))/2
+  }
+  assert.ok(area>.85&&area<1.2)
+  for(let i=1;i<=6;i++)trail.draw(3,.1+i*.5,false)
+  assert.equal(mesh.visible,false)
+  trail.fit(card)
+  trail.draw(2.9,0,true)
+  trail.draw(3,.1,true)
+  assert.equal(g.drawRange.count,12)
+})

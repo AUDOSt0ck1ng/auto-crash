@@ -219,7 +219,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     const input=file.files?.[0]
     file.value=''
     if(!input)return
-    if(input.size>maxCarBytes)throw Error('車輛卡上限為 24 KB')
+    if(input.size>maxCarBytes)throw Error('車輛卡上限為 56 KiB')
     accept(JSON.parse(await input.text()))
   })
   function accept(raw:unknown,id?:string){

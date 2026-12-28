@@ -9,7 +9,7 @@ import {paintedBody,sharedAsset,type BodySource,type VehicleVisual} from './vehi
 import {box,dark,type Color} from './primitives'
 import {carShell} from './carShell'
 import {underside} from './underside'
-import {bodyShell,growthShell,type Body,type ShellPart} from '../garage/looks'
+import {bodyShell,growthShell,type Body,type SkinTexture,type ShellPart} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 import {hz,type Race} from '../game/race'
 
@@ -58,10 +58,10 @@ function duckBody(accent:Color,height:number):VehicleVisual{
     shell.dispose()
     shell=undefined
   }
-  function dress(parts:ShellPart[]|undefined,palette:Paint['colors']){
-    if(shell?.parts!==parts){
+  function dress(parts:ShellPart[]|undefined,palette:Paint['colors'],textures?:SkinTexture[]){
+    if(shell?.parts!==parts||shell?.textures!==textures){
       undress()
-      shell=parts?buildShell(parts):undefined
+      shell=parts?buildShell(parts,textures):undefined
       if(shell)pivot.add(shell.mesh)
     }
     selected=palette
@@ -151,11 +151,11 @@ export function bodyFactory(color:string,id:number,duckHeight:number,makeSpare:(
       custom.dispose()
       custom=undefined
     },
-    dress(parts,palette){
-      if(custom?.parts!==parts){
+    dress(parts,palette,textures){
+      if(custom?.parts!==parts||custom?.textures!==textures){
         shellVisual.undress()
         if(parts){
-          custom=buildShell(parts)
+          custom=buildShell(parts,textures)
           if(parts===stockBodies.growth.source)custom.bounds.setFromObject(custom.mesh,true)
         }
       }

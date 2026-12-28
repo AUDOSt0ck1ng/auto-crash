@@ -1,16 +1,27 @@
 import * as T from 'three'
 import type {Skin,Stride} from '../garage/looks'
 
-// A bounded, world-space batch per equipped car. The four triangles point along local +Z.
-const toes=[[-.12,0,.12,0,0,.85],[-.1,-.04,.05,.08,-.62,.54],
+// A bounded, world-space batch per equipped car. The toes point along local +Z.
+const bird=[[-.12,0,.12,0,0,.85],[-.1,-.04,.05,.08,-.62,.54],
   [-.05,.08,.1,-.04,.62,.54],[-.1,.04,.1,.04,0,-.37]]
-const capacity=48,vertices=toes.length*3
+// Triangulate a single pad so transparent toes never overlap and darken the heel.
+const outline=[
+  [0,.72],[.1,.7],[.19,.62],[.24,.51],[.255,.36],
+  [.36,.38],[.46,.47],[.54,.49],[.61,.44],[.63,.34],[.6,.21],
+  [.37,-.22],[.27,-.37],[.14,-.46],[0,-.49],
+  [-.14,-.46],[-.27,-.37],[-.37,-.22],[-.6,.21],[-.63,.34],
+  [-.61,.44],[-.54,.49],[-.46,.47],[-.36,.38],[-.255,.36],
+  [-.24,.51],[-.19,.62],[-.1,.7]
+]
+const rex=T.ShapeUtils.triangulateShape(outline.map(([x,z])=>new T.Vector2(x,z)),[])
+  .map(face=>face.flatMap(i=>outline[i]))
+const capacity=48,maxVertices=Math.max(bird.length,rex.length)*3
 export function birdTrail(scene:T.Scene,root:T.Group){
   let batch:ReturnType<typeof createBatch>|undefined
   function createBatch(){
     const geometry=new T.BufferGeometry()
-    const points=new T.BufferAttribute(new Float32Array(capacity*vertices*3),3)
-    const colors=new T.BufferAttribute(new Float32Array(capacity*vertices*4),4)
+    const points=new T.BufferAttribute(new Float32Array(capacity*maxVertices*3),3)
+    const colors=new T.BufferAttribute(new Float32Array(capacity*maxVertices*4),4)
     geometry.setAttribute('position',points)
     geometry.setAttribute('color',colors)
     const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({
@@ -21,6 +32,7 @@ export function birdTrail(scene:T.Scene,root:T.Group){
     scene.add(mesh)
     return {mesh,points,colors}
   }
+  let toes=bird,vertices=bird.length*3
   let style:Skin['footprint'],legs:Stride[]=[]
   let lastBonus=0,last=NaN,previousTime=-Infinity,next=0,count=0
   const born=new Float64Array(capacity),point=new T.Vector3()
@@ -35,6 +47,8 @@ export function birdTrail(scene:T.Scene,root:T.Group){
     style=skin?.footprint
     legs=[]
     if(!style)return
+    toes=style.kind==='rex'?rex:bird
+    vertices=toes.length*3
     batch??=createBatch()
     batch.mesh.material.color.set(style.color)
     const unique=new Map<string,Stride>()
