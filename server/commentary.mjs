@@ -30,11 +30,11 @@ export function imageType(bytes){
   return null
 }
 const keyPattern=/^[0-9a-f]{16}$/
-const clipPattern=/^(\d{2}|full)\.mp3$/
+const clipPattern=/^(\d{2,3}|full)\.mp3$/
 const maxBody=1<<18
 // A race exported with its commentary: record.json and commentary/ holding these files. full.mp3 is
 // left out: it is only the clips joined, and is made again on request.
-const packPattern=/^(\d{2}\.mp3|script\.json|lines\.json|dub\.json)$/
+const packPattern=/^(\d{2,3}\.mp3|script\.json|lines\.json|dub\.json)$/
 const maxPack=64<<20
 
 // How this machine runs the commentary, for every caster: the agents' and the voice program's
@@ -100,10 +100,12 @@ export function cleanLines(lines,duration){
 // last finish), {{opening}} (the most seconds of opening before GO, as negative t), {{maxChars}} (a
 // speech budget of 3 characters a second), {{silence}} (the seconds of quiet that count as a
 // silence) and {{digest}} (the race as JSON) are filled in, and so is whatever extra holds.
+// The data of a chaos race comes after file.chaos, which explains that mode's rules.
 export function renderPrompt(file,digest,host=file.host??{},extra={}){
-  const template=Array.isArray(file.template)?file.template.join('\n'):String(file.template??'')
+  const lines=value=>Array.isArray(value)?value.join('\n'):String(value??'')
+  const template=lines(file.template),rules=digest.mode==='chaos'?lines(file.chaos):''
   const gags=Array.isArray(host.gags)?host.gags.map(g=>'- '+g).join('\n'):String(host.gags??'')
-  const values={name:host.name??'',persona:host.persona??'',gags,duration:digest.duration,opening,maxChars:Math.floor(digest.duration*3),silence,digest:JSON.stringify(digest),...extra}
+  const values={name:host.name??'',persona:host.persona??'',gags,duration:digest.duration,opening,maxChars:Math.floor(digest.duration*3),silence,digest:(rules&&rules+'\n')+JSON.stringify(digest),...extra}
   return template.replace(/\{\{(\w+)\}\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match)
 }
 
@@ -330,17 +332,21 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     writeFileSync(join(casters,id,'card.json'),JSON.stringify(fields,null,2)+'\n')
     return readCard(id)
   }
+  // A prompt file from before there was a `fill` or `chaos` takes the shipped ones.
+  function prompts(){
+    const {fill,chaos}=existsSync(promptTemplate)?JSON.parse(readFileSync(promptTemplate,'utf8')):{}
+    return {fill,chaos,...JSON.parse(readFileSync(promptFile,'utf8'))}
+  }
   function promptText(digest,card){
     if(!hasPrompt())throw Error('缺少提示詞檔：'+resolve(promptFile))
-    return renderPrompt(JSON.parse(readFileSync(promptFile,'utf8')),digest,card)
+    return renderPrompt(prompts(),digest,card)
   }
-  // The second question, asked when the voiced script leaves silences: `fill` in the prompt file, or
-  // the shipped one for a file from before there was any. Empty turns it off.
+  // The second question, asked when the voiced script leaves silences: `fill` in the prompt file.
+  // Empty turns it off.
   function fillText(digest,card,gaps,clips){
-    const own=JSON.parse(readFileSync(promptFile,'utf8')).fill
-    const template=own??(existsSync(promptTemplate)?JSON.parse(readFileSync(promptTemplate,'utf8')).fill:'')
+    const file=prompts(),template=file.fill
     if(!template?.length)return ''
-    return renderPrompt({template},digest,card,{gaps:JSON.stringify(gaps.map(g=>({...g,maxChars:Math.floor((g.to-g.from)*4)}))),
+    return renderPrompt({...file,template},digest,card,{gaps:JSON.stringify(gaps.map(g=>({...g,maxChars:Math.floor((g.to-g.from)*4)}))),
       script:JSON.stringify(clips.map(({t,text})=>({t,text})))})
   }
   const folder=key=>join(root,key)
@@ -356,7 +362,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     const job=making.get(key)
     if(!job)return {phase:null}
     if(job.phase!=='voice')return {phase:job.phase}
-    const done=existsSync(job.dir)?readdirSync(job.dir).filter(name=>/^\d{2}\.mp3$/.test(name)).length:0
+    const done=existsSync(job.dir)?readdirSync(job.dir).filter(name=>/^\d{2,3}\.mp3$/.test(name)).length:0
     return {phase:'voice',done:Math.min(done,job.total),total:job.total}
   }
   // dir is where the race's files go: its cache folder, or a folder beside it while a redo runs.
@@ -412,8 +418,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
       const text=gaps.length?fillText(digest,card,gaps,clips):''
       if(text){
         making.set(key,{phase:'fill',dir})
-        // Clip names have two digits.
-        const wanted=cleanLines(extractLines(await run(program,text,agentRun)),digest.duration).filter(l=>gapAt(gaps,l.t)).slice(0,100-clips.length)
+        const wanted=cleanLines(extractLines(await run(program,text,agentRun)),digest.duration).filter(l=>gapAt(gaps,l.t))
         const added=wanted.length?fillIn(await speak(more,wanted),gaps):[]
         const named=added.map((clip,i)=>({...clip,file:String(clips.length+i).padStart(2,'0')+'.mp3'}))
         added.forEach((clip,i)=>renameSync(join(more,clip.file),join(dir,named[i].file)))
@@ -540,7 +545,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
       let script
       try{script=JSON.parse(new TextDecoder().decode(files.get('script.json')))}catch{throw Error('實況講稿 script.json 缺少或格式錯誤')}
       if(!Array.isArray(script) || !script.length || !script.every(c=>c && Number.isFinite(c.t) && Number.isFinite(c.duration) && typeof c.text==='string'
-        && typeof c.file==='string' && /^\d{2}\.mp3$/.test(c.file) && files.has(c.file)))throw Error('實況講稿和音檔對不起來')
+        && typeof c.file==='string' && /^\d{2,3}\.mp3$/.test(c.file) && files.has(c.file)))throw Error('實況講稿和音檔對不起來')
       if(pending.has(key))throw Error('這場的實況正在生成，稍後再匯入')
       // Written aside first, so a failure leaves the old cache as it was.
       const temp=folder(key)+'.import'

@@ -1,5 +1,5 @@
-import type {CarConfig} from './vehicles'
-import type {FateId} from './chaosTuning'
+import type {CarConfig} from './vehicles.ts'
+import type {FateId} from './chaosTuning.ts'
 
 type Skill = {carId:number, skill:NonNullable<CarConfig['skill']>}
 type Payloads = {

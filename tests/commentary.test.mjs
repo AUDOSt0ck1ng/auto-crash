@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as sim from '../rulesets/v26/rules.ts'
 import {digest,condense,schedule,silences,fillIn,raceKey,due,lead,resume} from '../src/commentary/commentary.ts'
 import {detect} from '../src/game/incidents.ts'
-import {chaosConfig} from '../src/game/chaos.ts'
+import {chaosConfig,finishers,teamOf,teamScore} from '../src/game/chaos.ts'
 
 const names=['赤焰','海浪','芒果','葡萄']
 const clip=(t,duration)=>({t,text:'句'+t,file:t+'.mp3',duration})
@@ -130,6 +130,41 @@ test('a chaos digest names the events of the die',()=>{
   const cars=Array.from({length:20},(_,i)=>'車'+i)
   const fates=[1,2,3,4,5].flatMap(seed=>digest(sim,chaosConfig(seed,3,{model:'jeep',part:0}),cars).events.filter(e=>e.type==='突發事件'))
   assert.ok(fates.length>0 && fates.every(e=>e.detail))
+})
+test('a chaos digest tells the teams and the score, not every pass',()=>{
+  const cars=['一','二','三','四','五','六','七','八']
+  let launches=0
+  for(const seed of [5,8]){
+    const config=chaosConfig(seed,3,{model:'jeep',part:0}),d=digest(sim,config,cars)
+    assert.equal(d.mode,'chaos')
+    assert.deepEqual(d.teams,[{name:'我方',cars:cars.slice(0,4)},{name:'敵方',cars:cars.slice(4)}])
+    // The score is the one the results page counts.
+    const race=new sim.Race(structuredClone(config))
+    while(!race.done)race.step()
+    const home=finishers(race.cars),score=teamScore(home)
+    assert.deepEqual(d.score,{我方:score[0],敵方:score[1]})
+    assert.equal(d.winner,score[0]===score[1]?d.teams[teamOf(home[0])].name:score[0]>score[1]?'我方':'敵方')
+    assert.equal(d.results.reduce((sum,r)=>sum+r.points,0),score[0]+score[1])
+    assert.deepEqual(d.results.filter(r=>r.late).map(r=>r.name).sort(),race.cars.filter(c=>!home.includes(c.id)).map(c=>cars[c.id]).sort())
+    assert.ok(d.lapOrder.every(l=>l.score.我方+l.score.敵方===39))
+    assert.ok(!d.events.some(e=>e.type==='超車' || e.type==='被撞飛'))
+    assert.ok(d.events.filter(e=>e.type==='進入最後一圈').length<=1)
+    const hits=d.events.filter(e=>e.type==='撞飛')
+    launches+=hits.length
+    assert.ok(hits.every(e=>e.car && e.other))
+    // One blow is told once.
+    assert.ok(!hits.some(h=>d.events.some(e=>(e.type==='追撞' || e.type==='側撞') && e.t===h.t && e.car===h.car && e.other===h.other)))
+    for(const e of d.events)if(e.other){
+      const same=teamOf(cars.indexOf(e.car))===teamOf(cars.indexOf(e.other))
+      assert.equal(e.mate===true,same)
+    }
+  }
+  assert.ok(launches>0)
+})
+test('a racing digest has no teams',()=>{
+  const d=digest(sim,sim.solo(7,0),names)
+  for(const key of ['mode','teams','score','winner'])assert.equal(key in d,false)
+  assert.ok(d.results.every(r=>!('points' in r)))
 })
 test('condense counts repeats and joins a pass with the lead it takes',()=>{
   const e=(t,type,car='甲',other='乙')=>({t,type,car,other})
