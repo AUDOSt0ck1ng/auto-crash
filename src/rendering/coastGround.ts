@@ -34,29 +34,37 @@ function shorePath(){
   p.bezierCurveTo(1540,240,1539,250,1538,258)
   return p
 }
-// The middle of the dry sand. The water's edge lies further out.
-function sandPath(){
+// The south shore runs in one sweep from the headland to the south-west. Sand fills the wide middle
+// and narrows to a point where the rocks begin again.
+function beachPath(){
+  const p=new T.Path()
+  p.moveTo(1538,258)
+  p.bezierCurveTo(1550,330,1512,392,1440,418)
+  p.bezierCurveTo(1370,444,1280,458,1207,472)
+  p.bezierCurveTo(1190,475,1175,478,1160,481)
+  return p
+}
+function southRocksPath(){
+  const p=new T.Path()
+  p.moveTo(1160,481)
+  // Past the south edge of district C's map.
+  p.bezierCurveTo(1110,490,1060,500,1021,506)
+  p.bezierCurveTo(960,514,900,512,840,516)
+  return p
+}
+// Just inside the landward edge of the sand.
+function duneLine(){
   const p=new T.Path()
   p.moveTo(1538,258)
   p.bezierCurveTo(1530,310,1492,366,1420,380)
   p.bezierCurveTo(1350,392,1290,384,1220,392)
-  // It swings round the last blocks, then runs on west past the south edge of district C's map.
-  p.bezierCurveTo(1160,398,1140,500,1085,514)
-  p.bezierCurveTo(1020,528,960,524,840,532)
-  return p
-}
-function beachPath(){
-  const p=new T.Path()
-  p.moveTo(1538,258)
-  p.bezierCurveTo(1554,334,1512,390,1428,406)
-  p.bezierCurveTo(1350,420,1290,412,1220,420)
-  p.bezierCurveTo(1172,426,1152,528,1092,542)
-  p.bezierCurveTo(1024,556,960,552,840,560)
+  p.bezierCurveTo(1185,396,1180,440,1160,481)
   return p
 }
 const list=(path:T.Path)=>path.getPoints(24).map(p=>[p.x,p.y] as const)
-export const rocky=list(shorePath()),beach=list(beachPath()),sand=list(sandPath())
-const sea=[...rocky,...beach,[840,area.bottom],[area.right,area.bottom],[area.right,area.top],[840,area.top]] as const
+export const rocky=list(shorePath()),beach=list(beachPath()),southRocks=list(southRocksPath())
+const dunes=list(duneLine()),sand=[...dunes,...[...beach].reverse()]
+const sea=[...rocky,...beach,...southRocks,[840,area.bottom],[area.right,area.bottom],[area.right,area.top],[840,area.top]] as const
 
 function inside(outline:readonly (readonly [number,number])[],z:number,y:number){
   let hit=false
@@ -89,6 +97,8 @@ function reach(line:typeof ridge,z:number,y:number){
   }
   return best
 }
+// Dry sand, clear of the wash.
+export const onSand=(z:number,y:number)=>(inside(sand,z,y)||reach(dunes,z,y)<17&&!inWater(z,y))&&reach(beach,z,y)>12
 // The lighthouse stands on a level top. A footpath climbs there from the car park on a graded bench.
 export const lighthouse={z:1500,y:-104,top:12.5}
 const path=coastLoop.lighthousePath
@@ -143,9 +153,9 @@ function paint(c:CanvasRenderingContext2D){
   // Dry sand, then wet sand at the water's edge.
   c.fillStyle='#ead9a4'
   c.beginPath()
-  trace(c,[...sand,...[...beach].reverse()])
+  trace(c,sand)
   c.fill()
-  for(const [line,w,color] of [[sand,44,'#ead9a4'],[beach,18,'#d6bf87']] as const){
+  for(const [line,w,color] of [[dunes,44,'#ead9a4'],[beach,18,'#d6bf87']] as const){
     c.beginPath()
     trace(c,line)
     c.lineWidth=w
@@ -153,11 +163,13 @@ function paint(c:CanvasRenderingContext2D){
     c.stroke()
   }
   // Bare rock along the open coast.
-  c.beginPath()
-  trace(c,rocky)
-  c.lineWidth=9
-  c.strokeStyle='#9aa09c'
-  c.stroke()
+  for(const line of [rocky,southRocks]){
+    c.beginPath()
+    trace(c,line)
+    c.lineWidth=9
+    c.strokeStyle='#9aa09c'
+    c.stroke()
+  }
   for(const [z,y,w,d,color] of plots){
     c.fillStyle=color
     c.beginPath()
@@ -185,11 +197,11 @@ function paint(c:CanvasRenderingContext2D){
   c.clip(water)
   // Shallows fade out from the shore, widest off the beach.
   c.lineJoin=c.lineCap='round'
-  for(const [line,widths] of [[rocky,[26,14,6]],[basin,[5]],[beach,[84,48,22,7]]] as const)widths.forEach((w,i)=>{
+  for(const [line,widths] of [[rocky,[26,14,6]],[southRocks,[26,14,6]],[basin,[5]],[beach,[84,48,22,7]]] as const)widths.forEach((w,i)=>{
     c.beginPath()
     trace(c,line)
     c.lineWidth=w
-    c.strokeStyle=['#2f8a9e','#3c99a8','#5cb3b6','#d5efe8'][i+(line===rocky?1:0)]
+    c.strokeStyle=['#2f8a9e','#3c99a8','#5cb3b6','#d5efe8'][i+(line===rocky||line===southRocks?1:0)]
     c.stroke()
   })
   c.fillStyle='#42a3ad'

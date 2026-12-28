@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {bridges,coastLoop as map} from '../game/coast'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 import {instanceFixtures,loadModels} from './cityKit'
-import {area,basin,buildGround,hillHeight,inWater,lighthouse as light,onPlot,pathHeight,rocky} from './coastGround'
+import {area,basin,buildGround,hillHeight,inWater,lighthouse as light,onPlot,pathHeight,rocky,southRocks} from './coastGround'
 import {buildCoastTown} from './coastTown'
 import {boulders,breakwater,lighthouse} from './coastline'
 import {buildEastTown,eastTrees} from './eastTown'
@@ -102,6 +102,10 @@ export async function buildCoast(scene:T.Scene,mode:'tour'|'race'='tour'){
     // The viaduct's abutments stand among the rocks. Keep those off the road.
     else if(offRoad((a+c)/2,(b+d)/2,2))boulders(block,a,b,c,d,i,a>1480&&b>100&&b<230?1.7:1.15)
   })
+  southRocks.slice(1).forEach(([c,d],i)=>{
+    const [a,b]=southRocks[i]
+    if(Math.min(a,c)>=area.left+2&&Math.hypot(c-a,d-b)>.01)boulders(block,a,b,c,d,i+7)
+  })
   // Rocks awash off the headland and between the piers.
   for(const [i,[z,y]] of [[1410,-108],[1428,-124],[1452,-146],[1522,-146],[1551,-120],[1554,-84],[1546,-20],[1549,24],
     [1544,96],[1503,140],[1500,165],[1503,190],[1533,150],[1537,184],[1552,232],[1551,264],[1212,-94],[1160,-90]].entries()){
@@ -134,7 +138,7 @@ export async function buildCoast(scene:T.Scene,mode:'tour'|'race'='tour'){
   // The ridge is wooded. Plots and the beach stay clear for the buildings to come.
   scatter([[1225,125,1475,300,330],[1458,-126,1524,-70,14],[1118,145,1202,176,20],[1118,196,1202,228,20],
     [1100,-58,1255,-16,30],[1395,-62,1450,-20,16],[1212,24,1236,130,12],[1080,302,1230,320,24],
-    [1090,350,1130,400,16],[1140,350,1250,366,10],[1180,30,1232,120,16],[1362,60,1380,120,5],[1455,40,1480,80,6],[1248,-24,1312,10,12],[1346,-24,1392,8,10],[1210,-40,1232,-4,5]],tree)
+    [1090,350,1130,400,16],[1140,350,1250,366,10],[1180,30,1232,120,16],[1362,60,1380,120,5],[1455,40,1480,80,6],[1248,-24,1312,10,12],[1346,-24,1392,8,10],[1210,-40,1232,-4,5],[1090,436,1152,474,12],[1088,384,1168,430,12]],tree)
   scatter(eastTrees,(z,y,...rest)=>{if(z>area.left+4)tree(z,y,...rest)})
   // Cones close the viewpoint lane and every road that belongs to district C.
   for(const [road,d] of [[closed.viewpointLane,14],[closed.fromC,50],[closed.toC,75],[closed.eastC,.45*closed.eastC.length],[closed.landingC,.65*closed.landingC.length]] as const)
