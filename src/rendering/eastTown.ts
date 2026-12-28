@@ -1,13 +1,14 @@
 import * as T from 'three'
+import {eastBlocks} from '../game/nightMarket'
 import type {blockBatch} from './feeder'
 import type {signBoards} from './signBoards'
 import {east,north,south,truck,type createTown} from './town'
 
-// Everything around the B–C viaduct, which districts B and C both show: the basin's east quay,
-// the truck park under the deck, the cold store and the gear warehouses on the freight road.
+// The town around the B–C viaduct, which districts B and C both show: the basin's east quay, the truck park
+// under the deck, the city blocks and the warehouses on the freight road.
 const navy=0x243d54,steel=0x435869,white=0xf6f4df,yellow=0xffac18
 
-export function paintViaductYards(c:CanvasRenderingContext2D){
+export function paintEastTown(c:CanvasRenderingContext2D){
   c.fillStyle='#c9c0ab'
   c.fillRect(935,150,6,84)
   c.beginPath()
@@ -17,18 +18,36 @@ export function paintViaductYards(c:CanvasRenderingContext2D){
   c.stroke()
   c.fillStyle='#8b949a'
   c.fillRect(950,140,20,88)
+  c.fillStyle='#e2d3a4'
+  c.beginPath()
+  c.moveTo(1085,-60)
+  c.quadraticCurveTo(960,-24,840,-34)
+  c.lineTo(846,-26)
+  c.quadraticCurveTo(960,-14,1085,-46)
+  c.fill()
 }
 
 type Block=ReturnType<typeof blockBatch>['block']
+type Town=ReturnType<typeof createTown>
 type Site={
-  lot:ReturnType<typeof createTown>['lot'],block:Block,glow:{block:Block}
+  lot:Town['lot'],terrace:Town['terrace'],yardLane:Town['yardLane'],block:Block,glow:{block:Block}
   boards:ReturnType<typeof signBoards>,solids:T.Box3[]
   pools:[number,number,number,number][] // Lamplight: x, z, radius and height.
   sized:(name:string,z:number,y:number,size:number,yaw?:number)=>T.Group
 }
-export function buildViaductYards({lot,block,glow,boards,solids,pools,sized}:Site){
+// Groves, as rectangles and tree counts.
+export const eastTrees=[
+  [850,-22,1080,-14,22],[862,350,975,420,30],[910,425,980,486,18],[985,432,1080,486,30],[985,240,1080,278,12],[1012,130,1080,275,34]
+] as const
+export function buildEastTown({lot,terrace,yardLane,block,glow,boards,solids,pools,sized}:Site){
+  for(const y of [65,281,387])yardLane(985.8,1075,y)
+  for(const [z,y,yaw,color] of [[1040,67,east,0xe07b4a],[1022,279,Math.PI,white],[1050,389,east,0x2c8f77]] as const)
+    truck(block,z,y,yaw,color,.45)
+  lot(...eastBlocks.shops)
+  terrace(987,1077,24,north,['l','k','e'])
+  terrace(987,1077,106,south,['j','g','i'])
   // Cold store with loading docks, and gear warehouses, on the freight road.
-  lot(985,138,1079,176,.4,0x949da6)
+  lot(...eastBlocks.coldStore,.4,0x949da6)
   block(white,1032,6.4,-150,86,12,20)
   block(0x3d83a8,1032,12.7,-150,87,.8,21)
   block(0x3d83a8,1032,8.6,-160.1,86.2,1,.3)
@@ -43,7 +62,7 @@ export function buildViaductYards({lot,block,glow,boards,solids,pools,sized}:Sit
     if(i%2===0)pools.push([-166,z+5,13,.4])
   }
   boards.sign('港邊冷凍廠','#1f5f8a',-160.4,10.6,1032,2.6,south)
-  lot(985,192,1079,232,.4,0x949da6)
+  lot(...eastBlocks.warehouses,.4,0x949da6)
   for(const [i,[z,kind,name]] of ([[1001,'d','漁具倉庫'],[1032,'g','水產加工'],[1063,'m','漁網行']] as const).entries()){
     const store=sized('building-'+kind,z,214,27,north)
     store.updateMatrixWorld(true)
@@ -54,6 +73,11 @@ export function buildViaductYards({lot,block,glow,boards,solids,pools,sized}:Sit
       block([0x5aa9c4,0xe07b4a,0xf0c04a,0x2f9e79][(k+j+i)%4],z-9+k*3,.95+j*1.05,-195.2,2.5,1,1.8)
     pools.push([-196,z,14,.4])
   }
+  lot(...eastBlocks.landing)
+  terrace(987,1077,316,south,['e','n','a'])
+  lot(...eastBlocks.southeast)
+  terrace(987,1077,358,north,['i','j','c','g'])
+  terrace(987,1077,422,south,['n','l','m'],false)
   // Fish trucks wait under the viaduct, between the piers.
   for(const [i,y] of [148,163,205,222].entries())truck(block,960.5,y,i%2?east:Math.PI,[0x3d83a8,0xe07b4a,0x2c8f77,white][i])
   for(const z of [955,965])glow.block(0xffe1a0,z,6.3,-184,2.4,.3,.6)

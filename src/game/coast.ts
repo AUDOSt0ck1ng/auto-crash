@@ -51,9 +51,9 @@ const pit=section(pitIn,[
   [[1363,-336],[1363,-359],[1346,-359]],line([1346,-359],[1317,-359]),[[1300,-359],[1300,-336],pitOut]
 ],8)
 const beach=straight(pitOut,[1030,-336])
-const foot=section([1030,-336],[[[980,-336],[960,-304],bridgeFoot]])
+const foot=nightMarket.closed.bendFromB
 const viaduct=straight(bridgeFoot,bridgeHead)
-const head=section(bridgeHead,[[[960,-42],[998,0],[1060,0]]])
+const head=nightMarket.closed.bendToB
 
 // The links to district C, and the way under the viaduct. Races on this circuit never use them.
 // A lane leads from the bend to the viewpoint's car park. From there a footpath winds up to the lighthouse.
@@ -63,8 +63,10 @@ const lighthousePath=section([1486,60],[
   [[1486,101],[1474,106],[1478,112]],[[1481,116],[1488,115],[1492,110]]
 ],2.4)
 const closed={viewpointLane,fromC:straight([900,0],[1060,0]),toC:straight([1030,-336],[900,-336]),
-  // District C's own bends at the viaduct, and its freight road, which carries on to the hotels.
-  eastC:nightMarket.roads.east,landingC:nightMarket.roads.landing,freight:nightMarket.closed.freight,
+  // District C's own bends at the viaduct, its side streets, and its freight road, which carries on to the hotels.
+  eastC:nightMarket.roads.east,landingC:nightMarket.roads.landing,
+  streetEast:nightMarket.closed.driveEast,streetLanding:nightMarket.closed.driveLanding,streetSoutheast:nightMarket.closed.driveSoutheast,
+  freight:nightMarket.closed.freight,
   hotelRoad:section([1085,-184],[[[1096,-184],[1101,-177],[1101,-166]],line([1101,-166],[1101,-110])],8)
 }
 const roads={grid,coast,village,leave,cliff,headland,merged,main,pit,beach,foot,viaduct,head}

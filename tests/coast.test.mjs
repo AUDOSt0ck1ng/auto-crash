@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {coastLoop as b} from '../src/game/coast.ts'
-import {nightMarket as c,bridgeLength} from '../src/game/nightMarket.ts'
+import {nightMarket as c,bridgeLength,eastBlocks} from '../src/game/nightMarket.ts'
 
 const turn=(p,q)=>Math.atan2(Math.sin(q-p),Math.cos(q-p))
 const apart=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z)
@@ -40,4 +40,13 @@ test('the two branches keep apart between the fork and the merge',()=>{
 test('the road heads the same way at the fork and the merge, as the race course needs',()=>{
   for(const road of [b.roads.coast,b.roads.village])
     assert.ok(Math.abs(turn(road.sample(0).yaw,road.sample(road.length).yaw))<.01)
+})
+test('B passes outside the city blocks that it shares with C',()=>{
+  for(const [name,road] of Object.entries(b.roads))for(let d=0;d<=road.length;d++){
+    const p=road.sample(d),y=-p.x
+    for(const [block,[west,north,east,south]] of Object.entries(eastBlocks)){
+      const gap=Math.hypot(Math.max(west-p.z,0,p.z-east),Math.max(north-y,0,y-south))-road.width/2
+      assert.ok(gap>2,`${name} at ${d} is ${gap} m from ${block}`)
+    }
+  }
 })

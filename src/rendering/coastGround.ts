@@ -2,7 +2,7 @@ import * as T from 'three'
 import {coastLoop} from '../game/coast'
 import {shore as harbourShore} from './nightMarketGround'
 import {noise} from './town'
-import {paintViaductYards} from './viaductYards'
+import {paintEastTown} from './eastTown'
 
 // Painted ground, water and hills. Coordinates are [z, y] metres with y pointing south, as on the plan.
 export const area={left:900,right:1700,top:-190,bottom:500}
@@ -112,7 +112,7 @@ function trace(c:CanvasRenderingContext2D|Path2D,points:readonly (readonly [numb
 }
 // Paved plots for the blocks of the plan: [z, y, length, depth, colour].
 const plots=[
-  [1082,24,92,84,'#bdb7ad'],[1078,250,120,44,'#bdb7ad'],
+  [1092,24,86,84,'#bdb7ad'],[1092,250,108,44,'#bdb7ad'],
   [1240,76,44,62,'#c8b196'],[1303,14,54,84,'#c8b196'],[1384,60,64,50,'#c8b196'],[1282,128,96,34,'#c8b196'],
   [1452,-62,46,26,'#7b8790'],[1285,364,92,15,'#9ba4aa']
 ] as const
@@ -150,7 +150,7 @@ function paint(c:CanvasRenderingContext2D){
     c.roundRect(z,y,w,d,2)
     c.fill()
   }
-  paintViaductYards(c)
+  paintEastTown(c)
   c.fillStyle='#c9c0ab'
   c.fillRect(1262,-87,122,9)
   c.fillRect(1306,-87,28,45)

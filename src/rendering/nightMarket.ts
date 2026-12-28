@@ -14,7 +14,7 @@ import {yardHeight,yardLevel} from './industrialYards'
 import {buildApproach,dockAccess,factoryPlot,quayKerb} from './portApproach'
 import {boulders,breakwater,lighthouse} from './coastline'
 import {buildViaduct} from './viaduct'
-import {buildViaductYards} from './viaductYards'
+import {buildEastTown,eastTrees} from './eastTown'
 import {signBoards} from './signBoards'
 import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees,truck} from './town'
 import type {Road} from './road'
@@ -83,13 +83,9 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   const {lot,terrace,yardLane}=createTown({extent,put,block,boards,floors,solids,floorAt})
   southBlock({lot,terrace,yardLane,block})
   yardLane(545.8,637,-44)
-  yardLane(985.8,1075,65)
-  yardLane(985.8,1075,281)
-  yardLane(985.8,1075,387)
   yardLane(660,895,452.5,7)
   block(0x38495b,781.5,.42,-437.8,8,.1,22.4)
-  for(const [z,y,yaw,color] of [[600,-46,east,0x3d83a8],[1040,67,east,0xe07b4a],[1022,279,Math.PI,white],
-    [1050,389,east,0x2c8f77],[845,454.2,east,0xe07b4a]] as const)truck(block,z,y,yaw,color,.45)
+  for(const [z,y,yaw,color] of [[600,-46,east,0x3d83a8],[845,454.2,east,0xe07b4a]] as const)truck(block,z,y,yaw,color,.45)
   // Start-line shops, the harbour street and the blocks beyond the closed links.
   lot(545,-78,641,-19)
   terrace(547,639,-22,south,['e','a','g','k'])
@@ -97,15 +93,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   lot(588,19,710,84)
   terrace(590,708,22,north,['b','e','c','k','a'])
   terrace(590,708,82,south,['i','h','j','f','e'])
-  lot(985,21,1079,108)
-  terrace(987,1077,24,north,['l','k','e'])
-  terrace(987,1077,106,south,['j','g','i'])
-  buildViaductYards({lot,block,glow,boards,solids,pools,sized})
-  lot(985,274,1079,319)
-  terrace(987,1077,316,south,['e','n','a'])
-  lot(985,354,1079,424)
-  terrace(987,1077,358,north,['i','j','c','g'])
-  terrace(987,1077,422,south,['n','l','m'],false)
+  buildEastTown({lot,terrace,yardLane,block,glow,boards,solids,pools,sized})
   // Apartment towers behind the outer ring. Low fronts keep the road in view.
   lot(655,426,900,484)
   terrace(657,773,429,north,['e','i','k','g','j'])
@@ -374,11 +362,16 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   }
   for(let i=0;i<52;i++)tree(698+noise(i)*232,261+noise(i+500)*22,2.4+1.4*noise(i+900))
   for(let i=0;i<9;i++)put('commercial/detail-parasol-'+'ab'[i%2],712+i*26,266,9)
-  scatter([[850,-22,1080,-14,22],[900,30,935,112,18],[720,392,835,398,10],
-    [862,350,975,420,30],[910,425,980,486,18],[985,432,1080,486,30],[985,240,1080,278,12],[1012,130,1080,275,34],[552,304,650,322,12],
+  scatter([[900,30,935,112,18],[720,392,835,398,10],
+    [552,304,650,322,12],
     [850,290,940,312,8],[545,-165,640,-84,26],[395,-165,540,-115,30],[850,290,940,325,8]],tree)
   scatter(southTrees,tree)
+  scatter(eastTrees,tree)
   // Cones close the links that this lap leaves out.
+  for(const [road,d] of [[closed.bendToB,75],[closed.bendFromB,50]] as const)for(let i=-3;i<=3;i++){
+    const p=road.sample(d,i*2.2)
+    put('construction-cone',p.z,-p.x,10)
+  }
   for(const [z,x,across] of [[470,0,0],[900,0,0],[925,-336,0],[455,-336,0]]){
     for(let i=-3;i<=3;i++)put('construction-cone',z+across,-x+i*2.2,10,0,plateauHeight(z,x+i*2.2))
   }

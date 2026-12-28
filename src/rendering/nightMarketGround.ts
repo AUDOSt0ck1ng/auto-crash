@@ -2,7 +2,7 @@ import * as T from 'three'
 import {nightMarket} from '../game/nightMarket'
 import {shapeGround} from './industrialTerrain'
 import {addYards,approachYards,paintYards} from './industrialYards'
-import {paintViaductYards} from './viaductYards'
+import {paintEastTown} from './eastTown'
 import {dockAccess,freightRoads,loadingLanes,paintApproach} from './portApproach'
 
 // Painted ground and water. Coordinates are [z, y] metres with y pointing south, as on the plan.
@@ -117,7 +117,7 @@ function paint(c:CanvasRenderingContext2D){
   // Waterside promenade beside the basin, the fishing harbour and the sea wall.
   c.fillStyle='#c9c0ab'
   c.fillRect(690,256,220,5)
-  paintViaductYards(c)
+  paintEastTown(c)
   c.fillRect(552,288,144,12)
   c.fillRect(552,224,8,70)
   c.fillRect(560,224,92,8)
@@ -125,13 +125,6 @@ function paint(c:CanvasRenderingContext2D){
   c.fillStyle='#b5b1a8'
   c.beginPath()
   c.roundRect(808,84,94,44,2)
-  c.fill()
-  c.fillStyle='#e2d3a4'
-  c.beginPath()
-  c.moveTo(area.right,-60)
-  c.quadraticCurveTo(960,-24,840,-34)
-  c.lineTo(846,-26)
-  c.quadraticCurveTo(960,-14,area.right,-46)
   c.fill()
   const water=new Path2D()
   shore.forEach(([z,y],i)=>{if(i)water.lineTo(z,y);else water.moveTo(z,y)})

@@ -36,8 +36,24 @@ const drives={
   driveTowers:section([781.5,-415],[[[781.5,-419],[781.5,-423],[781.5,-427]]],8)
 }
 
+// City blocks east of the B–C viaduct, as [west, north, east, south]. Districts B and C both show them.
+export const eastBlocks={
+  shops:[985,21,1079,108],
+  coldStore:[985,138,1079,176],
+  warehouses:[985,192,1079,232],
+  landing:[985,274,1079,319],
+  southeast:[985,354,1079,424]
+} as const
+// Where district B's circuit leaves the ends of the B–C viaduct. Tight enough to clear the city blocks.
+const quarter=22.1 // Bezier handle for a 40 m radius.
 const closed={
   ...drives,
+  bendToB:section([960,-112],[
+    [[960,-88],[960,-64],[960,-40]],[[960,-40+quarter],[1000-quarter,0],[1000,0]],[[1020,0],[1040,0],[1060,0]]
+  ]),
+  bendFromB:section([1030,-336],[
+    [[1020,-336],[1010,-336],[1000,-336]],[[1000-quarter,-336],[960,-296-quarter],[960,-296]],[[960,-282],[960,-268],[960,-254]]
+  ]),
   fromA:straight([373,0],start),
   bridgeA:section([389,0],[[[444,0],[482,-12],[482,-50]]]),
   serviceA:industrialLoop.closed.serviceB,
