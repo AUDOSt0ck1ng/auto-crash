@@ -60,7 +60,8 @@ footer #sound .icon{width:16px;height:16px}
 [data-grade="4"]{--quality:var(--q4)}
 
 .trackChoices{display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:8px;margin:0 0 12px}
-.trackChoices.circuits{grid-template-columns:auto repeat(3,minmax(0,1fr))}
+.trackChoices.circuits{grid-template-columns:auto repeat(2,minmax(0,1fr))}
+.trackChoices.circuits span{grid-row:span 2}
 /* The length stands under the name, and neither breaks in the middle. */
 .circuits button{flex-direction:column;gap:1px;white-space:nowrap}
 .circuits button small{line-height:1.2}
@@ -71,7 +72,7 @@ footer #sound .icon{width:16px;height:16px}
 .trackChoices button:disabled{opacity:.5;cursor:default}
 @media(max-width:620px),(max-height:500px){
   .trackChoices{grid-template-columns:1fr 1fr;margin-bottom:6px}
-  .trackChoices.circuits{grid-template-columns:1fr 1fr 1fr}
+  .trackChoices.circuits{grid-template-columns:1fr 1fr}
   .trackChoices span{display:none}
   .trackChoices button{flex-wrap:wrap;font-size:13px;gap:3px}
 }

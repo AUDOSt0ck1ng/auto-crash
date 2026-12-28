@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {coastCourse as course} from '../rulesets/v26/coastCourse.ts'
+import {Race,hz,solo} from '../src/game/race.ts'
 import {coastLoop as b} from '../src/game/coast.ts'
 import {nightMarket as c,bridgeLength,eastBlocks} from '../src/game/nightMarket.ts'
 
@@ -49,4 +51,25 @@ test('B passes outside the city blocks that it shares with C',()=>{
       assert.ok(gap>2,`${name} at ${d} is ${gap} m from ${block}`)
     }
   }
+})
+test('the B race course is continuous on every lane and as long as the coast lap',()=>{
+  assert.ok(Math.abs(course.length-metres(b.laps[0]))<1e-6)
+  for(const x of [-4.8,-1.6,1.6,4.8])for(let d=1;d<=course.length+2;d++){
+    const p=course.pose(d-1,x),q=course.pose(d,x)
+    assert.ok(Math.hypot(p.x-q.x,p.height-q.height,p.z-q.z)<1.5,`${x} at ${d}`)
+  }
+})
+test('both branches of district B take about the same time',()=>{
+  let fork=0
+  while(!course.split(fork))fork++
+  let merge=fork
+  while(course.split(merge))merge++
+  const [coast,village]=[3.2,-3.2].map(x=>{
+    const race=new Race({...solo(3,0,1,3),track:'coast-b'}),[car]=race.cars
+    Object.assign(car,{startTick:0,d:race.trackLength+fork-1,x,aim:x,v:20,tire:100,temperature:80,pitNext:Infinity})
+    const from=race.tick
+    while(car.d<race.trackLength+merge+60)race.step()
+    return (race.tick-from)/hz
+  })
+  assert.ok(Math.abs(coast-village)<1,`${coast} ${village}`)
 })

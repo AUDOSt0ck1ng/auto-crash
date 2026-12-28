@@ -2,7 +2,8 @@ import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {bridgeProfile} from '../game/industrialLoop'
 import {coastLoop as map} from '../game/coast'
-import {bridges,buildCoast,coastPoint} from './coast'
+import {bridges} from '../game/coast'
+import {buildCoast,coastPoint} from './coast'
 import type {Road} from './road'
 
 const renderer=new T.WebGLRenderer({antialias:true})
@@ -98,7 +99,7 @@ function pose(i:number){
         :road===map.roads.pit?lane*(1-T.MathUtils.smoothstep(Math.min(d,road.length-d),0,16)):lane
       const point=coastPoint(road,d,offset),t=d/road.length
       if(road===map.jump)return {...point,y:7*Math.sin(t*Math.PI),pitch:.4*Math.cos(t*Math.PI)}
-      const {height,pitch}=bridges.includes(road)?bridgeProfile(d):{height:0,pitch:0}
+      const {height,pitch}=(bridges as readonly Road[]).includes(road)?bridgeProfile(d):{height:0,pitch:0}
       return {...point,y:height,pitch}
     }
     d-=road.length

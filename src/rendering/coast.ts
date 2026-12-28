@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {coastLoop as map} from '../game/coast'
+import {bridges,coastLoop as map} from '../game/coast'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 import {instanceFixtures,loadModels} from './cityKit'
 import {area,basin,buildGround,hillHeight,inWater,lighthouse as light,onPlot,pathHeight,rocky} from './coastGround'
@@ -18,9 +18,9 @@ import type {Road} from './road'
 const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,industrial/building-{d,g,m}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
 const {roads,closed}=map
-export const bridges:Road[]=[roads.cliff,roads.viaduct]
+const decks:readonly Road[]=bridges
 const allRoads:Road[]=[...Object.values(roads),...Object.values(closed)]
-const paved=allRoads.filter(road=>!bridges.includes(road))
+const paved=allRoads.filter(road=>!decks.includes(road))
 
 // The pair is drawn apart so that the lanes stay clear of each other at the fork.
 function shift(road:Road){return road===roads.village?-pairOffset:road.lanes.length===2?pairOffset:0}
@@ -38,7 +38,7 @@ function offRoad(z:number,y:number,margin:number){
 }
 const flat=()=>0
 
-export async function buildCoast(scene:T.Scene){
+export async function buildCoast(scene:T.Scene,mode:'tour'|'race'='tour'){
   const world=new T.Group()
   scene.add(world)
   world.add(buildGround())
@@ -156,7 +156,7 @@ export async function buildCoast(scene:T.Scene){
   solid.castShadow=solid.receiveShadow=true
   world.add(solid,new T.Mesh(mergeGeometries(glow.parts),new T.MeshBasicMaterial({vertexColors:true})))
   boards.finish(world)
-  const cars=['Red','Green','Orange','White'].map(color=>{
+  const cars=(mode==='race'?[]:['Red','Green','Orange','White']).map(color=>{
     const car=models.get('raceCar'+color)!.clone(),box=new T.Box3().setFromObject(car),group=new T.Group()
     const dim=box.getSize(new T.Vector3())
     car.position.sub(box.getCenter(new T.Vector3()))

@@ -102,6 +102,7 @@ function cityScene(build:City['build'],x:number,z:number,long:number,short:numbe
 }
 const cities:Record<TrackId,City>={
   'industrial-a':cityScene(async world=>(await import('./industrialA')).buildIndustrialA(world,'race'),-140,255,650,600),
+  'coast-b':cityScene(async world=>(await import('./coast')).buildCoast(world,'race'),-155,1300,762,690),
   'night-market-c':cityScene(async world=>(await import('./nightMarket')).buildNightMarket(world,'race'),-157,729,722,675)
 }
 for(const {scene:world} of Object.values(cities))scene.add(world)
