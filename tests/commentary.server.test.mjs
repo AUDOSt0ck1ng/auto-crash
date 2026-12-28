@@ -94,6 +94,18 @@ test('cleanLines clamps sorts and drops blanks',()=>{
     [{t:-30,text:'太早'},{t:-5,text:'開場'},{t:1,text:'起跑！'},{t:10,text:'太晚'}])
   assert.equal(cleanLines([{t:0,text:'長'.repeat(80)}],10)[0].text.length,60)
 })
+test('a line that only counts down is dropped: the game counts by itself',()=>{
+  const kept=texts=>cleanLines(texts.map((text,t)=>({t,text})),20).map(l=>l.text)
+  assert.deepEqual(kept(['3、2、1！','三、二、一，出發！','3 2 1 go!','3…2…1…']),[])
+  const real=['3 號車撞了 2 號車 1 次','最後 3 圈','第 3、第 2、第 1 都換人了']
+  assert.deepEqual(kept(real),real)
+})
+test('voicing a script from before leaves out its countdown',async()=>{
+  const {store,dir}=setup()
+  await store.generate(key,digest,c('fake'))
+  writeFileSync(join(dir,'cache',key,'lines.json'),JSON.stringify([{t:-3,text:'3、2、1！'},{t:1,text:'衝啊'}]))
+  assert.deepEqual((await store.redo(key,'voice',digest,c('fake'))).map(l=>l.text),['衝啊'])
+})
 test('generate caches and shares in-flight calls',async()=>{
   const {store,calls,dir}=setup()
   const [a,b]=await Promise.all([store.generate(key,digest,c('fake')),store.generate(key,digest,c('fake'))])

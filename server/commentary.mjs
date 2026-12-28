@@ -84,10 +84,12 @@ export function extractLines(text){
 
 // t runs from -opening (the opening, before GO) to the last finish.
 export const opening=30
+// The screen counts down to GO by itself, and a voice never lands on it exactly.
+const isCountdown=text=>/^[^\p{L}\p{N}]*[3三][^\p{L}\p{N}]*[2二兩][^\p{L}\p{N}]*[1一][^\p{L}\p{N}]*((go|出發|起跑|開始)[^\p{L}\p{N}]*)?$/iu.test(text)
 export function cleanLines(lines,duration){
   return lines
     .map(({t,text})=>({t:Math.min(duration,Math.max(-opening,Number(t)||0)),text:String(text).trim().slice(0,60)}))
-    .filter(l=>l.text)
+    .filter(l=>l.text && !isCountdown(l.text))
     .sort((a,b)=>a.t-b.t)
 }
 
@@ -384,7 +386,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     // The script cost tokens: keep it, so a voice failure retries only the voice.
     const linesFile=join(dir,'lines.json')
     let lines
-    if(existsSync(linesFile))lines=JSON.parse(readFileSync(linesFile,'utf8'))
+    if(existsSync(linesFile))lines=JSON.parse(readFileSync(linesFile,'utf8')).filter(l=>!isCountdown(l.text))
     else{
       const first=await ask()
       try{lines=read(first)}catch{lines=read(await ask())}
