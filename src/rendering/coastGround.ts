@@ -132,6 +132,15 @@ export function hillHeight(z:number,y:number){
 function trace(c:CanvasRenderingContext2D|Path2D,points:readonly (readonly [number,number])[]){
   points.forEach(([z,y],i)=>{if(i)c.lineTo(z,y);else c.moveTo(z,y)})
 }
+// The seaside park. One path leads from the freight road to the village, the other rounds the pond.
+export const pond={z:1177,y:200,long:21,deep:14},pavilion={z:1141,y:199}
+export const parkPaths=[
+  [[1105.5,157],[1118,161],[1131,171],[1150,175],[1172,172],[1192,166],[1212,164],[1240,160],[1262,150],[1283,146]],
+  [[1131,171],[1134,184],[1141,199],[1148,216],[1166,226],[1188,225],[1204,214],[1207,196],[1200,180],[1192,166]]
+].map(points=>new T.SplineCurve(points.map(([z,y])=>new T.Vector2(z,y))).getPoints(80).map(p=>[p.x,p.y] as const))
+export const inPond=(z:number,y:number,margin=0)=>Math.hypot((z-pond.z)/(pond.long+margin),(y-pond.y)/(pond.deep+margin))<1
+export const parkClear=(z:number,y:number,margin:number)=>!inPond(z,y,margin)&&Math.hypot(z-pavilion.z,y-pavilion.y)>8+margin
+  &&parkPaths.every(path=>reach(path,z,y)>1.6+margin)
 // Paved plots for the blocks of the plan: [z, y, length, depth, colour].
 const plots=[
   [1452,-62,46,26,'#7b8790']
@@ -144,12 +153,27 @@ function paint(c:CanvasRenderingContext2D){
   c.beginPath()
   c.roundRect(1112,140,98,92,8)
   c.fill()
-  c.strokeStyle='#dccfa9'
-  c.lineWidth=3
-  c.beginPath()
-  c.moveTo(1114,186)
-  for(let z=1138;z<=1208;z+=23)c.quadraticCurveTo(z-12,z%2?172:200,z,186)
-  c.stroke()
+  c.lineCap=c.lineJoin='round'
+  for(const [w,color] of [[4,'#c2b48c'],[3.2,'#dccfa9']] as const){
+    for(const path of parkPaths){
+      c.beginPath()
+      trace(c,path)
+      c.lineWidth=w
+      c.strokeStyle=color
+      c.stroke()
+    }
+    c.fillStyle=color
+    c.beginPath()
+    c.arc(pavilion.z,pavilion.y,w===4?8.4:8,0,2*Math.PI)
+    c.fill()
+  }
+  for(const [grow,color] of [[1.2,'#b9b49f'],[0,'#5cb3b6'],[-2,'#3c99a8'],[-6,'#2f8a9e']] as const){
+    c.fillStyle=color
+    c.beginPath()
+    c.ellipse(pond.z,pond.y,pond.long+grow,pond.deep+grow,0,0,2*Math.PI)
+    c.fill()
+  }
+  c.lineCap='butt'
   // Dry sand, then wet sand at the water's edge.
   c.fillStyle='#ead9a4'
   c.beginPath()

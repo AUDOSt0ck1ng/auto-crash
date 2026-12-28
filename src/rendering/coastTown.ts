@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {coastLoop as map} from '../game/coast'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
-import {onSand} from './coastGround'
+import {inPond,onSand,parkPaths,pavilion,pond} from './coastGround'
 import type {blockBatch} from './feeder'
 import type {signBoards} from './signBoards'
 import {east,inks,noise,north,south,truck,type createTown} from './town'
@@ -308,8 +308,49 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
   for(let i=0;i<8;i++)car(1100+i*12+(i>3?4:0),273,i%2?north:south,paint[i%6],.4)
 
   // Seaside park between the freight road and the ridge.
-  const pavilion=frame(1160,166,south,0)
-  pavilion.at(0xd9d5c8,0,0,.25,9,.5,9)
-  for(const a of [-3.6,3.6])for(const o of [-3.6,3.6])pavilion.at(timber,a,o,2.2,.4,3.8,.4)
-  gable(1160,-166,4,10,2.2,10,0,0x3f6f8a,0x8a6644)
+  const hut=frame(pavilion.z,pavilion.y,east,0)
+  hut.at(0xd9d5c8,0,0,.25,9,.5,9)
+  for(const a of [-3.6,3.6])for(const o of [-3.6,3.6])hut.at(timber,a,o,2.2,.4,3.8,.4)
+  for(const a of [-3.2,3.2])hut.at(plank,a,0,1,.8,.2,5.4)
+  gable(pavilion.z,-pavilion.y,4,10.4,2.4,10.4,0,0x3f6f8a,0x8a6644)
+  // A jetty from the pavilion over the pond, stones round its edge and lily pads.
+  for(let i=0;i<11;i++)block(i%2?plank:timber,1151+i*1.3,.45,-pavilion.y,1.2,.2,3)
+  for(const o of [-1.5,1.5]){
+    block(0x9a7450,1157.5,1.25,-pavilion.y+o,14,.12,.12)
+    for(let i=0;i<4;i++)block(timber,1151.2+i*4.3,.85,-pavilion.y+o,.2,.9,.2)
+  }
+  for(let i=0;i<44;i++){
+    const turn=i*Math.PI/22,z=pond.z+(pond.long+.6)*Math.cos(turn),y=pond.y+(pond.deep+.6)*Math.sin(turn),s=1+1.1*noise(i+15)
+    if(z<1160&&Math.abs(y-pavilion.y)<2.6)continue
+    block([0x9aa09c,0xb4b0a2,0x868f90][i%3],z,s*.2,-y,s*1.3,s*.7,s,0,noise(i+4)*3)
+  }
+  for(let i=0;i<16;i++){
+    const turn=noise(i+50)*6.28,r=.35+.45*noise(i+70),z=pond.z+4+pond.long*.8*r*Math.cos(turn),y=pond.y+pond.deep*r*Math.sin(turn)
+    block(0x4f8f4c,z,.08,-y,1.3,.08,1.3,0,turn)
+    if(i%3===0)block(0xe89ab8,z,.28,-y,.5,.35,.5,0,turn)
+  }
+  // Benches, lamps and flower beds follow the paths.
+  for(const [n,path] of parkPaths.entries())for(let i=6;i<path.length-4;i+=n?9:8){
+    const [a,b]=path[i],[c,d]=path[i+1],l=Math.hypot(c-a,d-b),yaw=Math.atan2(-(d-b),c-a)
+    const side=n||i%16<8?1:-1,z=a-side*(d-b)/l*3.4,y=b+side*(c-a)/l*3.4
+    if(z>1262||inPond(z,y,1.5)||Math.hypot(z-pavilion.z,y-pavilion.y)<9||!parkPaths.every(p=>p.every(([e,f])=>Math.hypot(e-z,f-y)>2.6)))continue
+    const kind=Math.floor(i/(n?9:8))%3
+    if(kind===0){
+      block(plank,z,.65,-y,2.6,.14,.9,0,yaw)
+      block(plank,z-side*(d-b)/l*.42,1.15,-y-side*(c-a)/l*.42,2.6,.6,.12,0,yaw)
+      block(steel,z,.32,-y,2,.6,.5,0,yaw)
+    }else if(kind===1){
+      block(steel,z,1.8,-y,.16,3.6,.16)
+      glow.block(0xffe1a0,z,3.7,-y,.55,.55,.55)
+    }else{
+      block(0x9b8f80,z,.2,-y,5,.4,2,0,yaw)
+      for(let k=0;k<10;k++)block([0xd8402f,0xf0c04a,0xe89ab8,0x8f6bb5,white][Math.floor(noise(i+k*3)*5)],
+        z+(k%5-2)*.9*Math.cos(yaw),.6,-y+(k%5-2)*.9*Math.sin(yaw)+(k<5?-.4:.4),.5,.5,.5)
+    }
+  }
+  // Signs where the path leaves the freight road and where it enters the village yard.
+  for(const [text,z,y,yaw] of [['海濱公園',1110,151.5,west],['海濱公園',1276,142.5,east]] as const){
+    boards.sign(text,'#14806a',-y,2.7,z,1.1,yaw)
+    for(const o of [-1.8,1.8])block(timber,z,1.5,-y+o,.22,3,.22)
+  }
 }

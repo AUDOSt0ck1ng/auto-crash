@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {bridges,coastLoop as map} from '../game/coast'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 import {instanceFixtures,loadModels} from './cityKit'
-import {area,basin,buildGround,hillHeight,inWater,lighthouse as light,onPlot,pathHeight,rocky,southRocks} from './coastGround'
+import {area,basin,buildGround,hillHeight,inWater,lighthouse as light,onPlot,parkClear,pathHeight,rocky,southRocks} from './coastGround'
 import {buildCoastTown} from './coastTown'
 import {boulders,breakwater,lighthouse} from './coastline'
 import {buildEastTown,eastTrees} from './eastTown'
@@ -132,11 +132,11 @@ export async function buildCoast(scene:T.Scene,mode:'tour'|'race'='tour'){
   }
 
   const tree=(z:number,y:number,size:number)=>{
-    if(z<area.left+2||z>940&&z<974&&y>105&&y<260||floors.some(([a,b,c,d])=>z>a-2&&z<c+2&&y>b-2&&y<d+2)||inWater(z,y)||inWater(z+5,y)||onPlot(z,y)||Math.hypot(z-light.z,y-light.y)<14||path.points.some(([a,b])=>Math.hypot(a-z,-b-y)<3)||!offRoad(z,y,2.5)||z>1476&&y>80&&y<245)return
+    if(z<area.left+2||z>940&&z<974&&y>105&&y<260||floors.some(([a,b,c,d])=>z>a-2&&z<c+2&&y>b-2&&y<d+2)||inWater(z,y)||inWater(z+5,y)||onPlot(z,y)||!parkClear(z,y,2.6)||Math.hypot(z-light.z,y-light.y)<14||path.points.some(([a,b])=>Math.hypot(a-z,-b-y)<3)||!offRoad(z,y,2.5)||z>1476&&y>80&&y<245)return
     sized('treeLarge',z,y,size)
   }
   // The ridge is wooded. Plots and the beach stay clear for the buildings to come.
-  scatter([[1225,125,1475,300,330],[1458,-126,1524,-70,14],[1118,145,1202,176,20],[1118,196,1202,228,20],
+  scatter([[1225,125,1475,300,330],[1458,-126,1524,-70,14],[1114,142,1208,176,34],[1114,178,1138,230,12],[1150,214,1208,231,16],
     [1100,-58,1255,-16,30],[1395,-62,1450,-20,16],[1212,24,1236,130,12],[1080,302,1230,320,24],
     [1090,350,1130,400,16],[1140,350,1250,366,10],[1180,30,1232,120,16],[1362,60,1380,120,5],[1455,40,1480,80,6],[1248,-24,1312,10,12],[1346,-24,1392,8,10],[1210,-40,1232,-4,5],[1090,436,1152,474,12],[1088,384,1168,430,12]],tree)
   scatter(eastTrees,(z,y,...rest)=>{if(z>area.left+4)tree(z,y,...rest)})
