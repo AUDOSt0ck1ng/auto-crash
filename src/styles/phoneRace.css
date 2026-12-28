@@ -6,7 +6,8 @@
 
   :root[data-theme] aside{top:0;left:0;width:100%;max-height:none;padding:8px 10px;overflow:hidden;background:var(--solid);border:var(--edge);border-top:0;border-radius:0 0 var(--radius) var(--radius);box-shadow:none}
   :root[data-theme=pitwall] aside{border:0;border-bottom:3px solid var(--accent)}
-  :root[data-theme] aside.full{max-height:var(--room,70dvh);overflow:auto}
+  /* The whole panel leaves room under it for the die and a room's call. */
+  :root[data-theme] aside.full{max-height:calc(var(--room,70dvh) - var(--fateHeight,0px) - var(--call,0px));overflow:auto}
   :root[data-theme] aside.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 14px;pointer-events:none}
   main:has(#countdown) aside{visibility:visible}
   .mini>*{grid-column:1/-1}
@@ -62,17 +63,22 @@
 
   /* What comes and goes keeps clear of both. */
   #countdown{top:26%}
-  #paused{top:28%}
-  #hints{top:20%}
+  #paused{top:max(28%,calc(var(--hintsBottom,0px) + .6em + 8px))}
+  /* Under the panel, the die and a room's call; while the whole panel is held there is no room left. */
+  #hints{top:max(20%,calc(max(var(--asideBottom,0px),var(--fateBottom,0px)) + var(--call,0px) + 8px))}
+  main:has(aside.full) :is(#hints,#paused){visibility:hidden}
   #finishCount{top:17%}
   /* The die sits right under the top panel, which grows and shrinks: --asideBottom follows it. */
-  #fate{top:calc(var(--asideBottom,0px) + 8px);max-width:94vw}
-  #fate.strip{top:var(--asideBottom,0px);left:0;width:100%;max-width:none;transform:none;justify-content:center;border:var(--edge);border-top:0;border-radius:0;box-shadow:none}
+  #fate{top:var(--asideBottom,0px);left:0;width:100%}
+  #fate .ticker{border-radius:0}
+  #fate .die{width:36px;height:36px;font-size:17px}
   .raceHint,#caption,main:has(#scrub) #caption{bottom:calc(var(--low) + 12px)}
   /* The dashboard stands on the bars; whatever comes and goes stands on the dashboard. */
   #dash{bottom:calc(var(--low) + 8px)}
-  main:has(#dash) :is(#fate,.raceHint,#caption){bottom:calc(var(--dashTop,var(--low)) + 12px)}
+  /* The die and its ticker stay at the top, under the panel. */
+  main:has(#dash) :is(.raceHint,#caption){bottom:calc(var(--dashTop,var(--low)) + 12px)}
   :root[data-theme] aside.mini{display:flex;flex-direction:column;width:100%;padding:6px 10px}
   aside.mini .lapLine{padding-right:64px}
   .roomCall{top:112px}
+  body:has(.raceTools) .roomCall{top:calc(max(var(--asideBottom,0px),var(--fateBottom,0px)) + 8px);left:50%;max-width:94vw}
 }

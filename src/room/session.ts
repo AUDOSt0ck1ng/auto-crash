@@ -148,6 +148,7 @@ function drop(){
 function hangUp(){
   call?.remove()
   call=undefined
+  document.documentElement.style.removeProperty('--call')
 }
 function callBack(){
   if(call)return
@@ -157,6 +158,8 @@ function callBack(){
   call.innerHTML=`<span>房間的比賽開始了</span><button class="go">回去看${ui.go}</button>`
   call.querySelector('button')!.onclick=showRoom
   document.body.append(call)
+  // In a race the hints keep below it.
+  document.documentElement.style.setProperty('--call',`${call.offsetHeight+8}px`)
 }
 function forget(){
   hangUp()
