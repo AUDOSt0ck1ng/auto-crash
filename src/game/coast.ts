@@ -15,6 +15,7 @@ const closed={viewpointLane,fromC:straight([900,0],[1060,0]),toC:straight([1030,
   eastC:nightMarket.roads.east,landingC:nightMarket.roads.landing,
   streetEast:nightMarket.closed.driveEast,streetLanding:nightMarket.closed.driveLanding,streetSoutheast:nightMarket.closed.driveSoutheast,
   freight:nightMarket.closed.freight,
+  guestDrive:straight([1146,-328.5],[1146,-294],8),
   hotelRoad:section([1085,-184],[[[1096,-184],[1101,-177],[1101,-166]],line([1101,-166],[1101,-110])],8)
 }
 export const coastLoop={...loop,closed,lighthousePath}

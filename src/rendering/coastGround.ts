@@ -112,9 +112,7 @@ function trace(c:CanvasRenderingContext2D|Path2D,points:readonly (readonly [numb
 }
 // Paved plots for the blocks of the plan: [z, y, length, depth, colour].
 const plots=[
-  [1092,24,86,84,'#bdb7ad'],[1092,250,108,44,'#bdb7ad'],
-  [1240,76,44,62,'#c8b196'],[1303,14,54,84,'#c8b196'],[1384,60,64,50,'#c8b196'],[1282,128,96,34,'#c8b196'],
-  [1452,-62,46,26,'#7b8790'],[1285,364,92,15,'#9ba4aa']
+  [1452,-62,46,26,'#7b8790']
 ] as const
 export const onPlot=(z:number,y:number)=>plots.some(([a,b,w,d])=>z>a-2&&z<a+w+2&&y>b-2&&y<b+d+2)
 function paint(c:CanvasRenderingContext2D){
@@ -150,6 +148,12 @@ function paint(c:CanvasRenderingContext2D){
     c.roundRect(z,y,w,d,2)
     c.fill()
   }
+  // Paving along the old village street, and a lane from there to the harbour.
+  c.fillStyle='#c4b59c'
+  c.fillRect(1284,70,20,66)
+  c.fillRect(1284,98,82,31)
+  c.fillRect(1357,40,27,72)
+  c.fillRect(1318,-14,22,29)
   paintEastTown(c)
   c.fillStyle='#c9c0ab'
   c.fillRect(1262,-87,122,9)

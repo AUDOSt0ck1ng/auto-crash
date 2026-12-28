@@ -17,7 +17,7 @@
 | 主播設定、頭像、配音播放 | [commentary](../src/commentary/) 中的 casterDialog.ts、casterEditor.ts 和 broadcast.ts |
 | 背景音樂、音效、語音混音 | [sound.ts](../src/audio/sound.ts) |
 | 惡搞模式 | [chaos.ts](../src/game/chaos.ts) 轉出規則給遊戲並算隊伍勝負，[chaosSettings.ts](../src/garage/chaosSettings.ts) 是比賽設定中的進階設定面板。規則檔在 rulesets/v26，見[規則版本指南](../rulesets/README.md#惡搞模式) |
-| A 工業港、C 港邊夜市地圖 | [cityTracks.ts](../src/game/cityTracks.ts) 列出可選的城市賽道，場景在 [industrialA.ts](../src/rendering/industrialA.ts) 和 [nightMarket.ts](../src/rendering/nightMarket.ts) |
+| A 工業港、B 海岸公路、C 港邊夜市地圖 | [cityTracks.ts](../src/game/cityTracks.ts) 列出可選的城市賽道，場景在 [industrialA.ts](../src/rendering/industrialA.ts)、[coast.ts](../src/rendering/coast.ts) 和 [nightMarket.ts](../src/rendering/nightMarket.ts) |
 | 維修站 | [pit.ts](../rulesets/v26/pit.ts)（進站判斷、路線與秒數），車頂看板的文字在 [pitSign.ts](../src/game/pitSign.ts)，畫面在 [pitScene.ts](../src/rendering/pitScene.ts) |
 | 新手導覽 | [tours.ts](../src/garage/tours.ts)（車庫、格納庫的步驟與文字）和 [tour.ts](../src/ui/tour.ts)（遮罩、框選與已看過紀錄） |
 | 錄製與重播 | [recording](../src/recording/) 中的 record.ts（錄製）、pack.ts（壓縮與檢查）、playback.ts（播放）和 worker.ts（背景計算） |

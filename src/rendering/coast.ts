@@ -4,6 +4,7 @@ import {bridges,coastLoop as map} from '../game/coast'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 import {instanceFixtures,loadModels} from './cityKit'
 import {area,basin,buildGround,hillHeight,inWater,lighthouse as light,onPlot,pathHeight,rocky} from './coastGround'
+import {buildCoastTown} from './coastTown'
 import {boulders,breakwater,lighthouse} from './coastline'
 import {buildEastTown,eastTrees} from './eastTown'
 import {blockBatch} from './feeder'
@@ -15,7 +16,7 @@ import {addPalettes,createTown,modelName,noise,scatter} from './town'
 import {buildViaduct} from './viaduct'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,industrial/building-{d,g,m}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,industrial/building-{d,g,m}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern,pitsGarage}.glb,shop/{character-employee,freezer}.glb}',{eager:true,import:'default',query:'?url'})
 
 const {roads,closed}=map
 const decks:readonly Road[]=bridges
@@ -73,6 +74,7 @@ export async function buildCoast(scene:T.Scene,mode:'tour'|'race'='tour'){
   // District C names twenty shops before it reaches this side of the viaduct.
   const {lot,terrace,yardLane}=createTown({extent,put,block,boards,floors,solids,floorAt,shops:20})
   buildEastTown({lot,terrace,yardLane,block,glow,boards,solids,pools,sized:(name,z,y,size,yaw)=>sized(name,z,y,size,yaw,floorAt(z,y))})
+  buildCoastTown({lot,terrace,block,parts,glow,boards,solids,offRoad,sized:(name,z,y,size,yaw)=>sized(name,z,y,size,yaw,floorAt(z,y))})
   // The basin's east quay, as in district C.
   basin.slice(1).forEach(([c,d],i)=>{
     const [a,b]=basin[i]
@@ -132,7 +134,7 @@ export async function buildCoast(scene:T.Scene,mode:'tour'|'race'='tour'){
   // The ridge is wooded. Plots and the beach stay clear for the buildings to come.
   scatter([[1225,125,1475,300,330],[1458,-126,1524,-70,14],[1118,145,1202,176,20],[1118,196,1202,228,20],
     [1100,-58,1255,-16,30],[1395,-62,1450,-20,16],[1212,24,1236,130,12],[1080,302,1230,320,24],
-    [1090,350,1130,400,16],[1140,350,1250,366,10],[1180,30,1232,120,16],[1362,60,1380,120,5],[1455,40,1480,80,6]],tree)
+    [1090,350,1130,400,16],[1140,350,1250,366,10],[1180,30,1232,120,16],[1362,60,1380,120,5],[1455,40,1480,80,6],[1248,-24,1312,10,12],[1346,-24,1392,8,10],[1210,-40,1232,-4,5]],tree)
   scatter(eastTrees,(z,y,...rest)=>{if(z>area.left+4)tree(z,y,...rest)})
   // Cones close the viewpoint lane and every road that belongs to district C.
   for(const [road,d] of [[closed.viewpointLane,14],[closed.fromC,50],[closed.toC,75],[closed.eastC,.45*closed.eastC.length],[closed.landingC,.65*closed.landingC.length]] as const)
