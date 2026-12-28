@@ -588,20 +588,32 @@ export async function prepareThumbnail(paint:Paint){
   if(model==='duck'&&!(skin?.model===paint.model&&skin.shell))await duckAsset.load()
 }
 export function lookThumbnail(paint:Paint,restore:Paint){
+  try{
+    applyPaint(0,paint)
+    return photograph(paint,512,.82)
+  }finally{applyPaint(0,restore)}
+}
+// Draws a car of the collection without touching the one on the turntable.
+export async function pictureCar(paint:Paint){
+  await prepareThumbnail(paint)
+  dressShowCar(paint)
+  await showCar!.rider.seated()
+  // Between two frames, so the turntable is drawn again before anyone sees this.
+  await new Promise(resolve=>setTimeout(resolve))
+  return photograph(paint,320,.8,showCar)
+}
+function photograph(paint:Paint,size:number,quality:number,car=cars[0]){
   // Use a dedicated landscape viewport even when the hangar is tall and narrow.
   const model=template(paint.model,paint.skin).body
   const width=Math.min(innerWidth,innerHeight*1.6,640),height=width/1.6
   const canvas=document.createElement('canvas')
-  canvas.width=512
-  canvas.height=320
+  canvas.width=size
+  canvas.height=size/1.6
   const ratio=renderer.getPixelRatio()
-  try{
-    applyPaint(0,paint)
-    renderStudio(model,new DOMRect(0,0,width,height),-.72,model==='duck'?1.12:1.1,model==='duck'?1.28:1)
-    const ctx=canvas.getContext('2d')!
-    ctx.drawImage(renderer.domElement,0,0,width*ratio,height*ratio,0,0,canvas.width,canvas.height)
-    return canvas.toDataURL('image/webp',.82)
-  }finally{applyPaint(0,restore)}
+  renderStudio(model,new DOMRect(0,0,width,height),-.72,model==='duck'?1.12:1.1,model==='duck'?1.28:1,0,0,undefined,undefined,car)
+  const ctx=canvas.getContext('2d')!
+  ctx.drawImage(renderer.domElement,0,0,width*ratio,height*ratio,0,0,canvas.width,canvas.height)
+  return canvas.toDataURL('image/webp',quality)
 }
 let smokeRace:Race|undefined
 let angle=0,lagging=0
