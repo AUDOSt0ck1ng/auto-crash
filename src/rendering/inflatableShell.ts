@@ -1,3 +1,4 @@
+import {shellOcclusion} from './shellOcclusion.ts'
 import {bindMotion} from './shellMotion.ts'
 import * as T from 'three'
 import type {ShellPart as Part,SkinTexture,Stride} from '../garage/looks'
@@ -164,7 +165,7 @@ function piece(definition:ShellPart[]|ShellPart,count?:number,opacity?:number){
     mesh.morphTargetInfluences![0]=loss
     mesh.morphTargetInfluences![1]=fold
   }
-  return {mesh,repaint,deform,dispose(){
+  return {key,mesh,repaint,deform,dispose(){
     current.release()
     if(--retained.users===0)cache.delete(key)
     material.dispose()
@@ -268,6 +269,9 @@ export function buildShell(source:Part[],textures?:SkinTexture[]){
   }
   const surfaces=Array.from(groups.values(),group=>piece(group,undefined,group[0].opacity))
   for(const surface of surfaces)fixed.mesh.add(surface.mesh)
+  const opaque=[fixed,...surfaces].filter(p=>!p.mesh.material.transparent)
+  const releaseOcclusion=shellOcclusion(opaque.map(p=>p.key).join('|'),opaque.map(p=>p.mesh),
+    animated.map(p=>p.mesh).filter(m=>!m.material.transparent&&!(m instanceof T.InstancedMesh)))
   let previous=0,opened=0,strideBonus=0
   function open(amount:number){
     if(amount===opened)return
@@ -301,6 +305,7 @@ export function buildShell(source:Part[],textures?:SkinTexture[]){
     dispose(){
       if(disposed)return
       disposed=true
+      releaseOcclusion()
       fixed.dispose()
       maps?.forEach(map=>map.dispose())
       for(const part of [...animated,...doors,...surfaces])part.dispose()
