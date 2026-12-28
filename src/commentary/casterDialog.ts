@@ -289,7 +289,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
     const text=new WaitText(pickedCard(casterStatus)?.name??'')
     let now:Progress={phase:null},failed=false
     const show=()=>{
-      marqueeText.textContent=failed?text.show(redo?'redoFailed':'failed'):text.show(stageOf(now.phase,redo),now.phase==='voice'?now:undefined)
+      marqueeText.textContent=text.show(stageOf(now.phase,redo),now.phase==='voice'?now:undefined)
     }
     show()
     const watch=setInterval(()=>void fetchProgress(config).then(latest=>{
@@ -341,7 +341,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
       quiet.disabled=true
       const sorry=room?.sorry()
       failed=true
-      show()
+      marqueeText.textContent=text.cut(redo?'redoFailed':'failed')
       caption(sorry?.text??'')
       const hint=helpHint(redo?`重做實況失敗，原本的實況已保留，這場改為無轉播。錯誤訊息：${(error as Error).message}`
         :`轉播講稿生成失敗，這場改為無轉播。可能原因：LLM 的使用額度已用完，或 agent 執行時發生錯誤。錯誤訊息：${(error as Error).message}`)
