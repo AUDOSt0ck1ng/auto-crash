@@ -1,7 +1,8 @@
 import {casterSharing} from './casterSharing'
 import {helpHint} from '../ui/helpHint'
 import {type RaceConfig} from '../game/race'
-import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,saveCard,pickedCard,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
+import {WaitText,stageOf} from './waitText'
+import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,saveCard,pickedCard,type Progress,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
 import {StaffRoom} from './staffRoom'
 import {main,ui} from '../ui/chrome'
 import {localServer} from '../ui/localServer'
@@ -274,7 +275,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
     const wait=document.createElement('div')
     wait.className='casterWait'
     wait.setAttribute('role','status')
-    wait.innerHTML=`<div class="marquee"><span>${redo==='voice'?'重新配音中…':redo==='script'?'主播重寫講稿中…':'正在找主播…'}</span></div><p class="staffCaption" hidden></p>
+    wait.innerHTML=`<div class="marquee"><span></span></div><p class="staffCaption" hidden></p>
       <div class="waitActions"><button id="quietStaff">跳過閒聊</button><button id="skipCaster">不等主播</button></div>`
     main.append(wait)
     const line=wait.querySelector<HTMLElement>('.staffCaption')!
@@ -285,15 +286,30 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
     let done=false,room:StaffRoom|undefined
     // A long race takes minutes to voice: the marquee says how far it has got.
     const marqueeText=wait.querySelector('.marquee span')!
-    const making=redo==='voice'?'重新配音中':'配音中'
-    const watch=setInterval(()=>void fetchProgress(config).then(now=>{
-      if(done || !now?.phase)return
-      marqueeText.textContent=now.phase==='voice'?`${making}… ${now.done}/${now.total} 句`:now.phase==='fill'?'主播補空檔中…':redo?'主播重寫講稿中…':'主播寫講稿中…'
+    const text=new WaitText(pickedCard(casterStatus)?.name??'')
+    let now:Progress={phase:null},failed=false
+    const show=()=>{
+      marqueeText.textContent=failed?text.show(redo?'redoFailed':'failed'):text.show(stageOf(now.phase,redo),now.phase==='voice'?now:undefined)
+    }
+    show()
+    const watch=setInterval(()=>void fetchProgress(config).then(latest=>{
+      if(done || failed || !latest?.phase)return
+      now=latest
+      show()
     }),2000)
+    // A new line each time the last has scrolled past; one that stands still is changed by the clock.
+    const nextLine=()=>{
+      if(failed)return
+      text.next()
+      show()
+    }
+    marqueeText.addEventListener('animationiteration',nextLine)
+    const still=matchMedia('(prefers-reduced-motion:reduce)').matches?setInterval(nextLine,6000):undefined
     const finish=(value?:Broadcast)=>{
       if(done)return
       done=true
       clearInterval(watch)
+      clearInterval(still)
       room?.stop()
       wait.remove()
       resolve(value)
@@ -324,8 +340,9 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,redo?:Re
       console.warn('Commentary',error)
       quiet.disabled=true
       const sorry=room?.sorry()
-      const marquee=wait.querySelector('.marquee span')!
-      marquee.textContent=redo?'重做失敗，原本的實況已保留':sorry?.text||'這場改為無轉播'
+      failed=true
+      show()
+      caption(sorry?.text??'')
       const hint=helpHint(redo?`重做實況失敗，原本的實況已保留，這場改為無轉播。錯誤訊息：${(error as Error).message}`
         :`轉播講稿生成失敗，這場改為無轉播。可能原因：LLM 的使用額度已用完，或 agent 執行時發生錯誤。錯誤訊息：${(error as Error).message}`)
       hint.classList.add('reason')
