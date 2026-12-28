@@ -1,6 +1,5 @@
 import * as T from 'three'
 import {coastLoop as map} from '../game/coast'
-import {pairOffset} from '../../rulesets/v26/cityCourse'
 import {inPond,onSand,parkPaths,pavilion,pond} from './coastGround'
 import type {blockBatch} from './feeder'
 import type {signBoards} from './signBoards'
@@ -172,12 +171,13 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
     block(timber,z,.8,-y,.3,.8,.3)
     for(const side of [-1.5,1.5]){block(red,z+side,.75,-y,.6,.6,.6)}
   }
-  // Gateway over the old street, clear of the cars.
-  const street=-110-pairOffset
-  for(const dx of [-6.8,6.8]){block(timber,1316,4.6,street+dx,1,9.2,1);block(navy,1316,.4,street+dx,1.6,.8,1.6)}
-  block(timber,1316,8.6,street,.7,.7,15.4)
-  block(blue,1316,11.4,street,2.4,.4,16.4)
-  for(const face of [east,west])boards.sign('漁村老街','#1f5f8a',street,9.9,1316+(face===east?.5:-.5),1.9,face,false,'#fff8df')
+  // A pair of gateways, where the old street begins and where it ends, clear of the cars.
+  for(const z of [1293,1368]){
+    for(const dz of [-6.8,6.8]){block(timber,z+dz,4.6,-84,1,9.2,1);block(navy,z+dz,.4,-84,1.6,.8,1.6)}
+    block(timber,z,8.6,-84,15.4,.7,.7)
+    block(blue,z,11.4,-84,16.4,.4,2.4)
+    for(const face of [north,south])boards.sign('漁村老街','#1f5f8a',-84+(face===north?.5:-.5),9.9,z,1.9,face,false,'#fff8df')
+  }
   // Fish drying on racks beside the lanes, and nets on their frames.
   for(let i=0;i<7;i++){
     const z=1290+i*11,y=151
