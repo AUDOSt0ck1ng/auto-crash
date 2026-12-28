@@ -1,49 +1,107 @@
 import type {Simulator} from '../../rulesets/index.ts'
 import type {RaceConfig} from '../game/race.ts'
 import {models} from '../game/vehicles.ts'
+import {IncidentDetector,partsOf,type CauseId,type Incident,type IncidentKind} from '../game/incidents.ts'
+import {causeNoun,repeat,settle} from '../game/incidentReport.ts'
+import {fateText} from '../game/fateText.ts'
 
 // Commentary logic shared by the page, the dev server and the tests. No DOM here.
 export type Line={t:number,text:string}
 export type Clip=Line&{file:string,duration:number}
 export type Slot=Clip&{start:number}
+// One thing worth talking about. car did it (or it happened to car), other is the car it involved.
+// why explains it from car's side and otherWhy from the other's. The same thing again soon after is
+// one event: count times, the last at until.
+export type Told={t:number,type:string,car?:string,other?:string,detail?:string,
+  why?:string[],otherWhy?:string[],count?:number,until?:number}
 export type Digest={laps:number,trackLength:number,duration:number,
-  cars:{id:number,name:string,model:string,skill?:string}[],
+  // cornerPenalty is what the part costs in bends, in percent; points are the build points spent.
+  cars:{id:number,name:string,model:string,skill?:string,part?:string,cornerPenalty?:number,points?:Record<string,number>}[],
   grid:string[],
-  events:{t:number,type:string,car:string,other?:string,detail?:string}[],
+  events:Told[],
   lapOrder:{lap:number,order:string[]}[],
-  results:{name:string,time:number,hits:number}[]}
+  // drifts and turbos are too common to be events, so they are only counted.
+  results:{name:string,time:number,hits:number,drifts:number,turbos:number}[]}
 
 const skillNames={warp:'亞空間跳躍',dash:'暴走衝鋒'} as const
 // Cars are named as the garage names them, so no caster needs to know the code names.
 const modelName=(model:string)=>(models as Record<string,{name:string}>)[model]?.name??model
 const round=(n:number)=>Math.round(n*100)/100
 
-// Runs the race headless on its own ruleset and lists what a commentator would talk about.
+// The incidents told to the caster. The rest are the other side of one of these, or only counted.
+const told:Partial<Record<IncidentKind,string>>={rearHit:'追撞',side:'側撞',pass:'超車',lead:'搶下領先',
+  spin:'打滑轉圈',slip:'打滑',wall:'撞牆',interrupted:'技能被打斷',launch:'被撞飛',land:'空中落下相撞',spikes:'踩中道刺'}
+const mirror:Partial<Record<IncidentKind,IncidentKind>>={side:'side',land:'land',pass:'passed',lead:'lostLead',rearHit:'rearEnded'}
+// True of a build all race long, so they are told once with the car instead of at every event.
+const standing=new Set<CauseId>(['noGrip','noProtection','armored','noHandling','noEngine','engine','duck','awd','luck'])
+const takesLead='超車搶下領先'
+const pointNames={engine:'引擎',grip:'抓地',handling:'操控',protection:'防護'} as const
+
+// Folds events in time order: a pass that takes the lead is one event, a skid that ends in a spin is
+// the spin, and the same thing between the same cars again within `repeat` seconds is counted.
+export function condense(events:Told[]):Told[]{
+  const list:Told[]=[]
+  const same=(a:Told,b:Told)=>a.car===b.car && a.other===b.other
+  const explain=(l:Told,e:Told)=>{
+    if(!l.why && e.why)l.why=e.why
+    if(!l.otherWhy && e.otherWhy)l.otherWhy=e.otherWhy
+  }
+  for(const e of [...events].sort((a,b)=>a.t-b.t)){
+    const recent=(within:number,match:(l:Told)=>boolean)=>[...list].reverse().find(l=>e.t-(l.until??l.t)<=within && match(l))
+    const pair=e.type===told.lead?told.pass:e.type===told.pass?told.lead:undefined
+    const half=pair && recent(1,l=>l.type===pair && !l.count && same(l,e))
+    if(half){
+      half.type=takesLead
+      explain(half,e)
+      continue
+    }
+    const skid=e.type===told.spin && recent(2,l=>l.type===told.slip && l.car===e.car)
+    if(skid)list.splice(list.indexOf(skid),1)
+    const again=recent(repeat,l=>l.type===e.type && l.detail===e.detail && same(l,e))
+    if(again){
+      again.count=(again.count??1)+1
+      again.until=e.t
+      explain(again,e)
+      continue
+    }
+    list.push({...e})
+  }
+  return list
+}
+
+// Runs the race headless on its own ruleset and lists what a commentator would talk about: the
+// incidents of the crash report with their causes, plus skills, pit stops and the final lap.
 export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
   const race=new sim.Race(structuredClone(config))
   const seconds=(tick:number)=>round(tick/sim.hz)
-  const events:Digest['events']=[]
-  const add=(tick:number,type:string,car:number,other?:number,detail?:string)=>{
-    const event:Digest['events'][number]={t:seconds(tick),type,car:names[car]}
-    if(other!==undefined)event.other=names[other]
+  const events:Told[]=[]
+  const add=(tick:number,type:string,car?:number,detail?:string)=>{
+    const event:Told={t:seconds(tick),type}
+    if(car!==undefined)event.car=names[car]
     if(detail)event.detail=detail
     events.push(event)
   }
+  const parts=partsOf(race)
+  const detector=new IncidentDetector().attach(race,sim.hz,config)
   const on=race.events?.on.bind(race.events)
   if(on){
-    on('OnOvertake',e=>add(e.tick,'超車',e.carId,e.otherId))
-    on('OnCollision',e=>add(e.tick,e.kind==='rear'?'追撞':'側撞',e.carId,e.otherId))
-    on('OnSkillActivate',e=>add(e.tick,'發動技能',e.carId,undefined,skillNames[e.skill]))
-    on('OnSkillEnd',e=>{if(e.reason==='interrupted')add(e.tick,'技能被打斷',e.carId,undefined,skillNames[e.skill])})
+    on('OnSkillActivate',e=>add(e.tick,'發動技能',e.carId,skillNames[e.skill]))
     on('OnPitEnter',e=>add(e.tick,'進站補胎',e.carId))
     on('OnPitPart',e=>add(e.tick,'維修站隨機加裝'+e.part,e.carId))
     on('OnPitExit',e=>add(e.tick,'換胎完成出站',e.carId))
     on('OnFinalLap',e=>add(e.tick,'進入最後一圈',e.carId))
+    on('OnFate',e=>{if(e.fate!=='none')add(e.tick,'突發事件',e.carId,fateText[e.fate].name)})
+    on('OnVerdict',e=>add(e.tick,e.upheld?'抗議成功，留在原地':'抗議無效，遣返起點',e.carId))
   }
   const lapOrder:Digest['lapOrder']=[]
-  let lap=0
+  let lap=0,settled=false
   while(!race.done){
     race.step()
+    detector.sample()
+    if(!settled && race.tick>=settle*sim.hz){
+      settled=true
+      add(race.tick,'起跑後排名',undefined,race.order.map(c=>names[c.id]).join('、'))
+    }
     const lead=Math.max(...race.cars.map(c=>c.d))
     const now=Math.min(race.laps,Math.floor(lead/(race.trackLength??sim.length)))
     if(now>lap){
@@ -51,15 +109,42 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
       lapOrder.push({lap,order:race.order.map(c=>names[c.id])})
     }
   }
-  events.sort((a,b)=>a.t-b.t)
+  detector.detach()
+  const {incidents}=detector
+  const nouns=(i?:Incident)=>{
+    const list=i?.causes.filter(c=>!standing.has(c)).map(c=>causeNoun(c,parts[i.carId]))
+    return list?.length?list:undefined
+  }
+  incidents.forEach((i,n)=>{
+    const type=told[i.kind]
+    // The grid sorting itself out is told once, as the order after it.
+    if(!type || (i.kind==='pass' || i.kind==='lead') && i.t<settle)return
+    const other=i.otherId
+    const isMirror=(a:Incident|undefined,b:Incident|undefined)=>!!a && !!b && mirror[a.kind]===b.kind && a.tick===b.tick && a.carId===b.otherId && a.otherId===b.carId
+    // Both cars of a side swipe or a landing are listed, one right after the other: tell the first.
+    if((i.kind==='side' || i.kind==='land') && isMirror(incidents[n-1],i))return
+    const event:Told={t:i.t,type,car:names[i.carId]}
+    if(other!==undefined)event.other=names[other]
+    const why=nouns(i),otherWhy=isMirror(i,incidents[n+1])?nouns(incidents[n+1]):undefined
+    if(why)event.why=why
+    if(otherWhy)event.otherWhy=otherWhy
+    events.push(event)
+  })
+  const count=(id:number,kind:IncidentKind)=>incidents.filter(i=>i.carId===id && i.kind===kind).length
+  const points=(tuning:object|undefined)=>{
+    const spent=Object.entries(pointNames).map(([key,name])=>[name,(tuning as Record<string,number>|undefined)?.[key]??0] as const).filter(([,n])=>n>0)
+    return spent.length?{points:Object.fromEntries(spent)}:{}
+  }
   const order=race.order
   return {laps:race.laps,trackLength:Math.round((race.trackLength??sim.length)),
     duration:round(Math.max(...order.map(c=>c.time))),
-    cars:config.cars.map((car,id)=>({id,name:names[id],model:modelName(car.model),...car.skill?{skill:skillNames[car.skill]}:{}})),
+    cars:config.cars.map((car,id)=>({id,name:names[id],model:modelName(car.model),...car.skill?{skill:skillNames[car.skill]}:{},
+      part:parts[id].name,...parts[id].penalty?{cornerPenalty:parts[id].penalty}:{},...points(car.tuning)})),
     // Grid boxes 1 to 4, left to right as the start camera sees them. Older races use car order.
     grid:config.cars.map((_,id)=>id).sort((a,b)=>(config.grid?.[a]??a)-(config.grid?.[b]??b)).map(id=>names[id]),
-    events,lapOrder,
-    results:order.map(c=>({name:names[c.id],time:round(c.time),hits:c.hits}))}
+    events:condense(events),lapOrder,
+    results:order.map(c=>({name:names[c.id],time:round(c.time),hits:c.hits,
+      drifts:count(c.id,'drift'),turbos:count(c.id,'turbo')}))}
 }
 
 // When each clip actually plays: one voice at a time, and a line more than lateLimit seconds

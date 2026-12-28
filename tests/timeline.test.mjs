@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as sim from '../rulesets/v26/rules.ts'
 import {timeline,moments,clock} from '../src/game/timeline.ts'
+import {detect} from '../src/game/incidents.ts'
 import {chaosConfig} from '../src/game/chaos.ts'
 
 const names=['赤焰','海浪','芒果','葡萄']
@@ -54,4 +55,17 @@ test('a chaos race marks cars landing on others',()=>{
   const line=timeline(sim,chaosConfig(3,3,{model:'standard',part:0}),eight)
   assert.ok(line.moments.length)
   assert.match(line.moments.flatMap(m=>m.lines).join(),/撞飛|砸中/)
+})
+test('the timeline tells who ran into whom as the crash report does',()=>{
+  let checked=0
+  for(let seed=1;seed<=5;seed++){
+    const config=sim.solo(seed,seed%4)
+    const hits=detect(sim,config).incidents.filter(i=>i.kind==='rearHit')
+    for(const m of timeline(sim,config,names).moments)for(const line of m.lines.filter(l=>l.includes(' 追撞 '))){
+      const text=line.replace(/ ×\d+$/,'')
+      assert.ok(hits.some(h=>h.t>=m.t && h.t<=m.t+2.5 && `${names[h.carId]} 追撞 ${names[h.otherId]}`===text),`${seed} ${m.t} ${line}`)
+      checked++
+    }
+  }
+  assert.ok(checked>0)
 })

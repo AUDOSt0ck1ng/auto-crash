@@ -109,7 +109,7 @@ npm run dev
 配音服務和 `npm run staff` 會自動呼叫 `uv run tools/commentary_tts.py`。這支腳本用 PEP 723 在檔頭宣告 Python 版本和依賴，uv 首次執行時會準備環境，無須手動執行 `pip install` 或 `uv sync`。另行重製音效時，請參閱[音效合成說明](assets/audio/SOURCES.md)。
 
 - `data/commentary.json` 首次使用時自動建立，管理本機指令與配音方式。
-- `data/commentary-prompt.json` 需自行建立。可參考[模板欄位](server/commentary.mjs)和[轉播設計](docs/superpowers/specs/2026-12-21-live-commentary-design.md)。
+- `data/commentary-prompt.json` 首次使用時從[範本](server/commentary-prompt.default.json)自動建立，可自行修改；欄位說明見[轉播設計](docs/superpowers/specs/2026-12-21-live-commentary-design.md)。
 - 主播卡位於 `data/casters/<id>/card.json`，詳見[主播卡說明](docs/superpowers/specs/2026-12-22-caster-cards.md)。
 
 請只在信任的本機環境執行轉播服務。`data/` 包含私人設定、收藏與快取，已排除於版本控制之外。

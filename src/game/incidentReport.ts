@@ -99,6 +99,9 @@ function pick(list:readonly string[],seed:number,index:number,salt:number,used?:
 type Fill={other?:string,part:string,penalty:number}
 const fill=(text:string,f:Fill)=>text.replaceAll('{other}',f.other??'對手').replaceAll('{part}',f.part).replaceAll('{penalty}',String(f.penalty))
 
+// A cause as a few plain words, for the caster's digest.
+export const causeNoun=(cause:CauseId,part:PartInfo)=>fill(why[cause].noun,{part:part.name,penalty:part.penalty})
+
 export function choose(incidents:Incident[],carId:number):Incident[]{
   const mine=incidents.filter(i=>i.carId===carId && weight[i.kind]>0 && !(['pass','passed','lead','lostLead'].includes(i.kind) && i.t<settle))
   const merged:Incident[]=[]
