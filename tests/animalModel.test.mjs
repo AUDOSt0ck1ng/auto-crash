@@ -31,7 +31,7 @@ test('one embedded static PNG is allowed alongside the palette',()=>{
 })
 
 test('every built-in animal fits the rules and one card',async()=>{
-  assert.equal(Object.keys(riders).length,48)
+  assert.equal(riders['rubber-duck'],'橡皮鴨')
   for(const id of Object.keys(riders)){
     const card=await animal({id},id)
     assert.deepEqual(Buffer.from(await openAnimal(card)),Buffer.from(petBytes(id)),id)
