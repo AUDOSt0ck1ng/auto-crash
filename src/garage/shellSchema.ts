@@ -1,7 +1,7 @@
 import type {Skin,ShellPart} from './looks.ts'
 
 export type ShellReference={ref:string}&Partial<Pick<ShellPart,'at'|'rotate'|'mirror'>>
-type CustomPart=Pick<ShellPart,'at'|'rotate'|'mirror'|'rings'|'sides'|'opacity'>&{
+type CustomPart=Pick<ShellPart,'at'|'rotate'|'mirror'|'rings'|'sides'|'opacity'|'texture'>&{
   partId?:string
   motion?:Exclude<ShellPart['motion'],{kind:'couplingRod'}>
 }
@@ -9,7 +9,7 @@ export type ShellEntry=CustomPart|ShellReference
 
 // Only concrete parts enter the table. Each entry produces exactly one legacy
 // part (one mirrored pair at most), and every use pays its own track cost.
-export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']):ShellPart[]{
+export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body'],textureCount=0):ShellPart[]{
   const bounded=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=4
   const vector=(v:unknown):v is ShellPart['at']=>Array.isArray(v)&&v.length===3&&v.every(bounded)
   if(!Array.isArray(raw)||!raw.length||raw.length>32)throw Error('模型部件數量無效')
@@ -27,7 +27,8 @@ export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']
         throw Error('模型部件引用無效')
       part={...base,...entry}
     }
-    const {at,rotate,mirror,rings,sides,opacity}=part
+    const {at,rotate,mirror,rings,sides,opacity,texture}=part
+    if(texture!==undefined&&(!Number.isInteger(texture)||texture<0||texture>=textureCount))throw Error('部件貼圖編號無效')
     if(!vector(at)||!vector(rotate)||typeof mirror!=='boolean'||
       !Array.isArray(rings)||rings.length<3||rings.length>48)throw Error('模型部件格式錯誤')
     if(sides!==undefined && (!Number.isInteger(sides)||sides<3||sides>16))throw Error('模型截面邊數無效')
@@ -58,7 +59,7 @@ export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']
         motion={kind,radius,halfLength,count}
       }else throw Error('模型動作無效')
     }
-    const parsed:ShellPart={at:[...at],rotate:[...rotate],mirror,
+    const parsed:ShellPart={...(texture!==undefined&&{texture}),at:[...at],rotate:[...rotate],mirror,
       rings:rings.map((ring:ShellPart['rings'][number])=>[...ring]),
       ...(motion?{motion}:{}),...(sides===undefined?{}:{sides}),...(opacity===undefined?{}:{opacity})}
     if(partId!==undefined)parts.set(partId,parsed)

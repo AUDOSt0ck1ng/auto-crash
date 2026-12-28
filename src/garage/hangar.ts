@@ -5,7 +5,7 @@ import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
 import {browse} from './community'
 import {discussions} from './share'
-import {uninstallSkin,installed,installSkin,parseSkinCard,type SkinCard} from './skinCard'
+import {uninstallSkin,installed,installSkin,maxSkinBytes,parseSkinCard,type SkinCard} from './skinCard'
 import {collection} from './collection'
 import {carPaint,type CarCard} from './carCard'
 import {hangarMusic,turntableSound} from '../audio/sound'
@@ -268,7 +268,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     lookFile.value=''
     if(!file)return
     try{
-      if(file.size>16384)throw Error('造型檔上限為 16 KB')
+      if(file.size>maxSkinBytes)throw Error('造型檔上限為 48 KiB')
       const raw=JSON.parse(await file.text())
       if(card!==target||tab!==2)return
       if(!raw?.id)throw Error('請選擇造型檔案')

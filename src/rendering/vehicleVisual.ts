@@ -1,6 +1,6 @@
 import type {Race} from '../game/race'
 import type {Box3,Object3D} from 'three'
-import type {ShellPart} from '../garage/looks'
+import type {ShellPart,SkinTexture} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 
 type Palette=Paint['colors']
@@ -8,7 +8,7 @@ export interface VehicleVisual {
   root?:Object3D
   pending?:boolean
   rollingShell?:{parts:ShellPart[],pitch:number,readonly strideBonus:number,roll(distance:number,dash?:number,reset?:boolean):void,swing(target:number,dt:number,reset?:boolean):void}
-  dress(parts:ShellPart[]|undefined,palette:Palette):Box3|undefined
+  dress(parts:ShellPart[]|undefined,palette:Palette,textures?:SkinTexture[]):Box3|undefined
   update?(car:Race['cars'][number],tick:number,time:number,dt:number,index:number):void
   undress():void
   dispose?():void
@@ -22,13 +22,13 @@ export function paintedBody(root:Object3D & {repaint(colors:Palette):void}):Vehi
 // keep their own mount so that deformation also applies to custom skins.
 export function visualSlot(){
   let active:VehicleVisual|undefined
-  return (next:VehicleVisual,parts:ShellPart[]|undefined,palette:Palette)=>{
+  return (next:VehicleVisual,parts:ShellPart[]|undefined,palette:Palette,textures?:SkinTexture[])=>{
     if(active!==next){
       active?.root?.removeFromParent()
       active?.undress()
     }
     active=next
-    return next.dress(parts,palette)
+    return next.dress(parts,palette,textures)
   }
 }
 

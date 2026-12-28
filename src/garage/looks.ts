@@ -18,8 +18,10 @@ export type Template={readonly body:Body,readonly paintable:readonly Zone[],read
 // An inflatable shell is assembled from elliptical cross sections along local Y.
 // Each ring gives height, centre Z, X/Z radii and the colour at that section.
 export type Stride={kind:'stride',pivot:[number,number,number],angle:number,lift:number,strideLength:number,phase:number,fast?:boolean}
-export type Footprint={kind:'bird',scale:number,color:string,fade:number}
+export type Footprint={kind:'bird'|'rex',scale:number,color:string,fade:number}
+export type SkinTexture={width:number,height:number,palette:string[],pixels:string}
 export type ShellPart={
+  texture?:number
   sides?:number
   smoothSides?:number
   // Below 1 the part is see-through, like a glass canopy.
@@ -36,6 +38,7 @@ export type ShellPart={
 export type Smoke={position:[number,number,number],mirror?:boolean,scale?:number}
 export type Skin=Template & {
   readonly rider?:import('./riders.ts').Seat
+  readonly textures?:SkinTexture[]
   readonly shell?:ShellPart[]
   // What each skill looks like on top of its usual effects, chosen separately. See chargeFx.ts.
   readonly dashEffect?:'charge'

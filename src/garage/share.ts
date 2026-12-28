@@ -59,7 +59,7 @@ async function output(dialog:HTMLDialogElement,event:SubmitEvent,data:CarCard,pr
       '在格納庫的「瀏覽社群」貼上本篇網址即可匯入，也可將下方 JSON 存成檔案。',
       '歡迎在留言附上車輛照片。',
       '<details><summary>作品 JSON</summary>','```json\n'+json.replaceAll('`','\\u0060')+'\n```','</details>',
-      picture.startsWith('data:image/webp;')&&picture.length<=40000?'<!-- auto-crash-preview '+picture+' -->':''].filter(Boolean).join('\n\n')
+      picture.startsWith('data:image/webp;')&&picture.length<=40000&&picture.length+json.length<60000?'<!-- auto-crash-preview '+picture+' -->':''].filter(Boolean).join('\n\n')
     shareSheet(dialog,{title,body,category,cardId,picture,caption:type+' · '+model,name:data.name,
       description:data.description??'',credits:['作者 · '+(data.author||'未署名'),...details].filter(Boolean).join('\n'),bytes:new Blob([json]).size})
     return

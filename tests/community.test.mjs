@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {parseCarCard,carPaint,hasCarSkin} from '../src/garage/carCard.ts'
+import {parseCarCard,carPaint,hasCarSkin,maxCarBytes} from '../src/garage/carCard.ts'
 import {defaultPaint} from '../src/garage/paint.ts'
 import {parseSkinCard} from '../src/garage/skinCard.ts'
 import {discussions,readPost,threadNumber,thumbnail} from '../src/garage/post.ts'
@@ -26,7 +26,10 @@ test('discussion links and Markdown accept only project threads and bounded JSON
   const raw={name:'城市鴿',description:'test'}
   assert.deepEqual(readPost(block(raw)),raw)
   assert.throws(()=>readPost(JSON.stringify(raw)))
-  assert.throws(()=>readPost(block({...raw,description:'鴿'.repeat(9000)})))
+  const exact={...raw,description:'鴿'.repeat(9000)}
+  exact.description+='x'.repeat(maxCarBytes-Buffer.byteLength(JSON.stringify(exact)))
+  assert.deepEqual(readPost(block(exact)),exact)
+  assert.throws(()=>readPost(block({...exact,description:exact.description+'x'})))
   assert.equal(thumbnail('<!-- auto-crash-preview https://example.com/pixel -->'),undefined)
   assert.equal(thumbnail('<!-- auto-crash-preview data:image/webp;base64,AAAA -->'),'data:image/webp;base64,AAAA')
 })

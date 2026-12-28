@@ -68,7 +68,7 @@ export function nameAnimals(card:CarCard):CarCard{
 export const missingAnimals=(card:CarCard)=>[...new Set(ridersOf(card))].filter(id=>!hasRider(id)).map(id=>riderName(id,card.animalNames))
 
 // Local cards reference the library. A shared car carries the complete custom skin.
-export const maxCarBytes=24*1024
+export const maxCarBytes=56*1024
 export function packCar(card:CarCard):CarCard{
   if(!hasCarSkin(card))throw Error('找不到這張車輛卡的造型')
   return {...card,skin:installed(card.skin.id)??card.skin}
@@ -78,6 +78,5 @@ export function unpackCar(raw:unknown):{card:CarCard,skin?:SkinCard}{
   if(card.skin.id===starterId(card.model))return {card}
   const skin=parseSkinCard((raw as CarCard).skin)
   if(skin.model!==card.model)throw Error('造型與車款不符')
-  if(new TextEncoder().encode(JSON.stringify(skin)).length>16384)throw Error('造型卡上限為 16 KB')
   return {card,skin}
 }

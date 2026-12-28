@@ -47,13 +47,17 @@ node skills/create-skin/scripts/skin.mjs new agile midnight-lime "午夜青檸"
 node skills/create-skin/scripts/skin.mjs check example/agile/midnight-lime/midnight-lime.json
 ```
 
-工具檢查 16 KiB 檔案上限、內建 ID 衝突及遊戲的 `parseSkinCard` 規則。過大時先壓縮 JSON 排版，再精簡截面。修正後重新驗證。
+工具檢查 48 KiB 檔案上限（展開後扣除貼圖為 16 KiB）、內建 ID 衝突及遊戲的 `parseSkinCard` 規則。過大時先壓縮 JSON 排版，再精簡截面。修正後重新驗證。
 
 使用 `npm run dev` 或既有遊戲頁面，在「格納庫 → 外觀造型 → 匯入造型」選擇 JSON。確認名稱和車款，旋轉展示盤檢查前後與側面，試改各色區並取消。預覽測試使用獨立瀏覽器環境，只有在使用者實際遊玩的瀏覽器和網站匯入才會加入該處收藏。
 
 交付檔案連結、車款、設計重點和驗證結果。區分格式通過、預覽成功與已加入使用者收藏。無法操作使用者瀏覽器時附上匯入路徑。
 
 需要出賽或分享時，從「存成車輛卡 → 儲存新卡」建立車輛卡 v2，再到「車輛卡」設為出賽車輛。只有使用者明確要求公開時，才依 [分享流程](../../docs/skin-cards.md) 將車輛卡發布至 GitHub Discussions。
+
+### 車身貼圖
+
+用 `node skills/create-skin/scripts/skin.mjs texture fish.png fish.json` 將圖片轉為 16 色內嵌資料，寬高 2～256，寬度為偶數。將結果放進頂層 `textures` 陣列（最多 4 張），各部件用 `texture` 指定從 0 開始的索引。多個部件可共用貼圖，底色用白色保留原色。參閱 [貼圖格式](../../docs/skin-cards.md#自訂車身貼圖)。檢查貼圖接縫、改色、底部輪軸與輪子轉動間距。
 
 ### 行駛動畫
 

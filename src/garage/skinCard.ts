@@ -1,10 +1,25 @@
 import {readSeat} from './riders.ts'
 import type {Paint} from './paint.ts'
-import {starterId,modelLooks,skins,findSkin,problems,type Skin} from './looks.ts'
+import {starterId,modelLooks,skins,findSkin,problems,type Skin,type SkinTexture} from './looks.ts'
 import {parseShell} from './shellSchema.ts'
 
 import {loadSkins,writeSkin} from './skinStorage.ts'
 
+export const maxSkinBytes=48*1024
+
+// Two 4-bit palette indices per byte, high nibble first. No network or image decoder.
+function readTextures(raw:unknown):SkinTexture[]|undefined{
+  if(raw===undefined)return
+  if(!Array.isArray(raw)||!raw.length||raw.length>4)throw Error('貼圖數量無效')
+  return raw.map(entry=>{
+    const {width,height,palette,pixels}=entry??{}
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<2||width>256||width%2||height<2||height>256||
+      !Array.isArray(palette)||palette.length!==16||!palette.every(c=>typeof c==='string'&&/^#[a-f0-9]{6}$/.test(c))||
+      typeof pixels!=='string'||pixels.length!==4*Math.ceil(width*height/6)||!/^[A-Za-z0-9+/]+={0,2}$/.test(pixels)||
+      atob(pixels).length!==width*height/2)throw Error('貼圖尺寸、色盤或像素格式錯誤')
+    return {width,height,palette:[...palette],pixels}
+  })
+}
 export type SkinCard=Skin & {version:1,revision:number,downloadUrl?:string,sourceUrl?:string}
 export type SkinRef=Pick<SkinCard,'id'|'model'|'name'|'author'|'revision'|'downloadUrl'|'sourceUrl'>
 const library:SkinCard[]=[]
@@ -39,7 +54,7 @@ function readSmoke(value:unknown):Pick<Skin,'smoke'>{
 function readFootprint(value:Skin['footprint'],shell:Skin['shell']):Pick<Skin,'footprint'>{
   if(value===undefined)return {}
   const {kind,scale,color,fade}=value??{}
-  if(kind!=='bird'||!Number.isFinite(scale)||scale<.05||scale>2||typeof color!=='string'||!/^#[0-9a-f]{6}$/.test(color)||
+  if((kind!=='bird'&&kind!=='rex')||!Number.isFinite(scale)||scale<.05||scale>2||typeof color!=='string'||!/^#[0-9a-f]{6}$/.test(color)||
     !Number.isFinite(fade)||fade<.1||fade>5||!shell?.some(p=>p.motion?.kind==='stride'))throw Error('足跡設定無效')
   return {footprint:{kind,scale,color,fade}}
 }
@@ -59,20 +74,25 @@ export function parseSkinCard(raw:unknown):SkinCard{
   if(paintable.length!==zones.length||!zones.every(z=>paintable.includes(z)&&typeof defaults[z]==='string'))
     throw Error('可塗裝區域須符合車身')
   if(paintable.some(z=>typeof z!=='string'))throw Error('模型色區格式錯誤')
-  const parts=shell===undefined?undefined:parseShell(shell,zones,body)
+  const textures=readTextures((raw as SkinCard).textures)
+  const parts=shell===undefined?undefined:parseShell(shell,zones,body,textures?.length)
+  if(textures?.some((_,i)=>!parts?.some(p=>p.texture===i)))throw Error('貼圖缺少對應部件')
   const card:SkinCard={...ref,version,...readSeat((raw as SkinCard).rider),...readEffects(raw as SkinCard),description:description.trim(),body,paintable:[...zones],defaults:{...defaults},
-    ...(parts&&{shell:parts}),...readFootprint((raw as SkinCard).footprint,parts)}
+    ...(textures&&{textures}),...(parts&&{shell:parts}),...readFootprint((raw as SkinCard).footprint,parts)}
   const issue=problems([card])[0]
   if(issue)throw Error(issue)
-  if(shell?.some(part=>'ref' in part)&&new TextEncoder().encode(JSON.stringify(card)).length>16384)
-    throw Error('展開後造型卡上限為 16 KB')
+  if(parts){
+    const bytes=(value:unknown)=>new TextEncoder().encode(JSON.stringify(value)).length
+    if(bytes({...card,textures:undefined})>16384)throw Error('展開後造型資料上限為 16 KB（貼圖另計）')
+    if(textures&&bytes(card)>maxSkinBytes)throw Error('含貼圖造型卡上限為 48 KiB')
+  }
   return card
 }
 export async function saveVariant(paint:Paint,name:string,id='local-'+crypto.randomUUID(),seat?:Skin['rider']|null){
   const base=findSkin(paint.skin??starterId(paint.model))
   const look=base??modelLooks[paint.model]
   const card=parseSkinCard({id,name,version:1,revision:1,model:paint.model,body:look.body,
-    paintable:look.paintable,defaults:paint.colors,shell:base?.shell,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,footprint:base?.footprint,smoke:base?.smoke,rider:seat===undefined?base?.rider:seat??undefined})
+    paintable:look.paintable,defaults:paint.colors,textures:base?.textures,shell:base?.shell,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,footprint:base?.footprint,smoke:base?.smoke,rider:seat===undefined?base?.rider:seat??undefined})
   await installSkin(card)
   return card
 }
@@ -88,7 +108,7 @@ export async function asLook(paint:Paint,name:string){
   const id='legacy-'+paint.model+'-'+hash.toString(36)
   const existing=installed(id)
   if(existing&&(existing.model!==paint.model||existing.shell!==look.shell&&JSON.stringify(existing.shell)!==JSON.stringify(look.shell)||
-    JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||JSON.stringify(existing.footprint)!==JSON.stringify(look.footprint)||JSON.stringify(existing.smoke)!==JSON.stringify(look.smoke)||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
+    JSON.stringify(existing.textures)!==JSON.stringify(look.textures)||JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||JSON.stringify(existing.footprint)!==JSON.stringify(look.footprint)||JSON.stringify(existing.smoke)!==JSON.stringify(look.smoke)||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
     return {...paint,skin:(await saveVariant(paint,name.slice(0,40))).id}
   }
   if(!existing)await saveVariant(paint,name.slice(0,40),id)

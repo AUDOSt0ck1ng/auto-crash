@@ -6,7 +6,7 @@ export function threadNumber(url:string){
 }
 export function readPost(body:string){
   const block=/^```json[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*\r?$/im.exec(body)?.[1]
-  if(!block||new TextEncoder().encode(block).length>maxCarBytes)throw Error('找不到可匯入的 JSON 或超過 24 KB')
+  if(!block||new TextEncoder().encode(block).length>maxCarBytes)throw Error('找不到可匯入的 JSON 或超過 56 KiB')
   const raw=JSON.parse(block)
   if(!raw||typeof raw!=='object'||!raw.name||typeof raw.name!=='string')throw Error('作品格式錯誤')
   return raw

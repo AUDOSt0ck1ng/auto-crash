@@ -1,33 +1,65 @@
 import {bindMotion} from './shellMotion.ts'
 import * as T from 'three'
-import type {ShellPart,Stride} from '../garage/looks'
+import type {ShellPart as Part,SkinTexture,Stride} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 
-// Loft each part through its rings. All pieces share one mesh and deformation
-// field so details stay attached as the inflatable shell loses pressure.
+type ShellPart=Part & {map?:T.DataTexture}
+
+function makeTexture({width,height,palette,pixels}:SkinTexture){
+  const bytes=atob(pixels),rgba=new Uint8Array(width*height*4)
+  const colors=palette.map(hex=>parseInt(hex.slice(1),16))
+  for(let i=0;i<width*height;i++){
+    const pair=bytes.charCodeAt(i>>1),rgb=colors[i%2?pair&15:pair>>4]
+    rgba[i*4]=rgb>>16
+    rgba[i*4+1]=rgb>>8
+    rgba[i*4+2]=rgb
+    rgba[i*4+3]=255
+  }
+  const map=new T.DataTexture(rgba,width,height)
+  map.colorSpace=T.SRGBColorSpace
+  map.wrapT=T.RepeatWrapping
+  map.generateMipmaps=true
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.magFilter=T.LinearFilter
+  map.needsUpdate=true
+  return map
+}
+
+// Parts with the same surface share geometry and follow the same deformation field.
 function loft(parts:ShellPart[],fixed:boolean){
   const vertices:number[]=[],indices:number[]=[],zones:ShellPart['rings'][number][4][]=[]
-  const point=new T.Vector3()
-  for(const {at,rotate,mirror,rings,sides,smoothSides,outline} of parts){
+  const point=new T.Vector3(),uv:number[]=[],seams:number[]=[]
+  for(const {at,rotate,mirror,rings,sides,smoothSides,outline,texture} of parts){
     // Duplicate polygon corners so adjacent faces have independent normals.
     const corners=outline?.length??sides
     const steps=corners?corners*2:smoothSides??32
+    const mapped=texture!==undefined
+    const stride=steps+Number(mapped&&!corners)
     const rotation=new T.Euler(...rotate)
+    // Include the curved ends in the unwrap instead of pinching them into one texel.
+    const length=[0]
+    if(mapped)for(let j=1;j<rings.length;j++){
+      const [y,z,w,h]=rings[j],prev=rings[j-1]
+      length.push(length[j-1]+Math.hypot(y-prev[0],z-prev[1],(w-prev[2])*.707,(h-prev[3])*.707))
+    }
     for(const side of mirror?[1,-1]:[1]){
       for(const [row,[y,z,rx,rz,zone]] of rings.entries()){
         const start=vertices.length/3
-        for(let i=0;i<steps;i++){
+        if(stride>steps)seams.push(start,start+steps)
+        for(let i=0;i<stride;i++){
           zones.push(zone)
           const corner=Math.ceil(i/2)
-          const angle=side*(corners?corner/corners:i/steps)*2*Math.PI
+          const v=corners?corner/corners:i/steps
+          const angle=side*v*2*Math.PI
+          if(mapped)uv.push(length[row]/(length[length.length-1]||1),v+.25)
           const vertex=outline?.[(outline.length+side*corner)%outline.length]
           point.set(rx*(vertex?.[0]??Math.cos(angle)),y,z+rz*(vertex?.[1]??Math.sin(angle))).applyEuler(rotation)
           vertices.push(side*(point.x+at[0]),point.y+at[1],point.z+at[2])
-          if(row && (!corners || i%2===0)){
-            const a=start+i,b=start+(i+1)%steps
+          if(row && i<steps && (!corners || i%2===0)){
+            const a=start+i,b=start+(i+1)%stride
             // At a pointed end only one triangle of the quad has area.
-            if(rings[row-1][2]||rings[row-1][3])indices.push(a-steps,a,b-steps)
-            if(rx||rz)indices.push(b-steps,a,b)
+            if(rings[row-1][2]||rings[row-1][3])indices.push(a-stride,a,b-stride)
+            if(rx||rz)indices.push(b-stride,a,b)
           }
         }
       }
@@ -37,6 +69,16 @@ function loft(parts:ShellPart[],fixed:boolean){
   geometry.setIndex(indices)
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   geometry.computeVertexNormals()
+  if(uv.length){
+    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    // The seam needs two UVs, but a single normal for continuous lighting.
+    const normal=geometry.getAttribute('normal'),other=new T.Vector3()
+    for(let i=0;i<seams.length;i+=2){
+      const a=seams[i],b=seams[i+1]
+      point.fromBufferAttribute(normal,a).add(other.fromBufferAttribute(normal,b)).normalize()
+      for(const j of [a,b])normal.setXYZ(j,point.x,point.y,point.z)
+    }
+  }
   if(fixed){
     const flat:number[]=[],wind:number[]=[]
     for(let i=0;i<vertices.length;i+=3){
@@ -57,8 +99,9 @@ function loft(parts:ShellPart[],fixed:boolean){
       // owns its wrappers but shares the immutable loft arrays.
       const painted=new T.BufferGeometry()
       painted.setIndex(new T.BufferAttribute(geometry.index!.array,1))
-      for(const name of ['position','normal']){
-        painted.setAttribute(name,new T.BufferAttribute(geometry.getAttribute(name).array,3))
+      for(const name of uv.length?['position','normal','uv']:['position','normal']){
+        const attribute=geometry.getAttribute(name)
+        painted.setAttribute(name,new T.BufferAttribute(attribute.array,attribute.itemSize))
       }
       if(fixed)painted.morphAttributes.position=geometry.morphAttributes.position
       const colors=new T.BufferAttribute(new Float32Array(zones.length*3),3)
@@ -99,7 +142,7 @@ const cache=new Map<string,ReturnType<typeof loft>>()
 function piece(definition:ShellPart[]|ShellPart,count?:number,opacity?:number){
   const fixed=Array.isArray(definition)
   const parts=fixed?definition.filter(p=>!p.motion&&p.opacity===opacity):[{...definition,at:[definition.at[0],0,0] as ShellPart['at']}]
-  const key=JSON.stringify([fixed,parts.map(p=>[p.at,p.rotate,p.mirror,p.rings,p.sides,p.smoothSides,p.outline])])
+  const key=JSON.stringify([fixed,parts.map(p=>[p.at,p.rotate,p.mirror,p.rings,p.sides,p.smoothSides,p.outline,p.texture!==undefined])])
   let shared=cache.get(key)
   if(!shared){
     shared=loft(parts,fixed)
@@ -108,7 +151,7 @@ function piece(definition:ShellPart[]|ShellPart,count?:number,opacity?:number){
   shared.users++
   const retained=shared
   let current=retained.acquire()
-  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.46,
+  const material=new T.MeshStandardMaterial({vertexColors:true,map:parts[0]?.map??null,roughness:.46,
     ...(opacity!==undefined&&{transparent:true,opacity,depthWrite:false,roughness:.2,onBeforeCompile:shine})})
   const mesh=count!==undefined?new T.InstancedMesh(current.geometry,material,count):new T.Mesh(current.geometry,material)
   function repaint(palette:Paint['colors']){
@@ -163,7 +206,7 @@ function strideParts(parts:ShellPart[]){
   for(const part of parts){
     const motion=part.motion
     if(motion?.kind!=='stride')continue
-    const key=JSON.stringify([motion,part.opacity])
+    const key=JSON.stringify([motion,part.opacity,part.texture])
     let group=groups.get(key)
     if(!group)groups.set(key,group={motion,parts:[]})
     group.parts.push({...part,motion:undefined})
@@ -203,9 +246,11 @@ function strideParts(parts:ShellPart[]){
   return legs
 }
 
-export function buildShell(parts:ShellPart[]){
+export function buildShell(source:Part[],textures?:SkinTexture[]){
+  const maps=textures?.map(makeTexture)
+  const parts:ShellPart[]=maps?source.map(p=>p.texture===undefined?p:{...p,map:maps[p.texture]}):source
   let disposed=false
-  const fixed=piece(parts)
+  const fixed=piece(parts.filter(p=>p.texture===undefined))
   const moving=parts.flatMap(p=>p.motion&&p.motion.kind!=='hinge'&&p.motion.kind!=='stride'?[movingPart(p,p.motion)]:[])
   const legs=strideParts(parts)
   const animated=[...moving,...legs]
@@ -213,21 +258,28 @@ export function buildShell(parts:ShellPart[]){
   const pitch=Math.min(Infinity,...animated.map(m=>m.pitch??Infinity))
   for(const part of animated)fixed.mesh.add(part.mesh)
   for(const door of doors)fixed.mesh.add(door.root)
-  // See-through parts need a material of their own, one per opacity.
-  const glass=[...new Set(parts.flatMap(p=>!p.motion&&p.opacity!==undefined?[p.opacity]:[]))].map(opacity=>piece(parts,undefined,opacity))
-  for(const pane of glass)fixed.mesh.add(pane.mesh)
+  // Batch static parts sharing one texture and opacity.
+  const groups=new Map<string,ShellPart[]>()
+  for(const p of parts){
+    if(p.motion||(p.texture===undefined&&p.opacity===undefined))continue
+    const key=JSON.stringify([p.texture,p.opacity])
+    if(!groups.has(key))groups.set(key,[])
+    groups.get(key)!.push(p)
+  }
+  const surfaces=Array.from(groups.values(),group=>piece(group,undefined,group[0].opacity))
+  for(const surface of surfaces)fixed.mesh.add(surface.mesh)
   let previous=0,opened=0,strideBonus=0
   function open(amount:number){
     if(amount===opened)return
     opened=amount
     for(const door of doors)door.open(amount)
   }
-  return {parts,pitch,bounds:new T.Box3().setFromObject(fixed.mesh),mesh:fixed.mesh,
-    deform(loss:number,fold:number){for(const part of [fixed,...glass])part.deform(loss,fold)},
+  return {parts:source,textures,pitch,bounds:new T.Box3().setFromObject(fixed.mesh),mesh:fixed.mesh,
+    deform(loss:number,fold:number){for(const part of [fixed,...surfaces])part.deform(loss,fold)},
     repaint(colors:Paint['colors']){
       if(disposed)return
       fixed.repaint(colors)
-      for(const part of [...animated,...doors,...glass])part.repaint(colors)
+      for(const part of [...animated,...doors,...surfaces])part.repaint(colors)
     },
     get strideBonus(){return strideBonus},
     roll(distance:number,dash=0,reset=false){
@@ -250,6 +302,7 @@ export function buildShell(parts:ShellPart[]){
       if(disposed)return
       disposed=true
       fixed.dispose()
-      for(const part of [...animated,...doors,...glass])part.dispose()
+      maps?.forEach(map=>map.dispose())
+      for(const part of [...animated,...doors,...surfaces])part.dispose()
     }}
 }
