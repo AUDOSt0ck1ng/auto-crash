@@ -20,7 +20,10 @@ export type Template={readonly body:Body,readonly paintable:readonly Zone[],read
 export type Stride={kind:'stride',pivot:[number,number,number],angle:number,lift:number,strideLength:number,phase:number,fast?:boolean}
 export type Footprint={kind:'bird'|'rex',scale:number,color:string,fade:number}
 export type SkinTexture={width:number,height:number,palette:string[],pixels:string}
+// Each leak pose transforms the whole group around the vehicle origin.
+export type LeakPose=[dy:number,dz:number,width:number,height:number]
 export type ShellPart={
+  leak?:'fixed'|(LeakPose|null)[]
   texture?:number
   sides?:number
   smoothSides?:number

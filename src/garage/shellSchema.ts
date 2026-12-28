@@ -1,7 +1,7 @@
 import type {Skin,ShellPart} from './looks.ts'
 
 export type ShellReference={ref:string}&Partial<Pick<ShellPart,'at'|'rotate'|'mirror'>>
-type CustomPart=Pick<ShellPart,'at'|'rotate'|'mirror'|'rings'|'sides'|'opacity'|'texture'>&{
+type CustomPart=Pick<ShellPart,'at'|'rotate'|'mirror'|'rings'|'sides'|'opacity'|'texture'|'leak'>&{
   partId?:string
   motion?:Exclude<ShellPart['motion'],{kind:'couplingRod'}>
 }
@@ -37,6 +37,12 @@ export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']
       if(!Array.isArray(ring)||ring.length!==5||!ring.slice(0,4).every(bounded)||
         ring[2]<0||ring[3]<0||![...zones,'black','white'].includes(ring[4]))throw Error('模型截面格式錯誤')
     }
+    const {leak}=part
+    if(leak!==undefined){
+      const pose=(v:unknown)=>v===null||Array.isArray(v)&&v.length===4&&v.every(bounded)&&v[2]>0&&v[3]>0
+      if(body!=='duck'||leak!=='fixed'&&(!Array.isArray(leak)||leak.length!==5||!leak.every(pose)))
+        throw Error('模型漏氣階段無效')
+    }
     let motion:ShellPart['motion']
     if(part.motion!==undefined){
       const {kind,radius,halfLength,count,pivot,axis,angle}=part.motion??{}
@@ -59,7 +65,7 @@ export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']
         motion={kind,radius,halfLength,count}
       }else throw Error('模型動作無效')
     }
-    const parsed:ShellPart={...(texture!==undefined&&{texture}),at:[...at],rotate:[...rotate],mirror,
+    const parsed:ShellPart={...(leak!==undefined&&{leak:structuredClone(leak)}),...(texture!==undefined&&{texture}),at:[...at],rotate:[...rotate],mirror,
       rings:rings.map((ring:ShellPart['rings'][number])=>[...ring]),
       ...(motion?{motion}:{}),...(sides===undefined?{}:{sides}),...(opacity===undefined?{}:{opacity})}
     if(partId!==undefined)parts.set(partId,parsed)
