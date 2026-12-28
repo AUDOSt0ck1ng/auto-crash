@@ -105,3 +105,33 @@ test('a failed load is retryable',async()=>{
   assert.equal(await asset.load(),'ready')
   assert.equal(asset.current,'ready')
 })
+
+test('an embedded duck loads alongside its shell, leaks and resets on switching skins',async t=>{
+  const template=new T.Group()
+  template.name='duck'
+  template.add(new T.Mesh(new T.BoxGeometry(),new T.MeshLambertMaterial({name:'Body'})))
+  const asset=sharedAsset(async()=>template)
+  t.mock.method(duckAsset,'load',asset.load)
+  t.mock.getter(duckAsset,'current',()=>asset.current)
+  const factory=bodyFactory(red.body,0,0,()=>assert.fail()),duck=factory.select('duck')
+  const parts=[{at:[0,1,0],rotate:[0,0,0],mirror:false,leak:'fixed',
+    rings:[[-1,0,0,0,'body'],[0,0,1,1,'body'],[1,0,0,0,'body']]}]
+  const full={at:[0,.5,0],rotate:[0,0,0],scale:[.7,.7,.6]}
+  const empty={at:[0,1,0],rotate:[-.2,0,0],scale:[.7,.7,.4]}
+  visualSlot()(duck,parts,red,undefined,{full,empty})
+  const shell=duck.root.children[0].children[0]
+  await asset.load()
+  const bird=duck.root.getObjectByName('duck')
+  assert.equal(shell.parent,bird.parent)
+  assert.deepEqual(bird.scale.toArray(),full.scale)
+  duck.update({size:.4,leakTick:0,gust:0,v:0,acceleration:0,vx:0},10000,0,0,0)
+  assert.equal(bird.rotation.x,-.2)
+  assert.deepEqual(bird.position.toArray(),empty.at)
+  duck.dress(parts,blue)
+  assert.equal(bird.visible,false)
+  duck.dress(undefined,red)
+  assert.equal(bird.visible,true)
+  assert.deepEqual(bird.scale.toArray(),[1,1,1])
+  assert.equal(bird.rotation.x,0)
+  factory.dispose()
+})

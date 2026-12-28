@@ -1,6 +1,6 @@
 import {readSeat} from './riders.ts'
 import type {Paint} from './paint.ts'
-import {starterId,modelLooks,skins,findSkin,problems,type Skin,type SkinTexture} from './looks.ts'
+import {starterId,modelLooks,skins,findSkin,problems,type Skin,type SkinTexture,type ShellPart,type StockDuck} from './looks.ts'
 import {parseShell} from './shellSchema.ts'
 
 import {loadSkins,writeSkin} from './skinStorage.ts'
@@ -62,6 +62,21 @@ function readEffects({dashEffect,warpEffect,smoke}:Skin):Pick<Skin,'dashEffect'|
   for(const effect of [dashEffect,warpEffect])if(effect!==undefined&&effect!=='charge')throw Error('技能特效無效')
   return {...(dashEffect&&{dashEffect}),...(warpEffect&&{warpEffect}),...readSmoke(smoke)}
 }
+function readStockDuck({stockDuck,body,shell,paintable}:Skin):Pick<Skin,'stockDuck'>{
+  if(stockDuck===undefined)return {}
+  if(body!=='duck'||!shell||!paintable.includes('bill')||paintable.includes('beak'))
+    throw Error('原版鴨需要橡皮鴨外殼與鴨嘴色區')
+  function vector(value:unknown,min=-4):ShellPart['at']{
+    if(!Array.isArray(value)||value.length!==3||!value.every(n=>Number.isFinite(n)&&n>=min&&n<=4))
+      throw Error('原版鴨姿勢無效')
+    return [value[0],value[1],value[2]]
+  }
+  function pose(value:StockDuck['full']){
+    return {at:vector(value?.at),rotate:vector(value?.rotate),scale:vector(value?.scale,.01)}
+  }
+  return {stockDuck:{full:pose(stockDuck?.full),empty:pose(stockDuck?.empty)}}
+}
+
 export function parseSkinCard(raw:unknown):SkinCard{
   const ref=skinRef(raw)
   const {version,description='',body,paintable,defaults}=raw as SkinCard
@@ -77,7 +92,7 @@ export function parseSkinCard(raw:unknown):SkinCard{
   const textures=readTextures((raw as SkinCard).textures)
   const parts=shell===undefined?undefined:parseShell(shell,zones,body,textures?.length)
   if(textures?.some((_,i)=>!parts?.some(p=>p.texture===i)))throw Error('貼圖缺少對應部件')
-  const card:SkinCard={...ref,version,...readSeat((raw as SkinCard).rider),...readEffects(raw as SkinCard),description:description.trim(),body,paintable:[...zones],defaults:{...defaults},
+  const card:SkinCard={...ref,version,...readStockDuck(raw as SkinCard),...readSeat((raw as SkinCard).rider),...readEffects(raw as SkinCard),description:description.trim(),body,paintable:[...zones],defaults:{...defaults},
     ...(textures&&{textures}),...(parts&&{shell:parts}),...readFootprint((raw as SkinCard).footprint,parts)}
   const issue=problems([card])[0]
   if(issue)throw Error(issue)
@@ -92,7 +107,7 @@ export async function saveVariant(paint:Paint,name:string,id='local-'+crypto.ran
   const base=findSkin(paint.skin??starterId(paint.model))
   const look=base??modelLooks[paint.model]
   const card=parseSkinCard({id,name,version:1,revision:1,model:paint.model,body:look.body,
-    paintable:look.paintable,defaults:paint.colors,textures:base?.textures,shell:base?.shell,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,footprint:base?.footprint,smoke:base?.smoke,rider:seat===undefined?base?.rider:seat??undefined})
+    paintable:look.paintable,defaults:paint.colors,textures:base?.textures,shell:base?.shell,stockDuck:base?.stockDuck,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,footprint:base?.footprint,smoke:base?.smoke,rider:seat===undefined?base?.rider:seat??undefined})
   await installSkin(card)
   return card
 }
@@ -108,7 +123,7 @@ export async function asLook(paint:Paint,name:string){
   const id='legacy-'+paint.model+'-'+hash.toString(36)
   const existing=installed(id)
   if(existing&&(existing.model!==paint.model||existing.shell!==look.shell&&JSON.stringify(existing.shell)!==JSON.stringify(look.shell)||
-    JSON.stringify(existing.textures)!==JSON.stringify(look.textures)||JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||JSON.stringify(existing.footprint)!==JSON.stringify(look.footprint)||JSON.stringify(existing.smoke)!==JSON.stringify(look.smoke)||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
+    JSON.stringify(existing.stockDuck)!==JSON.stringify(look.stockDuck)||JSON.stringify(existing.textures)!==JSON.stringify(look.textures)||JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||JSON.stringify(existing.footprint)!==JSON.stringify(look.footprint)||JSON.stringify(existing.smoke)!==JSON.stringify(look.smoke)||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
     return {...paint,skin:(await saveVariant(paint,name.slice(0,40))).id}
   }
   if(!existing)await saveVariant(paint,name.slice(0,40),id)

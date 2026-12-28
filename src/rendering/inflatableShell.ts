@@ -146,7 +146,9 @@ function piece(definition:ShellPart[]|ShellPart,count?:number,opacity?:number){
   const key=JSON.stringify([fixed,parts.map(p=>[p.at,p.rotate,p.mirror,p.rings,p.sides,p.smoothSides,p.outline,p.texture!==undefined])])
   let shared=cache.get(key)
   if(!shared){
-    shared=loft(parts,fixed)
+    // Empty morph targets turn an empty Three.js bounding box into infinite
+    // extents, invalidating the hangar camera when it measures a roll.
+    shared=loft(parts,fixed&&parts.length>0)
     cache.set(key,shared)
   }
   shared.users++
@@ -162,8 +164,10 @@ function piece(definition:ShellPart[]|ShellPart,count?:number,opacity?:number){
     current=next
   }
   function deform(loss:number,fold:number){
-    mesh.morphTargetInfluences![0]=loss
-    mesh.morphTargetInfluences![1]=fold
+    const weights=mesh.morphTargetInfluences
+    if(!weights)return
+    weights[0]=loss
+    weights[1]=fold
   }
   return {key,mesh,repaint,deform,dispose(){
     current.release()
@@ -247,11 +251,31 @@ function strideParts(parts:ShellPart[]){
   return legs
 }
 
+function leakSurface(group:ShellPart[]){
+  const {opacity,leak}=group[0]
+  const surface=piece(group,undefined,opacity)
+  if(!leak)return {...surface,dynamic:false}
+  const {mesh}=surface
+  function deform(loss:number){
+    if(!Array.isArray(leak))return
+    const stage=T.MathUtils.clamp(loss*4,0,4)
+    mesh.visible=!!leak[Math.round(stage)]
+    if(!mesh.visible)return
+    // Hold the last visible pose across a visibility boundary.
+    const i=Math.floor(stage),a=leak[i]??leak[i+1]!,b=leak[i+1]??a
+    const value=(axis:number)=>T.MathUtils.lerp(a[axis],b[axis],stage-i)
+    mesh.position.set(0,value(0),value(1))
+    mesh.scale.set(value(2),value(3),value(2))
+  }
+  deform(0)
+  return {...surface,deform,dynamic:Array.isArray(leak)}
+}
+
 export function buildShell(source:Part[],textures?:SkinTexture[]){
   const maps=textures?.map(makeTexture)
   const parts:ShellPart[]=maps?source.map(p=>p.texture===undefined?p:{...p,map:maps[p.texture]}):source
   let disposed=false
-  const fixed=piece(parts.filter(p=>p.texture===undefined))
+  const fixed=piece(parts.filter(p=>p.texture===undefined&&!p.leak))
   const moving=parts.flatMap(p=>p.motion&&p.motion.kind!=='hinge'&&p.motion.kind!=='stride'?[movingPart(p,p.motion)]:[])
   const legs=strideParts(parts)
   const animated=[...moving,...legs]
@@ -262,16 +286,17 @@ export function buildShell(source:Part[],textures?:SkinTexture[]){
   // Batch static parts sharing one texture and opacity.
   const groups=new Map<string,ShellPart[]>()
   for(const p of parts){
-    if(p.motion||(p.texture===undefined&&p.opacity===undefined))continue
-    const key=JSON.stringify([p.texture,p.opacity])
+    if(p.motion||(!p.leak&&p.texture===undefined&&p.opacity===undefined))continue
+    const key=JSON.stringify([p.texture,p.opacity,p.leak])
     if(!groups.has(key))groups.set(key,[])
     groups.get(key)!.push(p)
   }
-  const surfaces=Array.from(groups.values(),group=>piece(group,undefined,group[0].opacity))
+  const surfaces=Array.from(groups.values(),leakSurface)
   for(const surface of surfaces)fixed.mesh.add(surface.mesh)
-  const opaque=[fixed,...surfaces].filter(p=>!p.mesh.material.transparent)
+  const dynamic=surfaces.filter(p=>p.dynamic)
+  const opaque=[fixed,...surfaces.filter(p=>!p.dynamic)].filter(p=>!p.mesh.material.transparent)
   const releaseOcclusion=shellOcclusion(opaque.map(p=>p.key).join('|'),opaque.map(p=>p.mesh),
-    animated.map(p=>p.mesh).filter(m=>!m.material.transparent&&!(m instanceof T.InstancedMesh)))
+    [...animated,...dynamic].map(p=>p.mesh).filter(m=>!m.material.transparent&&!(m instanceof T.InstancedMesh)))
   let previous=0,opened=0,strideBonus=0
   function open(amount:number){
     if(amount===opened)return

@@ -20,7 +20,10 @@ export type Template={readonly body:Body,readonly paintable:readonly Zone[],read
 export type Stride={kind:'stride',pivot:[number,number,number],angle:number,lift:number,strideLength:number,phase:number,fast?:boolean}
 export type Footprint={kind:'bird'|'rex',scale:number,color:string,fade:number}
 export type SkinTexture={width:number,height:number,palette:string[],pixels:string}
+// Each leak pose transforms the whole group around the vehicle origin.
+export type LeakPose=[dy:number,dz:number,width:number,height:number]
 export type ShellPart={
+  leak?:'fixed'|(LeakPose|null)[]
   texture?:number
   sides?:number
   smoothSides?:number
@@ -36,7 +39,10 @@ export type ShellPart={
 }
 // Smoke that trails from a pipe while the car moves. A mirrored one has a second pipe across the middle.
 export type Smoke={position:[number,number,number],mirror?:boolean,scale?:number}
+type DuckPose={at:ShellPart['at'],rotate:ShellPart['rotate'],scale:ShellPart['at']}
+export type StockDuck={full:DuckPose,empty:DuckPose}
 export type Skin=Template & {
+  readonly stockDuck?:StockDuck
   readonly rider?:import('./riders.ts').Seat
   readonly textures?:SkinTexture[]
   readonly shell?:ShellPart[]

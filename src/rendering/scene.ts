@@ -309,9 +309,9 @@ function createCar(color:string,id:number){
   let visual:VehicleVisual
   const mount=visualSlot()
   let dressed:Body|undefined,shadowParts:ShellPart[]|undefined
-  function dressBody(model:Body,parts:ShellPart[]|undefined,palette:Paint['colors'],textures?:Skin['textures']){
+  function dressBody(model:Body,parts:ShellPart[]|undefined,palette:Paint['colors'],textures?:Skin['textures'],stockDuck?:Skin['stockDuck']){
     visual=factory.select(model,parts)
-    const bounds=mount(visual,parts,palette,textures)
+    const bounds=mount(visual,parts,palette,textures,stockDuck)
     dressed=model
     shadowParts=parts
     if(visual.root&&visual.root.parent!==body)body.add(visual.root)
@@ -367,7 +367,7 @@ function wear(car:Car,{model:kind,skin,rider,seat:own,passengers=[],colors:palet
   const cardOf=(rider?:Rider)=>rider&&(animals?animals.find(a=>riderOf(a)===rider):findAnimal(rider))
   car.rider.set([{rider,seat:first},...passengers].map(member=>({...member,animal:cardOf(member.rider)})))
   const shell=look?.shell??bodyShell[model]
-  const bounds=car.dressBody(model,shell,palette,look?.textures)
+  const bounds=car.dressBody(model,shell,palette,look?.textures,look?.stockDuck)
   car.dash.fit(bounds,vehicleDynamics[model].tracks.length===1)
   car.charge.fit(look?.dashEffect==='charge',look?.warpEffect==='charge',bounds)
   car.smoke.fit(look?.smoke)
@@ -585,7 +585,7 @@ export function renderShowCar(yaw:number,zoom:number,move:'still'|'drive'|'roll'
 export async function prepareThumbnail(paint:Paint){
   const model=template(paint.model,paint.skin).body
   const skin=paint.skin?findSkin(paint.skin):undefined
-  if(model==='duck'&&!(skin?.model===paint.model&&skin.shell))await duckAsset.load()
+  if(model==='duck'&&!(skin?.model===paint.model&&skin.shell&&!skin.stockDuck))await duckAsset.load()
 }
 export function lookThumbnail(paint:Paint,restore:Paint,size=512,quality=.82){
   try{
