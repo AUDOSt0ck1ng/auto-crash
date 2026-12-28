@@ -270,9 +270,9 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
   // Bathing beach: parasols, towels and bathers on the dry sand.
   // The outline runs westward along the south shore, so the land is on its right.
   for(let i=1,n=0;i<beach.length;i++){
-    const [a,b]=beach[i-1],[c,d]=beach[i],l=Math.hypot(c-a,d-b),count=Math.ceil(l/7)
+    const [a,b]=beach[i-1],[c,d]=beach[i],l=Math.hypot(c-a,d-b),count=Math.ceil(l/4.5)
     for(let k=0;k<count&&l>.01;k++,n++){
-      const t=(k+.5)/count,back=9+8*noise(n+12)
+      const t=(k+.5)/count,back=12+28*noise(n+12)
       const z=a+(c-a)*t+back*(d-b)/l*-1,y=b+(d-b)*t+back*(c-a)/l
       if(!offRoad(z,y,2)||z>1280&&z<1382&&y<382||z<906||noise(n+80)<.25)continue
       parasol(z,y,[red,blue,0xf0a030,0x2f9e79,0xd86a8a][n%5])
@@ -281,13 +281,13 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
     }
   }
   // Lifeguard chair and a net for beach volleyball.
-  const guard=frame(1262,379,south,0)
+  const guard=frame(1262,400,south,0)
   for(const a of [-1,1])for(const o of [-1,1])guard.at(white,a,o,1.7,.2,3.4,.2)
   guard.at(white,0,0,3.5,2.6,.25,2.6)
   guard.at(red,0,0,5.6,3.2,.25,3.2)
   for(const a of [-1.2,1.2])guard.at(white,a,-1.2,4.5,.15,2.2,.15)
-  for(const z of [1226,1236])block(timber,z,1.6,-383,.2,3.2,.2)
-  block(white,1231,2.5,-383,10,1.1,.06)
+  for(const z of [1226,1236])block(timber,z,1.6,-396,.2,3.2,.2)
+  block(white,1231,2.5,-396,10,1.1,.06)
   boards.sign('海水浴場','#1f5f8a',-368,4.6,1246,1.8,north)
   for(const dz of [-3,3])block(timber,1246+dz,2.1,-368,.3,4.2,.3)
 

@@ -5,7 +5,7 @@ import {noise} from './town'
 import {paintEastTown} from './eastTown'
 
 // Painted ground, water and hills. Coordinates are [z, y] metres with y pointing south, as on the plan.
-export const area={left:900,right:1700,top:-190,bottom:590}
+export const area={left:900,right:1700,top:-190,bottom:620}
 const width=area.right-area.left,depth=area.bottom-area.top
 
 function shorePath(){
@@ -34,7 +34,8 @@ function shorePath(){
   p.bezierCurveTo(1540,240,1539,250,1538,258)
   return p
 }
-function beachPath(){
+// The middle of the dry sand. The water's edge lies further out.
+function sandPath(){
   const p=new T.Path()
   p.moveTo(1538,258)
   p.bezierCurveTo(1530,310,1492,366,1420,380)
@@ -44,8 +45,17 @@ function beachPath(){
   p.bezierCurveTo(1020,528,960,524,840,532)
   return p
 }
+function beachPath(){
+  const p=new T.Path()
+  p.moveTo(1538,258)
+  p.bezierCurveTo(1554,334,1512,390,1428,406)
+  p.bezierCurveTo(1350,420,1290,412,1220,420)
+  p.bezierCurveTo(1172,426,1152,528,1092,542)
+  p.bezierCurveTo(1024,556,960,552,840,560)
+  return p
+}
 const list=(path:T.Path)=>path.getPoints(24).map(p=>[p.x,p.y] as const)
-export const rocky=list(shorePath()),beach=list(beachPath())
+export const rocky=list(shorePath()),beach=list(beachPath()),sand=list(sandPath())
 const sea=[...rocky,...beach,[840,area.bottom],[area.right,area.bottom],[area.right,area.top],[840,area.top]] as const
 
 function inside(outline:readonly (readonly [number,number])[],z:number,y:number){
@@ -131,9 +141,13 @@ function paint(c:CanvasRenderingContext2D){
   for(let z=1138;z<=1208;z+=23)c.quadraticCurveTo(z-12,z%2?172:200,z,186)
   c.stroke()
   // Dry sand, then wet sand at the water's edge.
-  for(const [w,color] of [[44,'#ead9a4'],[14,'#d6bf87']] as const){
+  c.fillStyle='#ead9a4'
+  c.beginPath()
+  trace(c,[...sand,...[...beach].reverse()])
+  c.fill()
+  for(const [line,w,color] of [[sand,44,'#ead9a4'],[beach,18,'#d6bf87']] as const){
     c.beginPath()
-    trace(c,beach)
+    trace(c,line)
     c.lineWidth=w
     c.strokeStyle=color
     c.stroke()
@@ -225,10 +239,10 @@ function buildHills(){
 
 export function buildGround(){
   const canvas=document.createElement('canvas')
-  canvas.width=4096
-  canvas.height=Math.round(4096*depth/width)
+  canvas.width=4000 // Keeps the height under 4096 as well.
+  canvas.height=Math.round(4000*depth/width)
   const c=canvas.getContext('2d')!
-  c.scale(4096/width,4096/width)
+  c.scale(4000/width,4000/width)
   c.translate(-area.left,-area.top)
   paint(c)
   const map=new T.CanvasTexture(canvas)
