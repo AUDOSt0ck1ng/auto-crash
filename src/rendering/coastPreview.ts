@@ -17,8 +17,8 @@ const camera=new T.PerspectiveCamera(38,1,2,2600)
 const controls=new OrbitControls(camera,renderer.domElement)
 controls.maxPolarAngle=1.45
 const sun=new T.DirectionalLight(0xfff4dd,2)
-sun.position.set(-315,300,1520)
-sun.target.position.set(-150,0,1300)
+sun.position.set(-360,300,1520)
+sun.target.position.set(-195,0,1300)
 sun.castShadow=true
 sun.shadow.mapSize.set(4096,4096)
 Object.assign(sun.shadow.camera,{left:-420,right:420,top:420,bottom:-420,far:1000})
@@ -32,7 +32,7 @@ let view=0,paused=false
 
 // Where each view looks, how far away it stands and from which side: [z, x, height, distance, bearing, pitch].
 const views=[
-  [1300,-150,0,1090,-90,60],[1320,60,2,190,52,30],[1505,-172,12,270,22,20],[1500,85,12,230,40,20],
+  [1300,-195,0,1190,-90,60],[1320,60,2,190,52,30],[1505,-172,12,270,22,20],[1500,85,12,230,40,20],
   [1470,-290,2,290,-40,28],[1331,-352,2,170,-62,28],[0,0,0,0,0,0],[1335,-60,2,270,-70,38],[958,-160,3,200,205,30]
 ]
 function focus(index:number){

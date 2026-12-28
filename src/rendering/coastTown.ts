@@ -274,7 +274,7 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
     for(let k=0;k<count&&l>.01;k++,n++){
       const t=(k+.5)/count,back=9+8*noise(n+12)
       const z=a+(c-a)*t+back*(d-b)/l*-1,y=b+(d-b)*t+back*(c-a)/l
-      if(!offRoad(z,y,2)||z>1280&&z<1382&&y<382||y>494||noise(n+80)<.25)continue
+      if(!offRoad(z,y,2)||z>1280&&z<1382&&y<382||z<906||noise(n+80)<.25)continue
       parasol(z,y,[red,blue,0xf0a030,0x2f9e79,0xd86a8a][n%5])
       block([red,blue,0xf0c04a,0x2f9e79,white][n%5],z+1.8,.12,-y,1.1,.08,2.4,0,noise(n+4)*3)
       if(noise(n+30)>.35)person(z-2,y+1.4,noise(n+6)*6)

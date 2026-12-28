@@ -5,7 +5,7 @@ import {noise} from './town'
 import {paintEastTown} from './eastTown'
 
 // Painted ground, water and hills. Coordinates are [z, y] metres with y pointing south, as on the plan.
-export const area={left:900,right:1700,top:-190,bottom:500}
+export const area={left:900,right:1700,top:-190,bottom:590}
 const width=area.right-area.left,depth=area.bottom-area.top
 
 function shorePath(){
@@ -39,12 +39,14 @@ function beachPath(){
   p.moveTo(1538,258)
   p.bezierCurveTo(1530,310,1492,366,1420,380)
   p.bezierCurveTo(1350,392,1290,384,1220,392)
-  p.bezierCurveTo(1150,400,1120,440,1100,area.bottom)
+  // It swings round the last blocks, then runs on west past the south edge of district C's map.
+  p.bezierCurveTo(1160,398,1140,500,1085,514)
+  p.bezierCurveTo(1020,528,960,524,840,532)
   return p
 }
 const list=(path:T.Path)=>path.getPoints(24).map(p=>[p.x,p.y] as const)
 export const rocky=list(shorePath()),beach=list(beachPath())
-const sea=[...rocky,...beach,[area.right,area.bottom],[area.right,area.top],[840,area.top]] as const
+const sea=[...rocky,...beach,[840,area.bottom],[area.right,area.bottom],[area.right,area.top],[840,area.top]] as const
 
 function inside(outline:readonly (readonly [number,number])[],z:number,y:number){
   let hit=false
