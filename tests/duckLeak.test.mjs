@@ -49,3 +49,19 @@ test('stock duck poses survive import and require a duck shell with valid transf
     assert.throws(()=>parseSkinCard({...card,stockDuck:bad}),/原版鴨/)
   assert.throws(()=>parseSkinCard({...card,model:'jeep',body:'jeep'}),/原版鴨/)
 })
+
+test('a shell made entirely of leak groups has finite bounds during the hangar roll',()=>{
+  const shell=buildShell([...parse('fixed'),...parse(poses)])
+  try{
+    for(const loss of [0,.5,1]){
+      shell.repaint({body:'#ffcc00'})
+      shell.deform(loss,0)
+      shell.mesh.rotation.y=.7
+      const bounds=shell.bounds.clone().setFromObject(shell.mesh)
+      for(const box of [shell.bounds,bounds]){
+        assert.ok([...box.min,...box.max].every(Number.isFinite))
+        assert.ok(box.max.x>box.min.x)
+      }
+    }
+  }finally{shell.dispose()}
+})

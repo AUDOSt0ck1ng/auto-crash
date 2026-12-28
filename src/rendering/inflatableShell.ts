@@ -146,7 +146,9 @@ function piece(definition:ShellPart[]|ShellPart,count?:number,opacity?:number){
   const key=JSON.stringify([fixed,parts.map(p=>[p.at,p.rotate,p.mirror,p.rings,p.sides,p.smoothSides,p.outline,p.texture!==undefined])])
   let shared=cache.get(key)
   if(!shared){
-    shared=loft(parts,fixed)
+    // Empty morph targets turn an empty Three.js bounding box into infinite
+    // extents, invalidating the hangar camera when it measures a roll.
+    shared=loft(parts,fixed&&parts.length>0)
     cache.set(key,shared)
   }
   shared.users++
@@ -162,8 +164,10 @@ function piece(definition:ShellPart[]|ShellPart,count?:number,opacity?:number){
     current=next
   }
   function deform(loss:number,fold:number){
-    mesh.morphTargetInfluences![0]=loss
-    mesh.morphTargetInfluences![1]=fold
+    const weights=mesh.morphTargetInfluences
+    if(!weights)return
+    weights[0]=loss
+    weights[1]=fold
   }
   return {key,mesh,repaint,deform,dispose(){
     current.release()
