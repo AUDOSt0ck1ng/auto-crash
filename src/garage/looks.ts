@@ -39,7 +39,10 @@ export type ShellPart={
 }
 // Smoke that trails from a pipe while the car moves. A mirrored one has a second pipe across the middle.
 export type Smoke={position:[number,number,number],mirror?:boolean,scale?:number}
+type DuckPose={at:ShellPart['at'],rotate:ShellPart['rotate'],scale:ShellPart['at']}
+export type StockDuck={full:DuckPose,empty:DuckPose}
 export type Skin=Template & {
+  readonly stockDuck?:StockDuck
   readonly rider?:import('./riders.ts').Seat
   readonly textures?:SkinTexture[]
   readonly shell?:ShellPart[]

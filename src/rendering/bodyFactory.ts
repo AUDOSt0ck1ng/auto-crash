@@ -9,7 +9,7 @@ import {paintedBody,sharedAsset,type BodySource,type VehicleVisual} from './vehi
 import {box,dark,type Color} from './primitives'
 import {carShell} from './carShell'
 import {underside} from './underside'
-import {bodyShell,growthShell,type Body,type SkinTexture,type ShellPart} from '../garage/looks'
+import {bodyShell,growthShell,type Body,type SkinTexture,type StockDuck,type ShellPart} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 import {hz,type Race} from '../game/race'
 
@@ -39,6 +39,7 @@ function duckBody(accent:Color,height:number):VehicleVisual{
   base.add(pivot)
   const shapes:T.Mesh[]=[]
   let body:T.Group|undefined
+  let stockDuck:StockDuck|undefined
   let selected:Paint['colors']|undefined
   function install(duckTemplate:T.Group){
     body=duckTemplate.clone()
@@ -52,28 +53,30 @@ function duckBody(accent:Color,height:number):VehicleVisual{
   }
   let shell:ReturnType<typeof buildShell>|undefined
   function undress(){
+    stockDuck=undefined
     selected=undefined
     if(!shell)return
     pivot.remove(shell.mesh)
     shell.dispose()
     shell=undefined
   }
-  function dress(parts:ShellPart[]|undefined,palette:Paint['colors'],textures?:SkinTexture[]){
+  function dress(parts:ShellPart[]|undefined,palette:Paint['colors'],textures?:SkinTexture[],duck?:StockDuck){
     if(shell?.parts!==parts||shell?.textures!==textures){
       undress()
       shell=parts?buildShell(parts,textures):undefined
       if(shell)pivot.add(shell.mesh)
     }
     selected=palette
-    if(!shell&&!body){
+    stockDuck=duck
+    if((!shell||stockDuck)&&!body){
       if(duckAsset.current)install(duckAsset.current)
       else duckAsset.load().then(()=>{
-        if(selected&&!shell&&!body)dress(undefined,selected)
+        if(selected&&(!shell||stockDuck)&&!body)dress(shell?.parts,selected,shell?.textures,stockDuck)
       }).catch(error=>console.error('Duck model unavailable',error))
     }
-    if(body)body.visible=!shell
+    if(body)body.visible=!shell||!!stockDuck
     if(shell)shell.repaint(palette)
-    else body?.traverse(node=>{if(node instanceof T.Mesh)paintBird(node,palette)})
+    if(body?.visible)body.traverse(node=>{if(node instanceof T.Mesh)paintBird(node,palette)})
     pivot.rotation.z=pivot.position.x=0
     fold=lean=0
     animate(0,0,false,0,0,0,0,0)
@@ -83,7 +86,7 @@ function duckBody(accent:Color,height:number):VehicleVisual{
   for(const s of [-1,1])box(base,0xff3349,s*.59,.63,-1.29,.36,.15,.1,.04)
   box(base,accent,0,.6,-1.31,.58,.1,.07,.03)
   let fold=0,lean=0
-  return {root:base,dress,undress,update,get pending(){return !shell&&!body},dispose(){
+  return {root:base,dress,undress,update,get pending(){return (!shell||!!stockDuck)&&!body},dispose(){
     // The template owns GLB geometry. Each instance owns materials and bird variants.
     body?.removeFromParent()
     body?.traverse(node=>{
@@ -108,7 +111,19 @@ function duckBody(accent:Color,height:number):VehicleVisual{
     lean=loss===0?0:T.MathUtils.damp(lean,turn*flutter,8,dt)
     pivot.rotation.z=wobble+.045*flutter*Math.sin(14*time)+lean*.10
     pivot.position.x=.72*Math.sin(pivot.rotation.z)
-    if(shell)return shell.deform(loss,fold+.08*flutter*Math.sin(19*time))
+    shell?.deform(loss,fold+.08*flutter*Math.sin(19*time))
+    if(!body?.visible)return
+    if(stockDuck){
+      const {full,empty}=stockDuck
+      const mix=(key:keyof typeof full,i:number)=>T.MathUtils.lerp(full[key][i],empty[key][i],loss)
+      body.position.set(mix('at',0),mix('at',1),mix('at',2))
+      body.rotation.set(mix('rotate',0),mix('rotate',1),mix('rotate',2))
+      body.scale.set(mix('scale',0),mix('scale',1),mix('scale',2))
+    }else{
+      body.position.set(0,0,0)
+      body.rotation.set(0,0,0)
+      body.scale.setScalar(1)
+    }
     const stage=loss*4
     for(const mesh of shapes){
       const weights=mesh.morphTargetInfluences!,keys=mesh.morphTargetDictionary!

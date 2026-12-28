@@ -36,3 +36,16 @@ test('leak groups interpolate independently, hide and refill alongside legacy mo
   a.dispose()
   b.dispose()
 })
+
+test('stock duck poses survive import and require a duck shell with valid transforms',async()=>{
+  const {parseSkinCard}=await import('../src/garage/skinCard.ts')
+  const full={at:[0,.7,0],rotate:[0,0,0],scale:[.7,.7,.6]}
+  const stockDuck={full,empty:{...full,rotate:[-.2,0,0]}}
+  const card={version:1,revision:2,id:'soup',name:'Soup',body:'duck',model:'duck',shell:[part],
+    paintable:['body','rim','bill'],defaults:{body:'#ffcc00',rim:'#ffffff',bill:'#aa4411'},stockDuck}
+  const parsed=parseSkinCard(card)
+  assert.deepEqual(parseSkinCard(JSON.parse(JSON.stringify(parsed))).stockDuck,stockDuck)
+  for(const bad of [null,{full},{full,empty:{...full,scale:[1,0,1]}},{full,empty:{...full,at:[0,5,0]}}])
+    assert.throws(()=>parseSkinCard({...card,stockDuck:bad}),/原版鴨/)
+  assert.throws(()=>parseSkinCard({...card,model:'jeep',body:'jeep'}),/原版鴨/)
+})

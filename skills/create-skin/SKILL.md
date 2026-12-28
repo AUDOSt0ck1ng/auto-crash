@@ -104,3 +104,13 @@ node skills/create-skin/scripts/skin.mjs check example/agile/midnight-lime/midni
 ```
 
 每個姿勢為 [Y 位移, Z 位移, XZ 比例, Y 比例]。以車身原點為中心先縮放再平移，位移為 −4 到 4，比例大於 0 且不超過 4。相鄰姿勢線性插值，`null` 代表隱藏，顯隱在兩段中點切換。共用相同設定可讓多個部件一起動。不同表情可用互補的顯示階段切換。此欄位只改變外觀。
+
+### 在自訂外殼中保留原版橡皮鴨
+
+車款與車身皆為 duck 且有 shell 時，可在造型頂層加上以下設定。paintable 必須包含 body、rim、bill，不可有 beak。遊戲載入內建 duck.glb，保留漏氣和迎風動畫。
+
+```json
+{"stockDuck":{"full":{"at":[0,0.72,0],"rotate":[0,0,0],"scale":[0.68,0.68,0.61]},"empty":{"at":[0,0.87,-0.045],"rotate":[-0.15,0,0],"scale":[0.68,0.68,0.48]}}}
+```
+
+full 和 empty 分別為滿氣和完全漏氣的姿勢，依漏氣量線性插值。每個姿勢均需提供 XYZ 位移 at、弧度 rotate（各軸 −4 到 4）和比例 scale（各軸 0.01 到 4）。配件可用 leak 設定五段姿勢。確認滿氣與漏完時的正面、背面及配件位置。
