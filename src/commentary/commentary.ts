@@ -162,6 +162,37 @@ export function schedule(clips:Clip[],lateLimit=4):Slot[]{
   return slots
 }
 
+// A stretch in seconds from GO with no voice on air.
+export type Gap={from:number,to:number}
+// How long the caster may be quiet before it sounds as if they left.
+export const silence=5
+// Every stretch of `silence` seconds or more without a voice, from the first line (or GO) to the
+// last finish. Rounded inwards, so what fits the numbers fits the silence.
+export function silences(clips:Clip[],duration:number):Gap[]{
+  const slots=schedule(clips),gaps:Gap[]=[]
+  let quiet=Math.min(0,slots[0]?.start??0)
+  for(const {start,end} of [...slots.map(s=>({start:s.start,end:s.start+s.duration})),{start:duration,end:duration}]){
+    if(start-quiet>=silence)gaps.push({from:Math.ceil(round(quiet)*10)/10,to:Math.floor(round(start)*10)/10})
+    quiet=end
+  }
+  return gaps
+}
+export const gapAt=(gaps:Gap[],t:number)=>gaps.find(g=>t>=g.from && t<g.to)
+// The new clips that fit in the silences, one after another, moved earlier if they would run into
+// the next written line. One that starts outside them or cannot fit is left out.
+export function fillIn(clips:Clip[],gaps:Gap[]):Clip[]{
+  const placed:Clip[]=[],free=new Map<Gap,number>()
+  for(const clip of [...clips].sort((a,b)=>a.t-b.t)){
+    const gap=gapAt(gaps,clip.t)
+    if(!gap)continue
+    const t=Math.max(free.get(gap)??gap.from,Math.min(clip.t,gap.to-clip.duration))
+    if(t+clip.duration>gap.to)continue
+    placed.push({...clip,t})
+    free.set(gap,t+clip.duration)
+  }
+  return placed
+}
+
 // Seconds the cars wait on the grid before GO so the opening is heard: never under the 3 s countdown.
 export function lead(slots:Slot[]){
   return Math.max(3,-Math.min(0,...slots.map(s=>s.start)))

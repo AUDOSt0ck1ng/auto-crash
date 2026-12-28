@@ -18,6 +18,7 @@ import {fateBanner} from './fateText'
 import type {Recording} from '../recording/fields'
 import {playback} from '../recording/playback'
 import {prepareCast} from '../commentary/casterDialog'
+import {renderAd} from '../commentary/adBreak'
 import {raceHint} from '../ui/tour'
 import {phoneRaceHintText,raceHintText} from '../garage/tours'
 import {showGarage,switchModel,cruise,trackPreview} from '../garage/garage'
@@ -832,7 +833,7 @@ canvas.addEventListener('wheel',e=>{
 },{passive:false})
 let previous=0
 function frame(now:number){
-  if(renderEditor()){
+  if(renderEditor() || renderAd(now)){
     previous=now
     requestAnimationFrame(frame)
     return

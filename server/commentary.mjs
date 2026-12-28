@@ -6,7 +6,7 @@ import {spawn,spawnSync} from 'node:child_process'
 import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync,createReadStream,rmSync,renameSync,copyFileSync,statSync} from 'node:fs'
 import {dirname,isAbsolute,join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
-import {schedule,raceKey} from '../src/commentary/commentary.ts'
+import {schedule,silence,silences,gapAt,fillIn,raceKey} from '../src/commentary/commentary.ts'
 import {zip,unzip} from '../src/history/zip.ts'
 
 export const defaultFile='data/commentary.json'
@@ -84,10 +84,12 @@ export function extractLines(text){
 
 // t runs from -opening (the opening, before GO) to the last finish.
 export const opening=30
+// The screen counts down to GO by itself, and a voice never lands on it exactly.
+const isCountdown=text=>/^[^\p{L}\p{N}]*[3三][^\p{L}\p{N}]*[2二兩][^\p{L}\p{N}]*[1一][^\p{L}\p{N}]*((go|出發|起跑|開始)[^\p{L}\p{N}]*)?$/iu.test(text)
 export function cleanLines(lines,duration){
   return lines
     .map(({t,text})=>({t:Math.min(duration,Math.max(-opening,Number(t)||0)),text:String(text).trim().slice(0,60)}))
-    .filter(l=>l.text)
+    .filter(l=>l.text && !isCountdown(l.text))
     .sort((a,b)=>a.t-b.t)
 }
 
@@ -96,11 +98,12 @@ export function cleanLines(lines,duration){
 // template is a string or an array of lines; {{name}}, {{persona}}, {{gags}} (the host's gags, a
 // string or an array written one per line with a leading dash), {{duration}} (seconds from GO to the
 // last finish), {{opening}} (the most seconds of opening before GO, as negative t), {{maxChars}} (a
-// speech budget of 3 characters a second) and {{digest}} (the race as JSON) are filled in.
-export function renderPrompt(file,digest,host=file.host??{}){
+// speech budget of 3 characters a second), {{silence}} (the seconds of quiet that count as a
+// silence) and {{digest}} (the race as JSON) are filled in, and so is whatever extra holds.
+export function renderPrompt(file,digest,host=file.host??{},extra={}){
   const template=Array.isArray(file.template)?file.template.join('\n'):String(file.template??'')
   const gags=Array.isArray(host.gags)?host.gags.map(g=>'- '+g).join('\n'):String(host.gags??'')
-  const values={name:host.name??'',persona:host.persona??'',gags,duration:digest.duration,opening,maxChars:Math.floor(digest.duration*3),digest:JSON.stringify(digest)}
+  const values={name:host.name??'',persona:host.persona??'',gags,duration:digest.duration,opening,maxChars:Math.floor(digest.duration*3),silence,digest:JSON.stringify(digest),...extra}
   return template.replace(/\{\{(\w+)\}\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match)
 }
 
@@ -331,6 +334,15 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     if(!hasPrompt())throw Error('缺少提示詞檔：'+resolve(promptFile))
     return renderPrompt(JSON.parse(readFileSync(promptFile,'utf8')),digest,card)
   }
+  // The second question, asked when the voiced script leaves silences: `fill` in the prompt file, or
+  // the shipped one for a file from before there was any. Empty turns it off.
+  function fillText(digest,card,gaps,clips){
+    const own=JSON.parse(readFileSync(promptFile,'utf8')).fill
+    const template=own??(existsSync(promptTemplate)?JSON.parse(readFileSync(promptTemplate,'utf8')).fill:'')
+    if(!template?.length)return ''
+    return renderPrompt({template},digest,card,{gaps:JSON.stringify(gaps.map(g=>({...g,maxChars:Math.floor((g.to-g.from)*4)}))),
+      script:JSON.stringify(clips.map(({t,text})=>({t,text})))})
+  }
   const folder=key=>join(root,key)
   const scriptFile=key=>join(folder(key),'script.json')
   // Who called a cached race and with which voice; races called before cards say only the dub.
@@ -349,12 +361,13 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
   }
   // dir is where the race's files go: its cache folder, or a folder beside it while a redo runs.
   // card is the caster who calls the race, with the agent and voice written on it.
-  async function create(key,dir,digest,card){
+  // fill: whether the agent may be asked for more lines where the voiced script leaves silences.
+  async function create(key,dir,digest,card,fill=true){
     making.set(key,{phase:'script',dir})
-    try{return await make(key,dir,digest,card)}
+    try{return await make(key,dir,digest,card,fill)}
     finally{making.delete(key)}
   }
-  async function make(key,dir,digest,card){
+  async function make(key,dir,digest,card,fill){
     const {agent,dub,voice,simplify}=card
     const settings=config()
     const program=settings.agents[agent]
@@ -373,20 +386,42 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     // The script cost tokens: keep it, so a voice failure retries only the voice.
     const linesFile=join(dir,'lines.json')
     let lines
-    if(existsSync(linesFile))lines=JSON.parse(readFileSync(linesFile,'utf8'))
+    if(existsSync(linesFile))lines=JSON.parse(readFileSync(linesFile,'utf8')).filter(l=>!isCountdown(l.text))
     else{
       const first=await ask()
       try{lines=read(first)}catch{lines=read(await ask())}
       writeFileSync(linesFile,JSON.stringify(lines))
     }
-    const job={voice:windowsVoice,rate:settings.rate,options,lines}
-    const speak={command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(dir)]}
-    making.set(key,{phase:'voice',dir,total:lines.length})
     // Voicing takes as long as it takes (VoiceStudio is about 8 s a line): it is stopped only when
     // no new line has come for timeoutSec.
-    const out=await run(speak,JSON.stringify(job),{cwd:process.cwd(),timeoutSec:settings.timeoutSec,
-      progress:()=>{const now=progress(key);return now.phase==='voice'?now.done:0}})
-    const clips=JSON.parse(out.slice(out.indexOf('[')))
+    // English is lower case: voices spell capitals letter by letter, and the subtitle matches.
+    const speak=async(dir,written)=>{
+      const lines=written.map(l=>({...l,text:l.text.toLowerCase()}))
+      making.set(key,{phase:'voice',dir,total:lines.length})
+      const out=await run({command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(dir)]},
+        JSON.stringify({voice:windowsVoice,rate:settings.rate,options,lines}),{cwd:process.cwd(),timeoutSec:settings.timeoutSec,
+          progress:()=>{const now=progress(key);return now.phase==='voice'?now.done:0}})
+      return JSON.parse(out.slice(out.indexOf('[')))
+    }
+    let clips=await speak(dir,lines)
+    // Only the real clips tell how long the caster is quiet. Asked once; the commentary is whole
+    // without the answer, so a failure here only leaves the silences.
+    const gaps=fill?silences(clips,digest.duration):[]
+    const more=join(dir,'fill')
+    try{
+      const text=gaps.length?fillText(digest,card,gaps,clips):''
+      if(text){
+        making.set(key,{phase:'fill',dir})
+        // Clip names have two digits.
+        const wanted=cleanLines(extractLines(await run(program,text,agentRun)),digest.duration).filter(l=>gapAt(gaps,l.t)).slice(0,100-clips.length)
+        const added=wanted.length?fillIn(await speak(more,wanted),gaps):[]
+        const named=added.map((clip,i)=>({...clip,file:String(clips.length+i).padStart(2,'0')+'.mp3'}))
+        added.forEach((clip,i)=>renameSync(join(more,clip.file),join(dir,named[i].file)))
+        clips=[...clips,...named].sort((a,b)=>a.t-b.t)
+        writeFileSync(linesFile,JSON.stringify(clips.map(({t,text})=>({t,text}))))
+      }
+    }catch(error){console.warn('主播沒補上空檔：'+error.message)}
+    finally{rmSync(more,{recursive:true,force:true})}
     writeFileSync(join(dir,'dub.json'),JSON.stringify({dub,...record,caster:{id:card.id,name:card.name}}))
     writeFileSync(join(dir,'script.json'),JSON.stringify(clips))
     return clips
@@ -449,7 +484,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
       rmSync(temp,{recursive:true,force:true})
       mkdirSync(temp,{recursive:true})
       if(how==='voice')copyFileSync(lines,join(temp,'lines.json'))
-      const job=create(key,temp,digest,card).then(clips=>{
+      const job=create(key,temp,digest,card,how==='script').then(clips=>{
         rmSync(folder(key),{recursive:true,force:true})
         renameSync(temp,folder(key))
         return clips

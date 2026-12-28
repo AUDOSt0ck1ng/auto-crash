@@ -112,6 +112,7 @@
 #casterSettings .cardNote{display:block;margin-top:10px;color:var(--muted);font-size:12px;line-height:1.5}/* In the caster dialog the long tips wrap and open leftwards, so they stay inside it. */
 #casterSettings .helpHint::after{white-space:normal;width:max-content;max-width:16em;left:-8px;right:auto;transform:none}
 .casterWait{position:absolute;inset:0;z-index:5;pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0008}
+.casterWait[hidden]{display:none}
 .casterWait .marquee{width:min(560px,90%);overflow:hidden;white-space:nowrap;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift);padding:14px 0}
 .casterWait .marquee span{display:inline-block;padding-left:100%;font:var(--display);font-size:28px;color:var(--ink);animation:marquee 6s linear infinite}
 @keyframes marquee{to{transform:translateX(-100%)}}
@@ -120,6 +121,19 @@
 .casterWait .waitActions{display:flex;gap:10px}
 .casterWait .reason{width:28px;height:28px;margin:0;font-size:16px}
 .casterWait .reason::after{white-space:normal;width:min(420px,80vw);bottom:auto;top:calc(100% + 8px);text-align:left;line-height:1.5}
+/* A commercial fills the screen; the marquee shrinks to the top, over it. */
+main.adOn{background:none}
+main.adOn>:not(.casterWait){visibility:hidden}
+.casterWait.onAd{background:none;justify-content:flex-start;gap:8px;padding:12px 0 16px}
+.casterWait.onAd .marquee{width:min(400px,80%);padding:5px 0}
+.casterWait.onAd .marquee span{font-size:16px}
+.casterWait.onAd .staffCaption{font-size:14px;padding:4px 12px}
+.casterWait.onAd .waitActions{margin-top:auto;position:relative;z-index:1}
+.adBreak{position:absolute;inset:0;pointer-events:none;z-index:-1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;padding:0 16px 84px;text-align:center;color:#fff;background:linear-gradient(#0000 60%,#000b)}
+.adBreak b{position:absolute;top:12px;left:12px;padding:3px 9px;border-radius:4px;background:#ffd21f;color:#1b1b1b;font:700 13px var(--ui)}
+.adBreak p{margin:0;font:var(--display);font-size:clamp(28px,5vw,58px);line-height:1.15;text-shadow:0 3px 14px #000;animation:adWords .45s ease-out both}
+.adBreak small{min-height:1.4em;font-size:13px;opacity:.75}
+@keyframes adWords{from{opacity:0;transform:translateY(24px)}}
 @media(prefers-reduced-motion:reduce){.casterWait .marquee span{animation:none;padding-left:0;display:block;text-align:center}}
 .casterSharing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .casterSharing button,.casterSheet button{font-size:14px;padding:8px 10px;box-shadow:none}
