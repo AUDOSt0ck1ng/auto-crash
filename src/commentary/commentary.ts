@@ -4,6 +4,7 @@ import {models} from '../game/vehicles.ts'
 import {IncidentDetector,partsOf,type CauseId,type Incident,type IncidentKind} from '../game/incidents.ts'
 import {causeNoun,repeat,settle} from '../game/incidentReport.ts'
 import {fateText} from '../game/fateText.ts'
+import {finishers,teamOf,teamScore,winningTeam} from '../game/chaos.ts'
 
 // Commentary logic shared by the page, the dev server and the tests. No DOM here.
 export type Line={t:number,text:string}
@@ -13,15 +14,24 @@ export type Slot=Clip&{start:number}
 // why explains it from car's side and otherWhy from the other's. The same thing again soon after is
 // one event: count times, the last at until.
 export type Told={t:number,type:string,car?:string,other?:string,detail?:string,
-  why?:string[],otherWhy?:string[],count?:number,until?:number}
-export type Digest={laps:number,trackLength:number,duration:number,
+  why?:string[],otherWhy?:string[],count?:number,until?:number,
+  // Chaos: both cars are of one team.
+  mate?:true}
+type Score=Record<string,number>
+export type Digest={
+  // Chaos races only: the teams, how it ended, and how long the others had once the first was home.
+  mode?:'chaos',teams?:{name:string,cars:string[]}[],score?:Score,winner?:string,countdown?:number,
+  laps:number,trackLength:number,duration:number,
   // cornerPenalty is what the part costs in bends, in percent; points are the build points spent.
   cars:{id:number,name:string,model:string,skill?:string,part?:string,cornerPenalty?:number,points?:Record<string,number>}[],
   grid:string[],
   events:Told[],
-  lapOrder:{lap:number,order:string[]}[],
+  // score is what the places at that moment would give (chaos).
+  lapOrder:{lap:number,order:string[],score?:Score}[],
   // drifts and turbos are too common to be events, so they are only counted.
-  results:{name:string,time:number,hits:number,drifts:number,turbos:number}[]}
+  results:{name:string,time:number,hits:number,drifts:number,turbos:number,
+    // Chaos: what the place was worth; late cars were not home in time and score nothing.
+    points?:number,late?:true}[]}
 
 const skillNames={warp:'亞空間跳躍',dash:'暴走衝鋒'} as const
 // Cars are named as the garage names them, so no caster needs to know the code names.
@@ -69,6 +79,27 @@ export function condense(events:Told[]):Told[]{
   return list
 }
 
+// Eight cars that ram each other all race long: passes are left to the order of each lap, a blow
+// that throws a car is one event told from the car that struck, and the last lap is the leader's.
+export function chaosEvents(events:Told[]):Told[]{
+  const blows=[told.rearHit,told.side],last=events.find(e=>e.type==='進入最後一圈'),list:Told[]=[]
+  const thrown=events.filter(e=>e.type===told.launch && e.other)
+  const near=(a:Told,b:Told)=>Math.abs(a.t-b.t)<=.05
+  const struck=(hit:Told,e:Told)=>near(hit,e) && (hit.car===e.other && hit.other===e.car || hit.type===told.side && hit.car===e.car && hit.other===e.other)
+  for(const e of events){
+    if(e.type===told.pass || e.type==='進入最後一圈' && e!==last)continue
+    if(blows.includes(e.type) && thrown.some(l=>struck(e,l)))continue
+    if(!thrown.includes(e)){
+      list.push(e.type===told.launch?{...e,type:'噴飛'}:e)
+      continue
+    }
+    const hit=events.find(b=>blows.includes(b.type) && struck(b,e)),turned=hit?.car===e.car
+    const why=turned?hit?.otherWhy:hit?.why,otherWhy=e.why??(turned?hit?.why:hit?.otherWhy)
+    list.push({t:e.t,type:'撞飛',car:e.other,other:e.car,...why&&{why},...otherWhy&&{otherWhy}})
+  }
+  return list
+}
+
 // Runs the race headless on its own ruleset and lists what a commentator would talk about: the
 // incidents of the crash report with their causes, plus skills, pit stops and the final lap.
 export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
@@ -93,6 +124,16 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
     on('OnFate',e=>{if(e.fate!=='none')add(e.tick,'突發事件',e.carId,fateText[e.fate].name)})
     on('OnVerdict',e=>add(e.tick,e.upheld?'抗議成功，留在原地':'抗議無效，遣返起點',e.carId))
   }
+  const chaos=config.mode==='chaos',teams=['我方','敵方']
+  if(chaos)on?.('OnDash',e=>{
+    if(e.otherId===undefined)return
+    add(e.tick,'衝鋒鎖定',e.carId)
+    events.at(-1)!.other=names[e.otherId]
+  })
+  const scoreOf=(ids:number[]):Score=>{
+    const score=teamScore(ids,race.tuning.points)
+    return {[teams[0]]:score[0],[teams[1]]:score[1]}
+  }
   const lapOrder:Digest['lapOrder']=[]
   let lap=0,settled=false
   while(!race.done){
@@ -106,7 +147,7 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
     const now=Math.min(race.laps,Math.floor(lead/(race.trackLength??sim.length)))
     if(now>lap){
       lap=now
-      lapOrder.push({lap,order:race.order.map(c=>names[c.id])})
+      lapOrder.push({lap,order:race.order.map(c=>names[c.id]),...chaos&&{score:scoreOf(race.order.map(c=>c.id))}})
     }
   }
   detector.detach()
@@ -135,16 +176,21 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
     const spent=Object.entries(pointNames).map(([key,name])=>[name,(tuning as Record<string,number>|undefined)?.[key]??0] as const).filter(([,n])=>n>0)
     return spent.length?{points:Object.fromEntries(spent)}:{}
   }
-  const order=race.order
-  return {laps:race.laps,trackLength:Math.round((race.trackLength??sim.length)),
+  const order=race.order,home=chaos?finishers(order,race.tuning.window):[]
+  const story=condense(chaos?chaosEvents(events):events)
+  if(chaos)for(const e of story)if(e.other && teamOf(names.indexOf(e.car!))===teamOf(names.indexOf(e.other)))e.mate=true
+  return {...chaos&&{mode:'chaos' as const,teams:teams.map((name,team)=>({name,cars:names.slice(0,config.cars.length).filter((_,id)=>teamOf(id)===team)})),
+    score:scoreOf(home),winner:teams[winningTeam(home,race.tuning.points)],countdown:race.tuning.window},
+    laps:race.laps,trackLength:Math.round((race.trackLength??sim.length)),
     duration:round(Math.max(...order.map(c=>c.time))),
     cars:config.cars.map((car,id)=>({id,name:names[id],model:modelName(car.model),...car.skill?{skill:skillNames[car.skill]}:{},
       part:parts[id].name,...parts[id].penalty?{cornerPenalty:parts[id].penalty}:{},...points(car.tuning)})),
-    // Grid boxes 1 to 4, left to right as the start camera sees them. Older races use car order.
+    // Grid boxes in order, left to right as the start camera sees them; in chaos the last four stand behind. Older races use car order.
     grid:config.cars.map((_,id)=>id).sort((a,b)=>(config.grid?.[a]??a)-(config.grid?.[b]??b)).map(id=>names[id]),
-    events:condense(events),lapOrder,
+    events:story,lapOrder,
     results:order.map(c=>({name:names[c.id],time:round(c.time),hits:c.hits,
-      drifts:count(c.id,'drift'),turbos:count(c.id,'turbo')}))}
+      drifts:count(c.id,'drift'),turbos:count(c.id,'turbo'),
+      ...chaos&&(home.includes(c.id)?{points:race.tuning.points[home.indexOf(c.id)]}:{points:0,late:true as const})}))}
 }
 
 // When each clip actually plays: one voice at a time, and a line more than lateLimit seconds

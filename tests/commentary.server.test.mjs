@@ -161,6 +161,27 @@ test('a prompt file from before the silences uses the shipped fill, and an empty
     assert.equal(calls(),1)
   },{...testPrompt,fill:''},defaultPromptTemplate)
 })
+test('a chaos race brings its rules along with the data, in both questions',async()=>{
+  const chaos={...digest,mode:'chaos'},file={template:['稿','{{digest}}'],chaos:['惡搞規則']}
+  assert.equal(renderPrompt(file,chaos),'稿\n惡搞規則\n'+JSON.stringify(chaos))
+  assert.equal(renderPrompt(file,digest),'稿\n'+JSON.stringify(digest),'racing does not need them')
+  const shipped=JSON.parse(readFileSync(defaultPromptTemplate,'utf8'))
+  assert.match(renderPrompt({...shipped,template:shipped.fill},chaos),/我方/)
+  // A prompt file from before chaos commentary takes the shipped rules.
+  const {store,dir}=setup({},testPrompt,defaultPromptTemplate)
+  process.env.FAKE_AGENT_LOG=join(dir,'prompt')
+  try{await store.generate(key,chaos,c('fake'))}finally{delete process.env.FAKE_AGENT_LOG}
+  const asked=readFileSync(join(dir,'prompt'),'utf8')
+  assert.equal(asked.split(shipped.chaos[0]).length-1,2)
+})
+test('a long race may have more than a hundred lines',async()=>{
+  const {store,dir}=setup()
+  await store.generate(key,digest,c('fake'))
+  writeFileSync(join(dir,'cache',key,'lines.json'),JSON.stringify(Array.from({length:101},(_,t)=>({t,text:'句'+t}))))
+  const clips=await store.redo(key,'voice',digest,c('fake'))
+  assert.equal(clips.at(-1).file,'100.mp3')
+  assert.ok(store.file(key,'100.mp3'))
+})
 test('the shipped fill has every placeholder filled',()=>{
   const {fill}=JSON.parse(readFileSync(defaultPromptTemplate,'utf8'))
   const text=renderPrompt({template:fill},digest,c(),{gaps:'[空檔]',script:'[講稿]'})

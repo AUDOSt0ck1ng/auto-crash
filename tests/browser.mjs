@@ -212,7 +212,7 @@ async function chaosFlow(browser,errors){
   await page.click('#menuButton')
   await page.click('#records')
   assert.match(await page.textContent('#history li small'),/惡搞 · (我方|敵方)勝 \d+:\d+/)
-  assert.equal(await page.locator('#history li .redo').count(),0)
+  assert.equal(await page.locator('#history li .redo').count(),1)
   await page.getByRole('button',{name:'重播',exact:true}).click()
   await page.waitForSelector('#scrub input')
   const first=Math.min(...record.results.map(r=>r.time))

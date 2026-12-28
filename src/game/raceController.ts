@@ -173,8 +173,8 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   await loadTrack(config.track)
   broadcast?.stop()
   const forced=cast || !!redo
-  // Chaos races have no commentary yet, and casters only know the stock names.
-  broadcast=config.mode==='chaos'||given?.humans?undefined:await prepareCast(sim,config,forced,redo)
+  // Casters only know the stock names.
+  broadcast=given?.humans?undefined:await prepareCast(sim,config,forced,redo)
   use(sim)
   closePreview()
   saving=save

@@ -99,7 +99,6 @@ export function historyDialog(start:StartRace){
     const button=action('重做實況',async()=>{
       // A favourite's race is only read here.
       const race=await record()
-      if(race?.config.mode==='chaos')return report('惡搞模式還沒有實況轉播')
       if(race?.players)return report('多人比賽沒有實況轉播')
       redoDialog(name,record,go)
     })
@@ -200,7 +199,7 @@ export function historyDialog(start:StartRace){
       const records=loadHistory()
       if(records.length)return list.replaceChildren(...records.map(record=>row(when(record.savedAt),summary(record),
         [favoriteButton(record,known??[],report,count),action('重播',()=>replay(record,true)),
-          ...record.config.mode==='chaos'||record.players?[]:[redoButton(recordName(record),async()=>record,redo=>replay(record,true,redo))],exportButton(recordName(record),recordText(record))])))
+          ...record.players?[]:[redoButton(recordName(record),async()=>record,redo=>replay(record,true,redo))],exportButton(recordName(record),recordText(record))])))
     }else{
       if(known?.length)return showFavorites(known)
       empty=known?'還沒有我的最愛，在紀錄旁點星號加入':'我的最愛資料無法讀取'
