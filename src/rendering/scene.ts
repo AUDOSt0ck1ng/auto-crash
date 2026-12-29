@@ -507,8 +507,9 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   chassis.position.set(0,0,0)
   chassis.rotation.set(0,.36*turn,0)
   const motion=vehicleDynamics[model]
-  body.position.y=motion.bounce*Math.sin(distance*motion.frequency)
-  body.rotation.set(-motion.dashPitch*dash,0,motion.roll*turn)
+  const rigid=car.visual.rollingShell?.rigidChassis
+  body.position.y=rigid?0:motion.bounce*Math.sin(distance*motion.frequency)
+  body.rotation.set(rigid?0:-motion.dashPitch*dash,0,rigid?0:motion.roll*turn)
   // The turntable only rolls slowly, so hurry the rocking along as if at racing speed.
   car.rider.move(distance,body.rotation.z,-body.rotation.x,true,sway===undefined?undefined:sway+6*time)
   const comparing=referenceYaw!==undefined,long=model==='growth'
@@ -713,16 +714,17 @@ export function render(race:Race,mode:number,id:number,zoom:number,dt:number,sna
     cars[i].trail(c,race.tick,cars[i].prints.enabled)
     cars[i].prints.draw(cars[i].travel,time,!c.air&&height<.05&&!warp&&!c.spin&&!countdown,cars[i].visual.rollingShell?.strideBonus)
     const motion=vehicleDynamics[modelLooks[c.model].body]
-    body.position.y=motion.bounce*Math.sin(c.d*motion.frequency+i)
+    const rigid=cars[i].visual.rollingShell?.rigidChassis
+    body.position.y=(rigid?0:motion.bounce*Math.sin(c.d*motion.frequency+i))
       +motion.wallLift*Math.max(0,1-(race.tick-c.wallTick)/motion.wallTicks)
       +motion.impactLift*Math.max(0,Math.sin(c.impact*2*Math.PI/hz))
     cars[i].shadow.lift(body.position.y+height)
-    body.rotation.z=T.MathUtils.damp(body.rotation.z,(city?c.curve:isBend(c.d))?motion.roll*outward:0,motion.rollDamping,dt)
+    body.rotation.z=rigid?0:T.MathUtils.damp(body.rotation.z,(city?c.curve:isBend(c.d))?motion.roll*outward:0,motion.rollDamping,dt)
     cars[i].dash.draw(dash,time)
     cars[i].charge.draw(dash,warp,time)
     cars[i].visual.rollingShell?.swing(Math.max(dash,warp),dt,newRace)
     if(mode===1 && i===id)chaseDash=dash
-    body.rotation.x=-Math.max(c.boost?motion.boostPitch:0,motion.dashPitch*dash)
+    body.rotation.x=rigid?0:-Math.max(c.boost?motion.boostPitch:0,motion.dashPitch*dash)
     cars[i].rider.move(distance,body.rotation.z,-body.rotation.x,worn[i]?.model===c.model,swayTime())
   })
   chaos.update(race,pose,cars.map(car=>car.root),mode===1 && !countdown?id:-1)

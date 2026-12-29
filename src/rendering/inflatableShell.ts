@@ -198,7 +198,32 @@ function hingedPart(part:ShellPart,{pivot,axis,angle}:Hinge){
     dispose(){for(const {source} of sides)source.dispose()}}
 }
 
-function movingPart(part:ShellPart,motion:Exclude<Motion,Hinge|Stride>){
+// Bake each rotor around its own local origin. Mirroring the whole rotor
+// reverses the sweep without moving the axle around the centre of the car.
+function rotors(parts:ShellPart[]){
+  const groups=new Map<string,ShellPart[]>()
+  for(const p of parts){
+    if(p.motion?.kind!=='spin')continue
+    const key=JSON.stringify([p.at,p.motion,p.mirror,p.opacity,p.texture])
+    if(!groups.has(key))groups.set(key,[])
+    groups.get(key)!.push(p)
+  }
+  return Array.from(groups.values()).flatMap(group=>{
+    const {at,mirror,opacity,motion}=group[0]
+    if(motion?.kind!=='spin')return []
+    const local=group.map((p):ShellPart=>({...p,at:[0,0,0],mirror:false,motion:undefined}))
+    return (mirror?[1,-1]:[1]).map(side=>{
+      const source=piece(local,undefined,opacity)
+      const {mesh}=source
+      mesh.position.set(side*at[0],at[1],at[2])
+      mesh.scale.x=side
+      return {...source,pitch:2*Math.PI*motion.radius/motion.blades,
+        roll(distance:number){mesh.rotation.y=-side*distance/motion.radius}}
+    })
+  })
+}
+
+function movingPart(part:ShellPart,motion:Exclude<Motion,Hinge|Stride|{kind:'spin'}>){
   const source=piece(part,motion.kind==='track'?motion.count:undefined,part.opacity)
   const drive=bindMotion(source.mesh,part,motion)
   return {mesh:source.mesh,repaint:source.repaint,roll:drive.roll,pitch:drive.pitch,
@@ -310,7 +335,8 @@ export function buildShell(source:Part[],textures?:SkinTexture[]){
   const parts:ShellPart[]=maps?source.map(p=>p.texture===undefined?p:{...p,map:maps[p.texture]}):source
   let disposed=false
   const fixed=piece(parts.filter(p=>p.texture===undefined&&!p.leak))
-  const moving=parts.flatMap(p=>p.motion&&p.motion.kind!=='hinge'&&p.motion.kind!=='stride'?[movingPart(p,p.motion)]:[])
+  const moving=parts.flatMap(p=>p.motion&&p.motion.kind!=='hinge'&&p.motion.kind!=='stride'&&p.motion.kind!=='spin'?[movingPart(p,p.motion)]:[])
+  moving.push(...rotors(parts))
   const legs=strideParts(parts)
   const animated=[...moving,...legs]
   const doors=parts.flatMap(p=>p.motion?.kind==='hinge'?[hingedPart(p,p.motion)]:[])
@@ -338,7 +364,8 @@ export function buildShell(source:Part[],textures?:SkinTexture[]){
     opened=amount
     for(const door of doors)door.open(amount)
   }
-  return {parts:source,textures,pitch,bounds:new T.Box3().setFromObject(fixed.mesh),mesh:fixed.mesh,
+  const rigidChassis=parts.some(p=>p.motion?.kind==='wheel'&&p.motion.rigidChassis)
+  return {parts:source,textures,pitch,rigidChassis,bounds:new T.Box3().setFromObject(fixed.mesh),mesh:fixed.mesh,
     deform(loss:number,fold:number){for(const part of [fixed,...surfaces])part.deform(loss,fold)},
     repaint(colors:Paint['colors']){
       if(disposed)return
