@@ -1,3 +1,4 @@
+import {rollDriving} from '../src/game/driving.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Race} from '../src/game/race.ts'
@@ -176,6 +177,21 @@ test('the race puts every player in their own seat, and the game accepts it',()=
   assert.equal(part,guest.offers[1])
   assert.equal(race.config.track,'night-market-c')
   assert.equal(new Race(race.config).cars.length,4)
+})
+test('strategies reach the race in both modes, and empty seats draw theirs',()=>{
+  for(const mode of ['race','chaos']){
+    const g=setup(),[host,guest]=g.crowd(2)
+    g.act(host,'me',{car:{model:'duck',driving:'safe'}})
+    g.act(guest,'me',{car:{model:'jeep',skill:'warp',driving:'aggressive'}})
+    g.act(host,'settings',{settings:{mode,cars:4}})
+    // In chaos both race for the second team, so that even the first car is the computer's.
+    if(mode==='chaos')g.act(host,'team',{id:host.id,team:1})
+    const {config,seats}=g.begin()
+    assert.equal(config.cars[seats.indexOf(host.id)].driving,'safe')
+    assert.equal(config.cars[seats.indexOf(guest.id)].driving,'aggressive')
+    config.cars.forEach((car,id)=>{if(!seats[id])assert.equal(car.driving,rollDriving(config.seed,id))})
+    new Race(structuredClone(config))
+  }
 })
 test('a chaos race keeps teams together and leaves racing skills out',()=>{
   const g=setup(),all=g.crowd(3)
@@ -362,8 +378,9 @@ test('a sleeping room always has a next wake that gets it further',()=>{
 test('messages are checked before anything reads them',()=>{
   const hello={type:'hello',version:1,ruleset:26,name:' 小明 ',car:{model:'duck',skill:'warp',x:1},y:2}
   assert.deepEqual(readMessage(JSON.stringify(hello)),{type:'hello',version:1,ruleset:26,name:'小明',car:{model:'duck',skill:'warp'}})
+  assert.deepEqual(readMessage(JSON.stringify({type:'me',car:{model:'jeep',driving:'safe'}})),{type:'me',car:{model:'jeep',driving:'safe'}})
   assert.throws(()=>readMessage(JSON.stringify({...hello,name:' \u200b'})),{code:'name'})
-  for(const bad of ['','x','null','5','[]','{}','{"type":"toString"}',{...hello,car:{model:'toString'}},{...hello,car:null},{...hello,car:{model:'duck',skill:'fly'}},
+  for(const bad of ['','x','null','5','[]','{}','{"type":"toString"}',{...hello,car:{model:'toString'}},{...hello,car:null},{...hello,car:{model:'duck',skill:'fly'}},{...hello,car:{model:'duck',driving:'toString'}},
     {...hello,token:5},{...hello,token:'x'.repeat(81)},{...hello,version:'1'},{...hello,have:-1},{type:'choose',slot:3},{type:'choose',slot:.5},{type:'ready'},
     {type:'team',id:'m1',team:2},{type:'kick',id:5},{type:'kick',id:'x'.repeat(41)},{type:'look',look:5},{type:'look',look:{}},{type:'settings'},
     {type:'recording',race:1,size:limits.recording+1,seconds:5},{type:'recording',race:1,size:0,seconds:5},{type:'recording',race:1,size:5,seconds:0},

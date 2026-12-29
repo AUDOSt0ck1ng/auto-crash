@@ -131,13 +131,17 @@ button.seat:hover{background:var(--btn-hover)}
 .garage #refresh[hidden]{display:none}
 .garage #refresh:disabled .left{color:inherit}
 .garage #refresh:disabled{color:var(--muted);cursor:default}
-.kit{display:grid;grid-template-columns:264px minmax(0,1fr);gap:12px}
+.kit{display:grid;grid-template-columns:280px minmax(0,1fr);gap:12px}
 .ride{display:grid;grid-template-rows:1fr auto;border:var(--btn-edge);border-radius:var(--radius-sm);background:var(--card);overflow:hidden;pointer-events:auto}
 .rideMore{display:flex;border-top:var(--btn-edge)}
 .rideMore label{flex:1;min-width:0;display:flex;align-items:center;font-size:14px;color:var(--muted)}
 .rideMore label span{padding:0 10px 0 12px;white-space:nowrap}
 .rideMore select{flex:1;min-width:0;height:44px;padding:0 8px;background:var(--btn);border:0;border-radius:0;color:var(--text);font:700 15px var(--ui);cursor:pointer}
-.rideMore label+#paint{flex:none;width:48px;border-left:var(--btn-edge)}
+/* Side by side there is only room for the choices, which say what they are. */
+.rideMore label+label{border-left:var(--btn-edge)}
+.rideMore #picks{display:contents}
+.rideMore #picks span{display:none}
+.rideMore #paint{flex:none;width:48px;border-left:var(--btn-edge)}
 .garage .ride :disabled{opacity:.55;cursor:default}
 .garage .cards button:disabled{cursor:default}
 .garage .cards button:disabled:not(.selected){opacity:.55}
@@ -183,7 +187,7 @@ button.seat:hover{background:var(--btn-hover)}
 [data-theme=pitwall] .field .group:first-of-type .seat:first-child,[data-theme=pitwall] .group .seat:first-child{border-left:var(--edge)}
 [data-theme=pitwall] .seat em{border-radius:0}
 [data-theme=pitwall] .carHead button{border-radius:0}
-[data-theme=pitwall] .rideMore label+#paint{border-left:var(--btn-edge)}
+[data-theme=pitwall] .rideMore #paint{border-left:var(--btn-edge)}
 
 [data-theme=paddock] .roomBar,[data-theme=toybox] .roomBar{padding:6px 8px 6px 18px;background:var(--panel);border:var(--edge);border-radius:var(--radius);box-shadow:var(--lift)}
 [data-theme=toybox] .roomBar{border-radius:40px}
@@ -229,7 +233,7 @@ button.seat:hover{background:var(--btn-hover)}
   .garage .topbar{flex-wrap:wrap}
   .kit{grid-template-columns:1fr}
   .statsBody{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .ride{grid-template-rows:auto;grid-template-columns:1fr 1fr}
+  .ride{grid-template-rows:auto;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
   .rideMore{border-top:0;border-left:var(--btn-edge)}
   .teams .seats,[data-theme=pitwall] .field .seats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -265,7 +269,7 @@ button.seat:hover{background:var(--btn-hover)}
 @media(max-height:700px){.field .seat{min-height:46px;padding-block:3px}}
 @media(max-height:560px) and (min-width:561px){
   [data-theme=pitwall] .field .seats{grid-template-columns:repeat(4,minmax(0,1fr))}
-  [data-theme=pitwall] .kit{grid-template-columns:230px minmax(0,1fr)}
+  [data-theme=pitwall] .kit{grid-template-columns:276px minmax(0,1fr)}
   [data-theme=pitwall] .ride{grid-template-columns:1fr;grid-template-rows:1fr auto}
   [data-theme=pitwall] .rideMore{border-left:0;border-top:var(--btn-edge)}
 }

@@ -5,7 +5,7 @@ import type {TrackId} from '../../rulesets/v26/courses.ts'
 import {cleanName} from '../game/names.ts'
 
 // What browsers and the room server say to each other. No DOM and nothing from Cloudflare here.
-export const protocolVersion=3
+export const protocolVersion=4
 export const limits={
   members:8,racers:4,refreshes:3,
   // Bytes. Everything but looks and recordings is tiny.
@@ -33,7 +33,7 @@ export class RoomError extends Error{
     this.code=code
   }
 }
-export type RoomCar={model:CarConfig['model'],skill?:CarConfig['skill']}
+export type RoomCar={model:CarConfig['model'],skill?:CarConfig['skill'],driving?:CarConfig['driving']}
 export type Settings={mode:'race'|'chaos',track:TrackId|'forest',laps:number,cars:number,chaos?:Partial<ChaosTuning>}
 
 export type Hello={type:'hello',version:number,ruleset:number,name:string,car:RoomCar,token?:string,have?:number}
@@ -72,9 +72,10 @@ export type ServerMessage=RoomView
 
 const models:readonly string[]=['standard','agile','duck','jeep','growth','motorcycle'] satisfies CarConfig['model'][]
 function readCar(raw:unknown):RoomCar{
-  const {model,skill}=(raw??{}) as RoomCar
-  if(!models.includes(model) || (skill!==undefined && skill!=='warp' && skill!=='dash'))throw new RoomError('bad-message')
-  return skill?{model,skill}:{model}
+  const {model,skill,driving}=(raw??{}) as RoomCar
+  if(!models.includes(model) || (skill!==undefined && skill!=='warp' && skill!=='dash') ||
+    (driving!==undefined && driving!=='aggressive' && driving!=='safe'))throw new RoomError('bad-message')
+  return {model,...skill?{skill}:{},...driving?{driving}:{}}
 }
 function readName(raw:unknown){
   const name=cleanName(raw)

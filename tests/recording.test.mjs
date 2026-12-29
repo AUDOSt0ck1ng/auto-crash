@@ -77,7 +77,7 @@ test('playing a recording leaves it unchanged',()=>{
   assert.equal(state(first),end)
 })
 // Simulation-only state. A field the screens start to read must move to src/recording/fields.ts.
-const hidden=['drifts','slideStart','slideFrom','slips','slipTicks','spins','emptyLap','kick','dashTicks','hitCooldown','pitDecided','pitNext',
+const hidden=['style','drifts','slideStart','slideFrom','slips','slipTicks','spins','emptyLap','kick','dashTicks','hitCooldown','pitDecided','pitNext',
   'pitFrom','pitBox','serviceD','ready','padPass','steady','spinNext','grace','airFromD','airToD','airFromX','airToX','flights','accused','protests',
   'torn','spiked','springTick','branch','climb','aim','oldD','oldV','hold','inWake']
 test('every car field is classified, and none the screens read is left out',()=>{

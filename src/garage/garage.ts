@@ -3,6 +3,7 @@ import {currentTrack} from '../game/track'
 import {Race,draw,solo,equipmentSeed,hz,straight,laps as defaultLaps,maxLaps,maxCars} from '../game/race'
 import type {CarConfig} from '../game/vehicles'
 import {changedTuning,chaosCars,chaosConfig,chaosTracks,rollCount} from '../game/chaos'
+import {dealDriving} from '../game/driving'
 import {loadTuning,settingsPanel} from './chaosSettings.ts'
 import {colors,applyPaint,loadTrack} from '../rendering/scene'
 import {playerLook} from './paintEditor'
@@ -21,7 +22,7 @@ import {garageTour,phoneGarageTour} from './tours'
 import {playTour,seen} from '../ui/tour'
 import {partCards,partText} from './partCards'
 import {noSkillBonus} from './partCompare'
-import {carNumbers,modelNameHtml,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml,skillOptions} from './readyScreen'
+import {carNumbers,drivingName,drivingOptions,modelNameHtml,readDriving,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml,showPicks,skillOptions} from './readyScreen'
 import {showDraw} from './drawDialog'
 import {playWithFriends} from '../room/session'
 import type {RoomCar,Settings} from '../room/protocol'
@@ -44,11 +45,15 @@ let tuning=loadTuning()
 export let trackPreview:TrackId|undefined
 const skills:CarConfig['skill'][]=['warp']
 const choices=[undefined,'warp','dash'] as const
+// Ours, and what the computer's cars were told. Those without an entry draw one per race.
+let driving:CarConfig['driving']
+const rivalDriving:(''|'aggressive'|'safe'|undefined)[]=[]
 function configured(seed:number,part:number){
   if(chaos){
     const config=chaosConfig(seed,lapCount,{model:carModels[0],part}),changed=changedTuning(tuning)
     if(changed)config.chaos=changed
     if(track)config.track=track
+    dealDriving(config,i=>i?undefined:driving??'')
     return config
   }
   const config=solo(seed,part,carCount,lapCount)
@@ -57,16 +62,18 @@ function configured(seed:number,part:number){
     car.model=carModels[i]
     car.skill=skills[i]
   })
+  dealDriving(config,i=>i?rivalDriving[i]:driving??'')
   return config
 }
 // What a room takes over when a game with friends starts from here, and the car it gives back.
 export function chosen():{car:RoomCar,settings:Settings}{
   const [skill]=skills,changed=chaos?changedTuning(tuning):undefined
-  return {car:{model:carModels[0],...skill?{skill}:{}},
+  return {car:{model:carModels[0],...skill?{skill}:{},...driving?{driving}:{}},
     settings:{mode:chaos?'chaos':'race',track:track??'forest',laps:lapCount,cars:carCount,...changed?{chaos:changed}:{}}}
 }
-export function keepCar({model,skill}:RoomCar){
+export function keepCar({model,skill,driving:style}:RoomCar){
   carModels[0]=model
+  driving=style
   skills[0]=skill
 }
 let race:Race
@@ -79,10 +86,12 @@ function rivalDialog(i:number){
   const dialog=openDialog('person','電腦車手',`<strong>${names[i]}</strong>
     <label>車款<select class="model">${modelIds.map(key=>`<option value="${key}">${modelCatalog[key].spec.name}</option>`).join('')}</select></label>
     <label>奇蹟技能<select class="ability">${skillOptions}</select></label>
+    <label>駕駛策略<select class="driving"><option value="random">隨機</option>${drivingOptions}</select></label>
     <button class="go">完成</button>`)
-  const [model,skill]=dialog.querySelectorAll('select')
+  const [model,skill,style]=dialog.querySelectorAll('select')
   model.value=carModels[i]
   skill.value=skills[i]??''
+  style.value=rivalDriving[i]??'random'
   model.onchange=()=>{
     carModels[i]=modelIds[model.selectedIndex]
     updateGrid()
@@ -91,20 +100,24 @@ function rivalDialog(i:number){
     skills[i]=choices[skill.selectedIndex]
     updateGrid()
   }
+  style.onchange=()=>{
+    rivalDriving[i]=style.value==='random'?undefined:readDriving(style.value)??''
+    updateGrid()
+  }
   dialog.querySelector('button')!.onclick=()=>dialog.close()
 }
 function showRoster(){
   const seat=(i:number)=>{
     const name=modelCatalog[carModels[i]].spec.name
-    if(!i)return seatHtml({color:colors[0],name:names[0],note:name,state:'',own:true})
-    return seatHtml({color:colors[i],name:names[i],note:[name,skills[i]?skillNames[skills[i]]:'無技能'].join('・'),state:'<span class="state">電腦</span>',
-      computer:true,click:'選車款和技能',data:`data-rival="${i}"`})
+    if(!i)return seatHtml({color:colors[0],name:names[0],note:[name,drivingName(driving)].filter(Boolean).join('・'),state:'',own:true})
+    return seatHtml({color:colors[i],name:names[i],note:[name,skills[i]?skillNames[skills[i]]:'無技能',rivalDriving[i]===undefined?'隨機策略':drivingName(rivalDriving[i]||undefined)].filter(Boolean).join('・'),state:'<span class="state">電腦</span>',
+      computer:true,click:'選車款、技能和策略',data:`data-rival="${i}"`})
   }
   // Chaos mode deals the teams and the other cars at the draw.
   const roster=main.querySelector('.roster')!
   roster.className='roster field'
   roster.innerHTML=rosterHead+seatGroup('上場',chaos?
-    seat(0)+seatHtml({color:'var(--muted)',name:`其餘 ${chaosCars-1} 台`,note:'車款與分隊開賽時抽籤決定',state:'<span class="state">電腦</span>',computer:true}):
+    seat(0)+seatHtml({color:'var(--muted)',name:`其餘 ${chaosCars-1} 台`,note:'車款、策略與分隊開賽時抽籤決定',state:'<span class="state">電腦</span>',computer:true}):
     Array.from({length:carCount},(_,i)=>seat(i)).join(''))
 }
 function openGarageHangar(){
@@ -124,14 +137,19 @@ function updateGrid(){
     more.innerHTML=rideMoreHtml(!chaos)
     more.querySelector<HTMLButtonElement>('#paint')!.onclick=openGarageHangar
   }
-  const skill=more.querySelector('select')
+  const style=more.querySelector<HTMLSelectElement>('#driving')!
+  style.onchange=()=>{
+    driving=readDriving(style.value)
+    updateGrid()
+  }
+  const skill=more.querySelector<HTMLSelectElement>('#skill')
   if(skill){
-    skill.value=skills[0]??''
     skill.onchange=()=>{
       skills[0]=choices[skill.selectedIndex]
       updateGrid()
     }
   }
+  showPicks({skill:skills[0],driving})
   main.querySelector('.raceInfo')!.innerHTML=raceInfoHtml({track:track?cityTracks[track].name:currentTrack.name,chaos,cars:carCount,laps:lapCount,
     custom:chaos && !!changedTuning(tuning),editable:true})
   main.querySelector<HTMLButtonElement>('#editRace')!.onclick=()=>main.querySelector<HTMLDialogElement>('dialog.soloSettings')!.showModal()
@@ -212,7 +230,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   <p class="chaosNote" hidden>${chaosCars} 台 · 4v4，隊友與對手隨機</p>
   <details class="advanced" hidden></details>
   <div class="rivals"><p class="rivalNote">點名單上的電腦車，可以個別指定</p>
-    <button id="shuffleCars" title="隨機分配每台車的車款與技能">${ui.refresh}隨機車款與技能</button>
+    <button id="shuffleCars" title="隨機分配每台車的車款與技能，電腦車的策略也改回隨機">${ui.refresh}隨機車款與技能</button>
   </div>
   <button id="done" class="go">完成</button></dialog>
   <dialog class="notice" aria-labelledby="noticeText"><strong id="noticeText"></strong>
@@ -290,6 +308,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
       carModels[i]=any(modelIds)
       skills[i]=any(choices)
     }
+    rivalDriving.length=0
     updateGrid()
   }
   main.querySelectorAll<HTMLButtonElement>('#gridSize button').forEach((button,i)=>{

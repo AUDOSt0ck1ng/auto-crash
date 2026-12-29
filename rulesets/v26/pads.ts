@@ -1,3 +1,4 @@
+import {styleRules} from './driving.ts'
 import {hz,random,type Race} from './race.ts'
 import {knock,walls} from './bumper.ts'
 import {launch} from './flight.ts'
@@ -154,7 +155,7 @@ export function strike(c:Car,victim:Car,race:Race){
 // wants it. One that leads into the bend has to be drifted: whoever is behind in
 // a nimble enough car tries it. The others only steer for it to ram a rival, which keeps the leader within reach.
 export function padCost(c:Car,lane:number,race:Race){
-  const {want,look,reach,halfWidth,lateral}=padRules,keen=want*race.tuning.want
+  const {want,look,reach,halfWidth,lateral}=padRules,keen=want*race.tuning.want*(1+styleRules.keen*c.style.pass)
   for(const pad of race.pads){
     const ahead=race.gap(pad.d-c.d)
     if(ahead<=0 || ahead>look || Math.abs(lane-pad.x)>=halfWidth)continue

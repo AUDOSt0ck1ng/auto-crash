@@ -1,5 +1,6 @@
 import type {Course,PitLane} from './course.ts'
 import {tireFactors} from './tires.ts'
+import {styleRules} from './driving.ts'
 
 // Speeds in m/s, distances in metres, tire in percent.
 // Pumping a duck back up takes longer than changing tires.
@@ -34,10 +35,11 @@ export function pitSeconds(pit:PitLane,stop=pitRules.seconds){
 }
 // Stop when the rubber will not last to the next chance (or the finish) and new tires repay the time.
 // control is the share of speed a leaking duck keeps: it may also stop early for air. The random part is never counted.
-export function shouldPit(tire:number,perMetre:number,left:number,course:Course,stop=pitRules.seconds,control=1){
+// style is the driver's: above 0 it keeps worn tires longer, below 0 it changes them sooner.
+export function shouldPit(tire:number,perMetre:number,left:number,course:Course,stop=pitRules.seconds,control=1,style=0){
   if(!course.pit)return false
   const last=left<=course.length
-  if(control===1 && tire-perMetre*Math.min(left,course.length)>=(last?0:pitRules.reserve))return false
+  if(control===1 && tire-perMetre*Math.min(left,course.length)>=(last?0:pitRules.reserve-styleRules.reserve*style))return false
   const air=left*(course.bends/22+(1-course.bends)/35)*(1/control-1)
-  return wornSeconds(tire,perMetre,left,course.bends)-wornSeconds(100,perMetre,left,course.bends)+air>pitSeconds(course.pit,stop)
+  return wornSeconds(tire,perMetre,left,course.bends)-wornSeconds(100,perMetre,left,course.bends)+air>pitSeconds(course.pit,stop)*(1+styleRules.payback*style)
 }

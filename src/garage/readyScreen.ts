@@ -121,9 +121,30 @@ export const seatGroup=(name:string,cells:string,color='')=>`<div class="group"$
 export const rosterHead='<div class="rosterHead"><strong>參賽名單</strong><b aria-hidden="true">ENTRY LIST</b></div>'
 
 export const skillOptions='<option value="">無技能</option><option value="warp">亞空間跳躍</option><option value="dash">暴走衝鋒</option>'
-export const rideMoreHtml=(skill:boolean)=>skill?
-  `<label><span>技能</span><select id="skill">${skillOptions}</select></label><button id="paint" aria-haspopup="dialog" title="格納庫" aria-label="格納庫">${ui.wrench}</button>`:
-  `<button id="paint" aria-haspopup="dialog">${ui.wrench}<span>格納庫・造型</span></button>`
+// The driving strategies a player can pick, the standard one first. The words also explain them in the list.
+const drivings=[['','標準','看情況開'],['aggressive','激進','晚煞車、多甩尾、硬擠超車，較容易打滑'],['safe','保守','早煞車、少甩尾、早換胎，較少失誤']] as const
+export const drivingOptions=drivings.map(([value,name,text])=>`<option value="${value}" title="${text}">${name}駕駛</option>`).join('')
+export const drivingHint=drivings.map(([,name,text])=>`${name}：${text}`).join('\n')
+// For the entry list. Nothing for the standard driver, to keep the notes short.
+export const drivingName=(driving:CarConfig['driving'])=>driving?drivings.find(([value])=>value===driving)![1]:''
+export const readDriving=(value:string)=>drivings.map(([id])=>id).find(id=>id===value)||undefined
+const drivingLabel=`<label title="${drivingHint}"><span>策略</span><select id="driving" aria-label="駕駛策略">${drivingOptions}</select></label>`
+// Chaos races have no racing skills. With one, a phone shows a button for both choices, which opens them (phone.css);
+// elsewhere they stand side by side.
+export const rideMoreHtml=(skill:boolean)=>
+  `${skill?`<button id="picksOpen" class="phoneOnly" popovertarget="picks" aria-label="技能與駕駛策略"><span></span><small></small></button>
+  <div id="picks" popover><label><span>技能</span><select id="skill" aria-label="技能">${skillOptions}</select></label>${drivingLabel}<p class="phoneOnly">${drivings.map(([,name,text])=>`<b>${name}</b>${text}`).join('<br>')}</p><button class="go phoneOnly" popovertarget="picks" popovertargetaction="hide">完成</button></div>`:
+    drivingLabel}<button id="paint" aria-haspopup="dialog" title="格納庫" aria-label="格納庫">${ui.wrench}</button>`
+// Puts the car's choices into the controls above.
+export function showPicks({skill,driving}:Pick<CarConfig,'skill'|'driving'>){
+  const skills=main.querySelector<HTMLSelectElement>('#skill'),style=main.querySelector<HTMLSelectElement>('#driving')!
+  style.value=driving??''
+  if(!skills)return
+  skills.value=skill??''
+  const open=main.querySelector('#picksOpen')!
+  open.querySelector('span')!.textContent=skills.selectedOptions[0].text
+  open.querySelector('small')!.textContent=style.selectedOptions[0].text
+}
 export const modelNameHtml=(model:CarConfig['model'],color:string)=>`<em style="background:${color}"></em><strong>${modelCatalog[model].spec.name}</strong>`
 
 type Info={track:string,chaos:boolean,cars:number,laps:number,custom:boolean,editable:boolean}

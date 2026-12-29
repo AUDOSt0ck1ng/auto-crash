@@ -1,3 +1,4 @@
+import type {Driving} from './driving.ts'
 const legacyParts = [
   {name:'火箭引擎', stat:'top', label:'極速', min:15,max:25},
   {name:'彈簧輪胎', stat:'turn', label:'過彎', min:24,max:36},
@@ -60,7 +61,7 @@ export function rollPart(index:number,seed:number,model='',legacy=false){
 }
 // Only these choices travel over the wire. The ruleset owns all coefficients.
 type Tuning = Partial<Record<'engine'|'grip'|'handling'|'protection',number>>
-export type CarConfig = {model:keyof typeof models, tuning:Tuning, part:number,partSeed?:number,skill?:'warp'|'dash'}
+export type CarConfig = {model:keyof typeof models, tuning:Tuning, part:number,partSeed?:number,skill?:'warp'|'dash',driving?:Driving}
 
 // Rulesets before 17 accelerate at accel. From 17 on, acceleration is power/mass.
 const standard={

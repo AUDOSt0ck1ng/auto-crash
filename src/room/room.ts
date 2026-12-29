@@ -5,6 +5,7 @@ import {trackIds} from '../../rulesets/v26/courses.ts'
 import {drawGrid} from '../garage/gridDraw.ts'
 import {names} from '../game/names.ts'
 import {seatPlayers} from '../game/seats.ts'
+import {dealDriving} from '../game/driving.ts'
 import {limits,RoomError,type ClientMessage,type Hello,type RaceView,type RoomCar,type RoomView,type Settings} from './protocol.ts'
 
 // The rules of a room. Every function changes the room it is given or throws a RoomError before changing it.
@@ -205,12 +206,13 @@ function start(room:Room,host:Member,ctx:Context){
   else{
     for(const car of base.cars)car.model=ids[any(ids.length)]
   }
+  dealDriving(base)
   const order:(Member|undefined)[]=chaotic?[0,1].flatMap(team=>{
     const side=field.filter(m=>m.team===team)
     return Array.from({length:limits.members/2},(_,i)=>side[i])
   }):field
   const config=seatPlayers(base,order.map(m=>m && {model:m.car.model,part:m.offers[m.choice!],partSeed:m.partSeed,tuning:{},
-    ...!chaotic && m.car.skill?{skill:m.car.skill}:{}}))
+    ...!chaotic && m.car.skill?{skill:m.car.skill}:{},...m.car.driving?{driving:m.car.driving}:{}}))
   config.grid=drawGrid(seed,config.cars.length).grid
   const taken=config.cars.map((_,i)=>order[i])
   room.race={id:++room.races,config,seats:taken.map(m=>m?.id??null),names:taken.map((m,i)=>m?.name??names[i]),humans:taken.map(Boolean),
