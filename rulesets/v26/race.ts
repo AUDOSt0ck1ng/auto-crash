@@ -1,6 +1,7 @@
 import {courseOf,type TrackId} from './courses.ts'
 import type {Course} from './course.ts'
 import {gravity} from './gravity.ts'
+import {styleOf,styleRules} from './driving.ts'
 import {plainSpec} from './skillBalance.ts'
 import {pitRules,pitLine,shouldPit,stopSeconds} from './pit.ts'
 import {drawPart,fitPart,startGear,type PitPart} from './pitParts.ts'
@@ -85,7 +86,7 @@ function vehicle(config:CarConfig,id:number,slot:number,distance:number,chaos:bo
     get box():typeof box{return shrinking?duckBoxes.get(this.size)!:box},
     get edge():number{return forest.edge-(this.box.width-standardBox.width)/2},
     growth:stages?.[0].growth??0,spec:stages?.[0].spec??base,stages,
-    model:config.model,part:config.part,id,d:chaos&&!back?rows.metres:0,v:0,time:Infinity,boost:false,boostLeft:0,target:0,acceleration:0,curve:false,drifting:false,drifts:0,slideStart:0,slideFrom:0,
+    model:config.model,part:config.part,id,style:styleOf(config.driving),d:chaos&&!back?rows.metres:0,v:0,time:Infinity,boost:false,boostLeft:0,target:0,acceleration:0,curve:false,drifting:false,drifts:0,slideStart:0,slideFrom:0,
     skidding:false,slip:0,sideSpeed:0,spin:0,recovery:0,wallTick:-hz,slips:0,slipTicks:0,spins:0,walls:0,emptyLap:0,
     demand:0,capacity:0,braking:false,earlyBrake:false,
     startTick:startTicks[column]+(back?rows.ticks:0),rearImpact:false,...freshTires(),
@@ -304,14 +305,14 @@ function chooseDrift(c:Car,field:Car[],race:Race){
   if(c.impact || (!finalBend && c.tire<10) || out+slide>c.edge || Math.abs(c.aim-c.x)>.35)return false
   if(c.skidding || c.recovery)return false
   const load=c.v**2/race.course.entryRadius(c.d,c.x)/gripCapacity(c,tireFactors(c.tire,c.temperature).grip)
-  if(load>1.6+risk(c,race)*.55)return false
+  if(load>1.6+risk(c,race)*.55+styleRules.load*c.style.drift)return false
   const turn=finalBend?tireFactors(c.tire,c.temperature).turn:1
   const grip=c.spec.turn*turn, speed=Math.min(c.v,slideSpeed(c)*turn)
   if(speed<=grip)return false
   const saved=bend.angle*((bend.radius+out)/grip-(bend.radius+out+slide/2)/speed)
   const chasing=lastLap && field.some(o=>o.d>c.d)
   const reserve=finalBend ? 0 : chasing?.04:.1
-  if(saved<=reserve)return false
+  if(saved<=reserve*(1-styleRules.saving*c.style.drift))return false
   return !field.some(o=>o!==c && !o.pit && bend.outward*o.x>out-separation(c,o) && bend.outward*o.x<out+slide+separation(c,o) &&
     Math.abs(race.gap(o.d-c.d))<9+Math.abs(o.v-c.v)*.6)
 }
@@ -319,6 +320,7 @@ function steer(c:Car,field:Car[],race:Race){
   if(c.drifting || c.skidding)return
   if(c.impact>0 || Math.abs(c.x-c.aim)>.35)return
   let best=Infinity
+  const {pass}=c.style,caution=1-styleRules.traffic*pass,keen=1+styleRules.keen*pass
   const inside=race.runway(c)<58
   // Pull towards the inside of the bend, in proportion to how far it turns.
   const bend=race.course.bend(c.d,c.x),pull=bend.outward*Math.min(1,bend.angle/Math.PI)
@@ -334,16 +336,16 @@ function steer(c:Car,field:Car[],race:Race){
       if(race.separated(c,other))continue
       const ahead=race.gap(other.d-c.d)
       const clearance=longitudinalGap(c,other)
-      if(race.chaos && !calm(race) && teamOf(c.id)!==teamOf(other.id) && ahead>0 && ahead<bumperRules.reach){cost-=bumperRules.hunt*race.tuning.hunt;continue}
+      if(race.chaos && !calm(race) && teamOf(c.id)!==teamOf(other.id) && ahead>0 && ahead<bumperRules.reach){cost-=bumperRules.hunt*race.tuning.hunt*keen;continue}
       // Ram a rival charging a portal while it can still be reached before the jump.
       // Hitting a charging car costs the rammer nothing.
       if(other.charge && !c.charge && ahead>-clearance &&
         ahead<clearance+Math.max(0,c.v-other.v)*other.charge/hz){cost-=25;continue}
       if(Math.abs(ahead)<clearance+1.4 && move>1)cost+=100
       // Heavier cars are less put off by lighter traffic ahead.
-      else if(ahead>0 && ahead<10+Math.max(0,c.v-other.v)*.75)cost+=15*mass(other,race)/mass(c,race)
+      else if(ahead>0 && ahead<10+Math.max(0,c.v-other.v)*.75)cost+=15*mass(other,race)/mass(c,race)*caution
       else if(!inside && ahead>=12 && ahead<wake.range && other.v>=15 && Math.abs(other.x-lane)<1.5)cost-=3
-      else if(ahead<0 && ahead>-10 && other.v>c.v && move>1)cost+=8
+      else if(ahead<0 && ahead>-10 && other.v>c.v && move>1)cost+=8*caution
     }
     if(cost<best){best=cost;c.aim=lane}
   }
@@ -533,7 +535,7 @@ function planPit(c:Car,race:Race){
   const driven=c.d-c.serviceD
   if(driven<200)return
   c.pitting=shouldPit(c.tire,Math.max(0,100-c.tire-c.torn)/driven,race.trackLength*race.laps-c.pitNext,race.course,c.freeStop?0:stopSeconds(c.model),
-    c.model==='duck'?controlFactor(c.size,race.leakStep):1)
+    c.model==='duck'?controlFactor(c.size,race.leakStep):1,c.style.pit)
 }
 // Called once a car has passed the entry. A spinning, sliding or charging car misses it.
 function passPit(c:Car,race:Race){
@@ -794,7 +796,7 @@ export class Race {
       let approach=Infinity
       if(!c.curve){
         const limit=Math.sqrt(gripCapacity(c,tire.grip)*course.entryRadius(c.d,c.x))
-        const entry=limit*(.88+.36*risk(c,this))
+        const entry=limit*(.88+.36*risk(c,this))*(1+styleRules.corner*c.style.corner)
         // The height lost on the way there turns into speed the brakes must also remove.
         approach=Math.sqrt(Math.max(0,entry**2+2*brake*Math.max(0,this.runway(c)-c.v/hz)-2*weight*course.drop(c.d,c.x)))
       }

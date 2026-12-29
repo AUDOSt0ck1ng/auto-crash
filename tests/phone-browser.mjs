@@ -86,7 +86,18 @@ async function run(theme){
   await page.click('.aboutGame .go')
   await page.locator('[data-rival="2"]').click()
   await page.selectOption('.person .ability','dash')
+  assert.equal(await page.inputValue('.person .driving'),'random')
+  await page.selectOption('.person .driving','safe')
   await page.click('.person .go')
+
+  assert.match(await page.locator('[data-rival="2"]').textContent(),/暴走衝鋒・保險/)
+  // One button for skill and strategy, which opens both.
+  await page.click('#picksOpen')
+  await page.selectOption('#driving','aggressive')
+  assert.ok(await page.evaluate(()=>[...globalThis.document.querySelectorAll('#picks,#picks select,#picks .go')].every(e=>{const r=e.getBoundingClientRect();return r.left>=0 && r.right<=globalThis.innerWidth && r.height>=43.5})),`${theme}: the choices fit`)
+  await snap('picks')
+  await page.click('#picks .go')
+  assert.equal(await page.locator('#picksOpen').innerText().then(t=>t.replace(/\s+/g,' ')),'亞空間跳躍 瘋狗')
 
   // Three digits of laps, a narrow phone and a low one.
   await page.click('#editRace')
@@ -95,11 +106,14 @@ async function run(theme){
   if(await page.locator('.notice[open]').count())await page.click('.notice[open] button')
   await page.click('[data-mode=chaos]')
   await page.click('#done')
+  assert.equal(await page.inputValue('#driving'),'aggressive')
+  await page.selectOption('#driving','safe')
   await tidy(page,`${theme} chaos alone`,.4)
   await snap('chaos-alone')
   await page.click('#editRace')
   await page.click('[data-mode=race]')
   await page.click('#done')
+  assert.equal(await page.inputValue('#driving'),'safe')
   await page.setViewportSize({width:360,height:640})
   await tidy(page,`${theme} small`,.29)
   assert.ok(await page.locator('#mainAction').evaluate(e=>e.getBoundingClientRect().bottom<=globalThis.innerHeight))

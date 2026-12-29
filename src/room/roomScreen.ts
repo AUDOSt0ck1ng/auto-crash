@@ -16,7 +16,7 @@ import {openHangar} from '../garage/hangar'
 import {settingsPanel} from '../garage/chaosSettings.ts'
 import {cruise} from '../garage/garage'
 import {partCards} from '../garage/partCards'
-import {carNumbers,centerView,modelNameHtml,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml} from '../garage/readyScreen'
+import {carNumbers,centerView,drivingName,modelNameHtml,raceInfoHtml,readDriving,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml,showPicks} from '../garage/readyScreen'
 import {qrSvg} from './qr'
 import {closeMenu,main,onPhone,teamColors,ui} from '../ui/chrome'
 import {openDialog} from '../ui/dialog'
@@ -272,7 +272,7 @@ export class RoomScreen{
   private secondsTo(at:number){return Math.max(0,Math.ceil((at-this.link.now())/1000))}
   private person(m:MemberView,color:string|undefined){
     const {view}=this,own=m.id===view.you
-    const note=[m.id===view.host?'房主':'',modelCatalog[own?this.car.model:m.car.model].spec.name].filter(Boolean).join('・')
+    const note=[m.id===view.host?'房主':'',modelCatalog[own?this.car.model:m.car.model].spec.name,drivingName(own?this.car.driving:m.car.driving)].filter(Boolean).join('・')
     // The own entry changes the name; the host's click on others moves or removes them.
     return seatHtml({color,name:m.name,note,state:this.stateOf(m),own,data:`data-id="${m.id}"`,
       click:own?'改名字':this.hosting?'換隊或請他離開':onPhone()?'看他的車和狀態':undefined})
@@ -280,7 +280,7 @@ export class RoomScreen{
   private roster(){
     const {view}=this,seats=seatsOf(view),chaos=chaosRoom(view)
     const cell=({member,name}:Seat,i:number)=>member?this.person(member,colors[i]):
-      seatHtml({color:colors[i],name,note:'空位補電腦',state:'<span class="state">電腦</span>',computer:true})
+      seatHtml({color:colors[i],name,note:'空位補電腦，策略隨機',state:'<span class="state">電腦</span>',computer:true})
     const watching=view.members.filter(m=>!m.playing),me=this.mine()
     let text:string
     if(chaos){
@@ -309,12 +309,20 @@ export class RoomScreen{
       this.q('#paint').onclick=()=>this.hangar()
       const skill=main.querySelector<HTMLSelectElement>('#skill')
       if(skill)skill.onchange=()=>{
-        const {model}=this.car
-        this.change(skill.value?{model,skill:skill.value as 'warp'|'dash'}:{model})
+        const car={...this.car}
+        if(skill.value)car.skill=skill.value as 'warp'|'dash'
+        else delete car.skill
+        this.change(car)
+      }
+      const style=main.querySelector<HTMLSelectElement>('#driving')!
+      style.onchange=()=>{
+        const car={...this.car},driving=readDriving(style.value)
+        if(driving)car.driving=driving
+        else delete car.driving
+        this.change(car)
       }
     }
-    const skill=main.querySelector<HTMLSelectElement>('#skill')
-    if(skill)skill.value=this.car.skill??''
+    showPicks(this.car)
     for(const control of main.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('.ride button,.ride select'))control.disabled=fixed
     const cards=this.q('.cards')
     if(!me.playing){
@@ -424,7 +432,7 @@ export class RoomScreen{
   // The names on a phone leave no room for the car and the state.
   private about(m:MemberView){
     const {skill,model}=m.car,name=skill==='warp'?'亞空間跳躍':skill==='dash'?'暴走衝鋒':'無技能'
-    return `<div class="about phoneOnly"><small>${[m.id===this.view.host?'房主':'',modelCatalog[model].spec.name,chaosRoom(this.view)?'':name].filter(Boolean).join('・')}</small>${this.stateOf(m)}</div>`
+    return `<div class="about phoneOnly"><small>${[m.id===this.view.host?'房主':'',modelCatalog[model].spec.name,chaosRoom(this.view)?'':name,drivingName(m.car.driving)].filter(Boolean).join('・')}</small>${this.stateOf(m)}</div>`
   }
   private watchersDialog(){
     const dialog=openDialog('person','觀戰',`<strong>觀戰</strong>${this.view.members.filter(m=>!m.playing).map(m=>this.person(m,undefined)).join('')}<button class="plain close">關閉</button>`)

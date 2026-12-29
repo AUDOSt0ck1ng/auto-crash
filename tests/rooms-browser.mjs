@@ -218,9 +218,11 @@ async function racing(look,name){
   assert.ok(await guest.locator('#refresh').isDisabled())
   // The car of one shows on the other's list.
   await guest.click('.ride [aria-label=下一款車]')
+  await guest.selectOption('#driving','aggressive')
   await guest.selectOption('#skill','warp')
   const model=(await text(guest,'#modelName')).trim()
-  await host.waitForFunction(model=>[...globalThis.document.querySelectorAll('.seat')].some(s=>/一二三/.test(s.textContent) && s.textContent.includes(model)),model)
+  await host.waitForFunction(model=>[...globalThis.document.querySelectorAll('.seat')].some(s=>/一二三/.test(s.textContent) && s.textContent.includes(model) && s.textContent.includes('瘋狗')),model)
+  assert.equal(await guest.inputValue('#driving'),'aggressive')
   await snap(guest,`${name}-3-guest`)
   await tidy(guest,`${name} guest`)
   assert.match(await action(host).innerText(),/先選一個零件/)

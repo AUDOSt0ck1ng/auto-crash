@@ -121,9 +121,36 @@ export const seatGroup=(name:string,cells:string,color='')=>`<div class="group"$
 export const rosterHead='<div class="rosterHead"><strong>參賽名單</strong><b aria-hidden="true">ENTRY LIST</b></div>'
 
 export const skillOptions='<option value="">無技能</option><option value="warp">亞空間跳躍</option><option value="dash">暴走衝鋒</option>'
-export const rideMoreHtml=(skill:boolean)=>skill?
-  `<label><span>技能</span><select id="skill">${skillOptions}</select></label><button id="paint" aria-haspopup="dialog" title="格納庫" aria-label="格納庫">${ui.wrench}</button>`:
-  `<button id="paint" aria-haspopup="dialog">${ui.wrench}<span>格納庫・造型</span></button>`
+// The driving strategies a player can pick, the standard one first: id, name, what it is like in a word, and how it
+// differs from the standard one.
+const drivings=[
+  ['','標準','',[]],
+  ['aggressive','瘋狗','駕照雞腿換的',['入彎：晚煞車，衝更快','甩尾：能甩就甩','超車：硬擠，常撞車','換胎：撐到快沒胎才換','代價：容易打滑']],
+  ['safe','保險','車貸還沒繳完',['入彎：早煞車，慢慢過','甩尾：能不甩就不甩','超車：車多就不擠','換胎：還有胎就先換','代價：短程比較慢']]
+] as const
+// The ? opens its words on hover (dropdowns.css). It holds no text, so browsers with plain lists just show the names.
+export const drivingOptions=drivings.map(([value,name,motto,points])=>
+  `<option value="${value}">${name}${motto?`<span class="why" data-tip="${[`「${motto}」`,...points].join('\n')}"></span>`:''}</option>`).join('')
+// For the entry list. Nothing for the standard driver, to keep the notes short.
+export const drivingName=(driving:CarConfig['driving'])=>driving?drivings.find(([value])=>value===driving)![1]:''
+export const readDriving=(value:string)=>drivings.map(([id])=>id).find(id=>id===value)||undefined
+const drivingLabel=`<label><span>策略</span><select id="driving" aria-label="駕駛策略">${drivingOptions}</select></label>`
+// Chaos races have no racing skills. With one, a phone shows a button for both choices, which opens them (phone.css);
+// elsewhere they stand side by side.
+export const rideMoreHtml=(skill:boolean)=>
+  `${skill?`<button id="picksOpen" class="phoneOnly" popovertarget="picks" aria-label="技能與駕駛策略"><span></span><small></small></button>
+  <div id="picks" popover><label><span>技能</span><select id="skill" aria-label="技能">${skillOptions}</select></label>${drivingLabel}<p class="phoneOnly">${drivings.filter(([id])=>id).map(([,name,motto,points])=>`<b>${name}「${motto}」</b>${points.join('<br>')}`).join('')}</p><button class="go phoneOnly" popovertarget="picks" popovertargetaction="hide">完成</button></div>`:
+    drivingLabel}<button id="paint" aria-haspopup="dialog" title="格納庫" aria-label="格納庫">${ui.wrench}</button>`
+// Puts the car's choices into the controls above.
+export function showPicks({skill,driving}:Pick<CarConfig,'skill'|'driving'>){
+  const skills=main.querySelector<HTMLSelectElement>('#skill'),style=main.querySelector<HTMLSelectElement>('#driving')!
+  style.value=driving??''
+  if(!skills)return
+  skills.value=skill??''
+  const open=main.querySelector('#picksOpen')!
+  open.querySelector('span')!.textContent=skills.selectedOptions[0].text
+  open.querySelector('small')!.textContent=style.selectedOptions[0].text
+}
 export const modelNameHtml=(model:CarConfig['model'],color:string)=>`<em style="background:${color}"></em><strong>${modelCatalog[model].spec.name}</strong>`
 
 type Info={track:string,chaos:boolean,cars:number,laps:number,custom:boolean,editable:boolean}

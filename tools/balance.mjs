@@ -9,7 +9,7 @@ import {modelIds as ids} from '../src/game/modelIds.ts'
 export function options(args){
   const string={type:'string'}
   const {values:v}=parseArgs({args,options:{
-    rotate:{type:'boolean'},warp:{type:'boolean'},'dash-speed':string,'dash-seconds':string,'duck-match':{type:'boolean'},
+    rotate:{type:'boolean'},warp:{type:'boolean'},'dash-speed':string,'dash-seconds':string,'duck-match':{type:'boolean'},driving:string,
     'duck-field':string,'leak-step':string,mode:string,model:string,track:string,laps:string,seed:string,runs:string,prefer:string,refresh:string,out:string,delay:string,lead:string,help:{type:'boolean'}
   }})
   if(v.help)return v
@@ -17,7 +17,8 @@ export function options(args){
   if(v.rotate && mode!=='solo')throw Error('--rotate 僅適用 solo')
   if(v.model!==undefined && (mode==='duel'||!ids.includes(v.model)))throw Error('--model 僅限 solo / grid，車款須為 '+ids.join(', '))
   if(v.track!==undefined && !trackIds.includes(v.track))throw Error('--track 須為 '+trackIds.join(', ')+'，省略則為森林賽道')
-  const selection={...v.model===undefined?{}:{model:v.model},...v.track===undefined?{}:{track:v.track}}
+  if(v.driving!==undefined && (mode==='duel'||!['aggressive','safe'].includes(v.driving)))throw Error('--driving 僅限 solo / grid，須為 aggressive 或 safe')
+  const selection={...v.driving===undefined?{}:{driving:v.driving},...v.model===undefined?{}:{model:v.model},...v.track===undefined?{}:{track:v.track}}
   if(v['duck-match'] && mode!=='duel')throw Error('--duck-match 僅適用 duel')
   if(!['solo','grid','duel'].includes(mode))throw Error('模式須為 solo、grid 或 duel')
   if(mode==='duel' && ['prefer','refresh','warp'].some(k=>k in v))throw Error('duel 自動輪換技能與隨機零件')
@@ -92,6 +93,7 @@ function run(cfg,slot,model,o){
   const cars=cfg.cars.slice()
   const player={...cars.shift(),model}
   if(o.warp)player.skill='warp'
+  if(o.driving)player.driving=o.driving
   cars.splice(slot,0,player)
   const race=new Race({...cfg,cars}), car=race.cars[slot]
   for(const c of race.cars){
@@ -271,6 +273,7 @@ solo 可加 --rotate 讓每次抽選輪換四個起跑格。
 solo / grid 可加 --model growth 只統計指定車款。每款車同一批抽選，固定第一格。預設任選一件、不刷新。可指定偏好與最多刷新次數。
 --mode duel --duck-match 可加 --duck-field 2 至 4（全員無技能，對手標準型）及 --leak-step 0 至 5（每階減速百分點）。
 加 --warp 啟用玩家亞空間跳躍（僅 solo），預設無技能。
+solo / grid 可加 --driving aggressive 或 safe 指定受測車的駕駛策略，對手維持標準。
 npm run balance -- --mode duel --runs 500 --seed 42 [--dash-speed 1.65] [--dash-seconds 2]
 duel 的 --out 包含 tireStats，統計暴衝結束與零胎量高速路段起算 1.5 秒內的新打滑。
 同車款 2 台衝鋒對 2 台跳躍，每組抽選輪換六種技能排列，每款車各跑一輪。

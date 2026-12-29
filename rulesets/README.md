@@ -37,6 +37,10 @@ v26 起，`race.ts` 只透過 `course.ts` 的 `Course` 介面讀取賽道，不�
 
 依距離充能，各賽道相同：以森林一圈（490 公尺）為單位，跑完一單位後第一次，之後每三單位補充一次。`nextWarpLap` 是這個單位的編號，不是賽道圈數。
 
+## 駕駛策略
+
+比賽設定的每台車可帶 `driving:'aggressive'|'safe'`，省略是標準。紀錄只存名稱，係數在 `driving.ts`：`corner` 入彎、`drift` 甩尾、`pass` 超車、`pit` 進站，0 是標準，正值較激進。標準的係數必須全為 0，舊紀錄才不會變。電腦車的策略在建立比賽時由 `src/game/driving.ts` 的 `dealDriving` 決定並存入設定，重播不再抽。這個檔案的匯出同樣不可加進 `race.ts` 或 `rules.ts`。
+
 ## 惡搞模式
 
 比賽設定帶 `mode:'chaos'` 就是惡搞模式：8 台車、兩隊各 4 台，所有賽道都能跑。省略 `mode` 是競速型。設計見 [惡搞模式](../docs/superpowers/specs/2026-12-24-chaos-mode-design.md)。

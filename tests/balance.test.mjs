@@ -52,6 +52,13 @@ test('warp reports count triggered races once and keep the same draws',()=>{
   assert.equal(count('骰點'),rows.find(r=>r.label==='已發動').n)
   assert.throws(()=>options(['--mode','grid','--warp']))
 })
+test('a strategy only changes the tested car, on the same draws',()=>{
+  const args=['--seed','42','--runs','3','--rotate','--model','agile','--laps','8']
+  const plain=options(args),safe=options([...args,'--driving','safe'])
+  assert.deepEqual([...scenarios(plain)],[...scenarios(safe)])
+  assert.notDeepEqual(simulate(plain).rows,simulate(safe).rows)
+  for(const bad of [['--driving','fast'],['--mode','duel','--driving','safe']])assert.throws(()=>options(bad))
+})
 test('duel balances both skills across slots and awards exactly one win per race',()=>{
   const r=simulate(options(['--mode','duel','--runs','2','--seed','42']))
   assert.equal(r.races,2*6*Object.keys(models).length)

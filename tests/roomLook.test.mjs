@@ -39,4 +39,4 @@ test('four of the heaviest fit, and animals go before the look does',async()=>{
   assert.deepEqual(sharedLook(full,skin,1024),{dropped:'look'})
   assert.deepEqual(sharedLook(paint,skin,1024),{dropped:'look'})
 })
-test('older pages, which lose the whole look over an animal, are told to reload',()=>assert.equal(protocolVersion,3))
+test('older pages, which drop animals or driving strategies, are told to reload',()=>assert.equal(protocolVersion,4))
