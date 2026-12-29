@@ -5,6 +5,7 @@ import {cityTracks} from '../game/cityTracks.ts'
 import {currentTrack} from '../game/track.ts'
 import {modelCatalog} from '../garage/looks.ts'
 import {carFits,fitRuleset,fitWords,partFit} from '../garage/trackFit.ts'
+import type {CarIntro} from '../garage/carStory.ts'
 import type {Digest} from './commentary.ts'
 
 // What a caster can know before the start: the circuit, what each car and part is like, and how well
@@ -19,7 +20,9 @@ const drivingNotes:Record<Driving,string>={
   aggressive:'瘋狗：晚煞車、愛甩尾、硬擠超車、撐到快沒胎才換，容易打滑',
   safe:'保險：早煞車、少甩尾、車多不硬擠、早換胎'
 }
-export function withPreview(digest:Digest,sim:Simulator,config:RaceConfig):Digest{
+// The player's car, with what its card says of it.
+export type OwnCar={id:number}&CarIntro
+export function withPreview(digest:Digest,sim:Simulator,config:RaceConfig,own?:OwnCar):Digest{
   const id=config.track??'forest' as const,place={track:id,laps:config.laps}
   const cars=new sim.Race(structuredClone(config)).cars
   // The grades were measured under one ruleset; a race from another may have gone differently.
@@ -29,7 +32,7 @@ export function withPreview(digest:Digest,sim:Simulator,config:RaceConfig):Diges
     cars:digest.cars.map(car=>{
       const {model,part,driving}=config.cars[car.id],{quality,effect}=cars[car.id].spec.equipment
       const fit=fits.find(f=>f.model===model)
-      return {...car,note:modelCatalog[model].note,partQuality:quality,partEffect:effect,
+      return {...car,...own?.id===car.id&&own,note:modelCatalog[model].note,partQuality:quality,partEffect:effect,
         ...driving&&{driving:drivingNotes[driving]},
         ...fit&&{carFit:fitWords[fit.grade-1],partFit:fitWords[partFit(place,model,part)-1]}}
     })}

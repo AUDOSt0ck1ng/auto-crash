@@ -1,7 +1,7 @@
 import type {Simulator} from '../../rulesets/index.ts'
 import type {RaceConfig} from '../game/race.ts'
 import {digest,raceKey,schedule,due,lead,resume,type Clip,type Slot} from './commentary.ts'
-import {withPreview} from './preview.ts'
+import {withPreview,type OwnCar} from './preview.ts'
 import {loadVoice,playVoice} from '../audio/sound.ts'
 
 // The page side of live commentary: settings, asking the dev server, and playing lines on time.
@@ -135,10 +135,10 @@ export class Broadcast{
 export type Redo='voice'|'script'
 // caster and partner are the cards that call a race with no commentary yet, or make it again for a
 // redo; a race already called plays as it was.
-export async function prepare(sim:Simulator,config:RaceConfig,names:string[],caster:string,partner:string|null,signal:AbortSignal,redo?:Redo){
+export async function prepare(sim:Simulator,config:RaceConfig,names:string[],caster:string,partner:string|null,signal:AbortSignal,redo?:Redo,own?:OwnCar){
   const key=await raceKey(config)
   const res=await fetch('/api/commentary',{method:'POST',signal,headers:{'content-type':'application/json'},
-    body:JSON.stringify({key,caster,partner,redo:redo??null,digest:withPreview(digest(sim,config,names),sim,config)})})
+    body:JSON.stringify({key,caster,partner,redo:redo??null,digest:withPreview(digest(sim,config,names),sim,config,own)})})
   const data=await res.json()
   if(!res.ok)throw Error(data.error??'主播請假了')
   const slots=schedule(data.lines as Clip[])

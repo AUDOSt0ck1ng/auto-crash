@@ -13,6 +13,7 @@ import {models} from '../game/vehicles'
 import {carGallery} from './carGallery'
 import type {CarEntry} from './carFilter'
 import {toggleFavorite} from './favoriteCars'
+import {refreshStory} from './carStory'
 
 type Entry=CarEntry
 const api='/api/car-cards'
@@ -166,6 +167,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     const list=[next,...entries.filter(item=>item.id!==id)]
     if(local)localStorage.setItem(key,JSON.stringify(list))
     entries=list
+    refreshStory(next.id,next.card)
     open(next.card,next.id)
     status.textContent='車輛卡已儲存'
   }
@@ -270,6 +272,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
       }finally{busy=false}
     },
     editing:()=>!form.hidden,
+    chosen:()=>selected,
     // names are those of the car card the look comes from.
     create:async(paint:Paint,names?:CarCard['animalNames'])=>{
       if(!ready)await ensureLoaded()

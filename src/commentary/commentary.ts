@@ -1,5 +1,6 @@
 import type {Simulator} from '../../rulesets/index.ts'
 import type {RaceConfig} from '../game/race.ts'
+import type {CarIntro} from '../garage/carStory.ts'
 import {models} from '../game/vehicles.ts'
 import {IncidentDetector,partsOf,type CauseId,type Incident,type IncidentKind} from '../game/incidents.ts'
 import {causeNoun,repeat,settle} from '../game/incidentReport.ts'
@@ -26,8 +27,9 @@ export type Digest={
   // Known before the start (preview.ts): the circuit, and on each car what it is like and how it suits it.
   track?:{name:string,note:string},
   // cornerPenalty is what the part costs in bends, in percent; points are the build points spent.
-  cars:{id:number,name:string,model:string,skill?:string,part?:string,cornerPenalty?:number,points?:Record<string,number>,
-    note?:string,partQuality?:string,partEffect?:string,driving?:string,carFit?:string,partFit?:string}[],
+  // The player's car also brings what its car card says.
+  cars:({id:number,name:string,model:string,skill?:string,part?:string,cornerPenalty?:number,points?:Record<string,number>,
+    note?:string,partQuality?:string,partEffect?:string,driving?:string,carFit?:string,partFit?:string}&Partial<CarIntro>)[],
   grid:string[],
   events:Told[],
   // score is what the places at that moment would give (chaos).

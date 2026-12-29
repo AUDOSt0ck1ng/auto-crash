@@ -4,6 +4,7 @@ import {isStarter} from '../garage/looks.ts'
 import {parseSkinCard,type SkinCard} from '../garage/skinCard.ts'
 import {parseAnimalCard,riderOf,type AnimalCard} from '../garage/animalCard.ts'
 import {maxCrew,ridersOf} from '../garage/riders.ts'
+import type {CarStory} from '../garage/carStory.ts'
 import type {RaceRecord} from '../history/history.ts'
 import {names} from './names.ts'
 
@@ -11,12 +12,12 @@ export * from './names.ts'
 export {seatPlayers} from './seats.ts'
 
 // How a car looks. card is the skin of another player, which this browser has not collected. So are animals,
-// which only the own car leaves out: its animals are in the own collection.
-export type Look={paint:Paint,card?:SkinCard,animals?:AnimalCard[]}
+// which only the own car leaves out: its animals are in the own collection. story is what the own car card says.
+export type Look={paint:Paint,card?:SkinCard,animals?:AnimalCard[],story?:CarStory}
 // Who is in the race. me is the own car, or -1 for a spectator. humans is only there when several people take part.
 export type Lineup={me:number,names:string[],looks:(Look|undefined)[],humans?:boolean[]}
 
-export const soloLineup=(paint?:Paint):Lineup=>({me:0,names:[...names],looks:paint?[{paint}]:[]})
+export const soloLineup=(paint?:Paint,story?:CarStory):Lineup=>({me:0,names:[...names],looks:paint?[{paint,...story&&{story}}]:[]})
 
 export function teamLabels({me}:Pick<Lineup,'me'>):[string,string]{
   if(me<0)return ['藍隊','紅隊']
@@ -59,13 +60,13 @@ export function inSeatColor(look:Look,color:string):Look{
   if(JSON.stringify(Object.entries(colors).sort())!==JSON.stringify(Object.entries(stock).sort()))return look
   return {...look,paint:{...paint,colors:{...colors,body:color}}}
 }
-export function lineupOf({players,look}:Pick<RaceRecord,'players'|'look'>):Lineup{
-  if(!players)return soloLineup(look)
+export function lineupOf({players,look,story}:Pick<RaceRecord,'players'|'look'|'story'>):Lineup{
+  if(!players)return soloLineup(look,story)
   const {me,names,humans}=players,looks:Lineup['looks']=[]
   if(look && me>=0){
     looks.length=me
     looks.fill(undefined)
-    looks.push({paint:look})
+    looks.push({paint:look,...story&&{story}})
   }
   return {me,names,looks,humans}
 }

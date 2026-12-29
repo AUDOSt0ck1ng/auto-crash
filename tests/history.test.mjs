@@ -122,3 +122,15 @@ test('a record keeps the player car look apart from the race, and drops looks th
     assert.equal(parseRecord({...withLook,look:bad}).look,undefined)
   assert.equal(parseRecord(base).look,undefined)
 })
+test('a record keeps what the car card says, for casters who call the race again',async()=>{
+  const {defaultPaint}=await import('../src/garage/paint.ts')
+  const {soloLineup,lineupOf}=await import('../src/game/lineup.ts')
+  const {config}=record(9),look=defaultPaint(config.cars[0].model),story={name:'地瓜鳥',about:'快要滅絕'}
+  const made=createRecord(config,finished(config),new Date(),look,soloLineup(look,story))
+  const loaded=parseRecord(JSON.parse(JSON.stringify(made)))
+  assert.deepEqual(loaded.story,story)
+  assert.deepEqual(lineupOf(loaded).looks[0],{paint:look,story})
+  for(const bad of ['x',null,{},{name:' '},{name:7}])assert.equal(parseRecord({...made,story:bad}).story,undefined)
+  assert.equal([...parseRecord({...made,story:{name:'車',about:'長'.repeat(500)}}).story.about].length,50)
+  assert.equal(createRecord(config,finished(config),new Date(),look,soloLineup(look)).story,undefined)
+})

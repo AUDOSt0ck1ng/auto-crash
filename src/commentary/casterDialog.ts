@@ -4,6 +4,7 @@ import {type RaceConfig} from '../game/race'
 import {WaitText,readStory} from './waitText'
 import {playAd} from './adBreak'
 import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,hasCommentary,saveCard,pickedCard,pickedPartner,type Progress,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
+import type {OwnCar} from './preview'
 import {StaffRoom} from './staffRoom'
 import {main,ui} from '../ui/chrome'
 import {localServer} from '../ui/localServer'
@@ -323,7 +324,7 @@ const stories=Object.values(import.meta.glob<string>('./stories/*.txt',{query:'?
 // chatting on a mic they forgot was live. "不等主播" or any failure starts the race without commentary.
 // redo makes the race's cached commentary again first; if that fails, the old one is kept.
 // made: the race was called before, so nothing is put on: it starts as soon as the voices are loaded.
-function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,made:boolean,redo?:Redo){
+function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,made:boolean,redo?:Redo,own?:OwnCar){
   return new Promise<Broadcast|undefined>(resolve=>{
     const controller=new AbortController()
     const wait=document.createElement('div')
@@ -341,7 +342,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,made:boo
     let done=false,room:StaffRoom|undefined
     // A long race takes minutes to voice: the marquee says how far it has got.
     const marqueeText=wait.querySelector('.marquee span')!
-    const text=new WaitText(pickedCard(casterStatus)?.name??'',stories)
+    const text=new WaitText(pickedCard(casterStatus)?.name??'',stories,pickedPartner(casterStatus)?.name)
     let now:Progress={phase:null},failed=false
     const show=()=>{
       marqueeText.textContent=text.show(now.phase==='voice'?now:undefined)
@@ -410,7 +411,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,made:boo
       if(quiet.disabled)room.quiet()
       else room.talk(caption)
     })
-    prepare(sim,config,names,pickedCard(casterStatus)?.id??'none',pickedPartner(casterStatus)?.id??null,controller.signal,redo).then(async broadcast=>{
+    prepare(sim,config,names,pickedCard(casterStatus)?.id??'none',pickedPartner(casterStatus)?.id??null,controller.signal,redo,own).then(async broadcast=>{
       if(done)return
       if(!made){
         now={phase:null}
@@ -447,7 +448,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,made:boo
     })
   })
 }
-export async function prepareCast(sim:Parameters<typeof prepare>[0],config:RaceConfig,forced:boolean,redo?:Redo){
+export async function prepareCast(sim:Parameters<typeof prepare>[0],config:RaceConfig,forced:boolean,redo?:Redo,own?:OwnCar){
   if((casterSettings().on || forced) && casterStatus===undefined)casterStatus=await fetchStatus()
-  if(casterReady() || forced && casterStatus)return findCaster(sim,config,!redo && await hasCommentary(config)===true,redo)
+  if(casterReady() || forced && casterStatus)return findCaster(sim,config,!redo && await hasCommentary(config)===true,redo,own)
 }

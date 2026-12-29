@@ -17,6 +17,7 @@ import {hangarTour} from './tours'
 import {formatLoss,modelCatalog,starterId,skinsFor,findSkin} from './looks'
 import {defaultPaint,type Paint,type Model} from './paint'
 import {editPaint,playerLook,playerSkin,setPlayerSkin} from './paintEditor'
+import {rememberStory} from './carStory'
 
 let preview:(()=>void)|undefined
 let showTour:(()=>void)|undefined
@@ -367,6 +368,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
       el('.catalog > [role=status]').textContent='無法儲存造型，請檢查瀏覽器儲存設定'
       return
     }
+    if(card)rememberStory(cards.chosen(),card)
     choice=model
     dialog.close()
   }
