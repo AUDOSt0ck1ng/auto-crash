@@ -1,13 +1,13 @@
 import type {Race} from '../game/race'
 import type {Box3,Object3D} from 'three'
-import type {ShellPart,SkinTexture,StockDuck} from '../garage/looks'
+import type {ShellPart,SkinTexture,StockDuck,Sway} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 
 type Palette=Paint['colors']
 export interface VehicleVisual {
   root?:Object3D
   pending?:boolean
-  rollingShell?:{parts:ShellPart[],pitch:number,readonly strideBonus:number,roll(distance:number,dash?:number,reset?:boolean):void,swing(target:number,dt:number,reset?:boolean):void}
+  rollingShell?:{parts:ShellPart[],pitch:number,readonly strideBonus:number,roll(distance:number,dash?:number,reset?:boolean):void,waddle(sway:Sway|undefined,dt:number):void,swing(target:number,dt:number,reset?:boolean):void}
   dress(parts:ShellPart[]|undefined,palette:Palette,textures?:SkinTexture[],stockDuck?:StockDuck):Box3|undefined
   update?(car:Race['cars'][number],tick:number,time:number,dt:number,index:number):void
   undress():void

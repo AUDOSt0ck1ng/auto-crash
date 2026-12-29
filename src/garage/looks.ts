@@ -19,6 +19,8 @@ export type Template={readonly body:Body,readonly paintable:readonly Zone[],read
 // Each ring gives height, centre Z, X/Z radii and the colour at that section.
 export type Stride={kind:'stride',pivot:[number,number,number],angle:number,lift:number,strideLength:number,phase:number,fast?:boolean}
 export type Footprint={kind:'bird'|'rex',scale:number,color:string,fade:number}
+// How far the body rocks with its steps. See waddle in inflatableShell.ts.
+export type Sway={roll:number,shift:number,twist:number,bob:number}
 export type SkinTexture={width:number,height:number,palette:string[],pixels:string}
 // Each leak pose transforms the whole group around the vehicle origin.
 export type LeakPose=[dy:number,dz:number,width:number,height:number]
@@ -50,6 +52,7 @@ export type Skin=Template & {
   readonly dashEffect?:'charge'
   readonly warpEffect?:'charge'
   readonly footprint?:Footprint
+  readonly sway?:Sway
   readonly smoke?:Smoke
   readonly id:string,readonly model:Model,readonly name:string
   readonly author?:string,readonly description?:string

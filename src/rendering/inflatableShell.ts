@@ -1,7 +1,7 @@
 import {shellOcclusion} from './shellOcclusion.ts'
 import {bindMotion} from './shellMotion.ts'
 import * as T from 'three'
-import type {ShellPart as Part,SkinTexture,Stride} from '../garage/looks'
+import type {ShellPart as Part,SkinTexture,Stride,Sway} from '../garage/looks'
 import type {Paint} from '../garage/paint'
 
 type ShellPart=Part & {map?:T.DataTexture}
@@ -245,10 +245,44 @@ function strideParts(parts:ShellPart[]){
     }
     // Limit rapid cycles with the same visual travel filter as tracks.
     // At 60 fps the filter allows 0.44 pitch per frame, at most ~12 fast cycles/s.
-    return {...source,fast:motion.fast,roll,pitch:strideLength*(motion.fast?.46:.18)}
+    return {...source,motion,fast:motion.fast,roll,pitch:strideLength*(motion.fast?.46:.18)}
   })
   for(const leg of legs)leg.roll(0)
   return legs
+}
+
+// Rock the body over the foot that carries it, while the legs stay planted.
+function waddler(body:T.Mesh,legs:ReturnType<typeof strideParts>){
+  // Up to this many cycles a second the body rocks fully. Quicker steps rock it less, or it would shiver.
+  const calm=3
+  const feet=new T.Group(),hip=new T.Vector3(),offset=new T.Vector3()
+  let amount=0,last=0
+  return (sway:Sway|undefined,distance:number,dt:number)=>{
+    if(!legs.length||(!sway&&!amount))return
+    const {pivot:[x,y,z],strideLength,phase}=legs[0].motion
+    const cycle=distance/strideLength+phase,step=Math.abs(cycle-last)
+    last=cycle
+    if(!sway)amount=0
+    else if(dt)amount=T.MathUtils.damp(amount,step?Math.min(1,calm*dt/step):0,6,dt)
+    // A paused replay holds its pose, but a jump to another moment stands upright.
+    else if(step)amount=0
+    if(feet.parent!==body){
+      feet.matrixAutoUpdate=false
+      body.add(feet)
+      for(const leg of legs)feet.add(leg.mesh)
+    }
+    const {roll,shift,twist,bob}=sway??{roll:0,shift:0,twist:0,bob:0}
+    // The first leg carries the body during the first half of its cycle.
+    const t=2*Math.PI*cycle,side=amount*Math.sign(x)
+    body.rotation.set(0,-side*twist*Math.cos(t),-side*roll*Math.sin(t))
+    // Turn about the hips, so the thighs stay in their sockets.
+    hip.set(0,y,z)
+    offset.set(side*shift*Math.sin(t),-amount*bob*Math.cos(t)**2,0)
+    body.position.copy(hip).applyEuler(body.rotation).negate().add(hip).add(offset)
+    body.updateMatrix()
+    feet.matrix.copy(body.matrix).invert()
+    feet.matrixWorldNeedsUpdate=true
+  }
 }
 
 function leakSurface(group:ShellPart[]){
@@ -297,6 +331,7 @@ export function buildShell(source:Part[],textures?:SkinTexture[]){
   const opaque=[fixed,...surfaces.filter(p=>!p.dynamic)].filter(p=>!p.mesh.material.transparent)
   const releaseOcclusion=shellOcclusion(opaque.map(p=>p.key).join('|'),opaque.map(p=>p.mesh),
     [...animated,...dynamic].map(p=>p.mesh).filter(m=>!m.material.transparent&&!(m instanceof T.InstancedMesh)))
+  const waddle=waddler(fixed.mesh,legs)
   let previous=0,opened=0,strideBonus=0
   function open(amount:number){
     if(amount===opened)return
@@ -320,6 +355,8 @@ export function buildShell(source:Part[],textures?:SkinTexture[]){
       for(const part of moving)part.roll(distance)
       for(const leg of legs)leg.roll(distance+(leg.fast?strideBonus:0))
     },
+    // Call after roll. Without sway the body stands still.
+    waddle(sway:Sway|undefined,dt:number){waddle(sway,previous+(legs[0]?.fast?strideBonus:0),dt)},
     open,
     // 0 is shut and 1 wide open. Ease there, and hold still while a replay is paused.
     swing(target:number,dt:number,reset=false){
