@@ -20,7 +20,7 @@ import {showFit} from '../garage/fitPanel'
 import {partCards} from '../garage/partCards'
 import {carNumbers,centerView,drivingName,modelNameHtml,raceInfoHtml,readDriving,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml,showPicks} from '../garage/readyScreen'
 import {qrSvg} from './qr'
-import {closeMenu,main,onPhone,teamColors,ui} from '../ui/chrome'
+import {closeMenu,main,onPhone,teamColors,teamNames,ui} from '../ui/chrome'
 import {openDialog} from '../ui/dialog'
 import type {Connection} from './connection'
 import {inviteLink,rememberName} from './memory'
@@ -307,9 +307,8 @@ export class RoomScreen{
         ...open(i)?{data:'data-join',click:'換到這隊'}:{}})
     let text:string
     if(chaos){
-      const label=(team:number)=>!me.playing?['藍隊','紅隊'][team]:team===me.team?'我方':'敵方'
-      const order=me.playing && me.team===1?[1,0]:[0,1]
-      text=order.map(team=>seatGroup(label(team),seats.map((s,i)=>i>>2===team?cell(s,i):'').join(''),teamColors[team],team)).join('')
+      // Blue on top for everybody, so that changing teams moves people and not the list.
+      text=[0,1].map(team=>seatGroup(teamNames[team],seats.map((s,i)=>i>>2===team?cell(s,i):'').join(''),teamColors[team],team)).join('')
     }else{
       text=rosterHead+seatGroup('上場',seats.map(cell).join(''))
       if(watching.length)text+=seatGroup('觀戰',watching.map(m=>this.person(m,undefined)).join(''))
@@ -440,7 +439,7 @@ export class RoomScreen{
     if(!this.hosting && !onPhone())return
     const move=this.hosting && chaosRoom(view) && member.playing && !view.race
     const dialog=openDialog('person','玩家',`<strong class="who"><span>${html(member.name)}</span></strong>${this.about(member)}
-      ${move?`<button value="team">換到${member.team===this.mine().team?'敵方':'我方'}</button>`:''}
+      ${move?`<button value="team">換到${teamNames[member.team?0:1]}</button>`:''}
       ${this.hosting?'<button value="kick" class="danger">請他離開</button><small class="sure"></small>':''}<button value="close" class="plain">${this.hosting?'取消':'關閉'}</button>`)
     let sure=false
     dialog.onclick=e=>{
@@ -481,7 +480,7 @@ export class RoomScreen{
     const full=joined(view.members,member.team?0:1).length>=limits.members/2
     const dialog=openDialog('friends','改名字',`<form method="dialog"><div class="friendsHead"><strong>改名字</strong><button type="button" class="plain">取消</button></div>
       <label>大家會看到的名字<input id="playerName" maxlength="${maxName*2}" value="${html(member.name)}"></label><button class="go" value="save">好了</button>
-      ${teams?`<button type="button" class="team"${full?' disabled':''}>${full?'敵方滿了，請房主幫忙換':'換到敵方'}</button>`:''}</form>`)
+      ${teams?`<button type="button" class="team"${full?' disabled':''}>${full?`${teamNames[member.team?0:1]}滿了，請房主幫忙換`:`換到${teamNames[member.team?0:1]}`}</button>`:''}</form>`)
     const box=dialog.querySelector('input')!
     box.select()
     dialog.querySelector<HTMLButtonElement>('.plain')!.onclick=()=>dialog.close()

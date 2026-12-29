@@ -2,6 +2,7 @@
 
 export const main=document.querySelector('main')!
 export const teamColors=['#2f9bff','#ff4b4b']
+export const teamNames=['藍隊','紅隊']
 export const views=['自由跟拍','全場俯瞰']
 // The same width as in phone.css and phoneRace.css, which fold away what a phone held upright has no room for.
 const phone=matchMedia('(max-width:560px) and (orientation:portrait)')

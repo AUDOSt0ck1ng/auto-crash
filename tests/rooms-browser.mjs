@@ -415,6 +415,8 @@ async function chaos(look,name){
   await guest.click('[data-join]')
   const sits=(page,team)=>page.waitForFunction(team=>globalThis.document.querySelector('.teams .group:has(.seat.me)')?.style.getPropertyValue('--team')===team,team)
   await sits(guest,red)
+  // The list itself stays: blue on top for everybody.
+  assert.deepEqual(await guest.locator('.teams .groupName').allInnerTexts(),['藍隊','紅隊'])
   await guest.click('.seat.me')
   await guest.click('.friends .team')
   await guest.waitForFunction(team=>globalThis.document.querySelector('.teams .group:has(.seat.me)')?.style.getPropertyValue('--team')!==team,red)

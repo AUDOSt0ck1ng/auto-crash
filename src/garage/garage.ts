@@ -10,7 +10,7 @@ import {playerLook} from './paintEditor'
 import {modelIds} from '../game/modelIds'
 import {modelCatalog} from './looks'
 import {rollPart} from '../game/vehicles'
-import {main,ui,closeMenu,onPhone,teamColors} from '../ui/chrome'
+import {main,ui,closeMenu,onPhone,teamColors,teamNames} from '../ui/chrome'
 import {openDialog} from '../ui/dialog'
 import {moveSeat,names,soloLineup} from '../game/lineup'
 import {rememberedStory} from './carStory'
@@ -38,7 +38,6 @@ let chaos=false
 let raceLaps:number=defaultLaps
 // The team we drive for in chaos mode: the blue one has the first four cars, the red one the rest.
 let team:0|1=0
-const teamNames=['藍隊','紅隊']
 const mySeat=()=>chaos?team*chaosCars/2:0
 const chaosLaps:Partial<Record<TrackId|'forest',number>>={}
 const usualLaps=()=>chaosTracks[track??'forest'].laps
