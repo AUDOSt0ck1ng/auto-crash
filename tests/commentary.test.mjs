@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as sim from '../rulesets/v26/rules.ts'
-import {digest,condense,schedule,silences,fillIn,raceKey,due,lead,resume} from '../src/commentary/commentary.ts'
+import {digest,condense,schedule,silences,fillIn,raceKey,due,captionAt,lead,resume} from '../src/commentary/commentary.ts'
+import {withPreview} from '../src/commentary/preview.ts'
+import {fitWords} from '../src/garage/trackFit.ts'
+import {trackIds} from '../rulesets/v26/courses.ts'
 import {detect} from '../src/game/incidents.ts'
 import {chaosConfig,finishers,teamOf,teamScore} from '../src/game/chaos.ts'
 
@@ -28,11 +31,11 @@ test('digest lists the grid left to right',()=>{
   config.grid=[2,0,3,1]
   assert.deepEqual(digest(sim,config,names).grid,[names[1],names[3],names[0],names[2]])
 })
-test('silences are the stretches of 5 s or more without a voice, up to the last finish',()=>{
+test('silences are the stretches of 3 s or more without a voice, up to the last finish, but not the countdown',()=>{
   const clips=[{t:-6,text:'a',file:'00.mp3',duration:2},{t:3,text:'b',file:'01.mp3',duration:1.23},{t:9.23,text:'c',file:'02.mp3',duration:2},
     {t:15,text:'d',file:'03.mp3',duration:1}]
-  assert.deepEqual(silences(clips,22),[{from:-4,to:3},{from:4.3,to:9.2},{from:16,to:22}])
-  assert.deepEqual(silences(clips,20.9),[{from:-4,to:3},{from:4.3,to:9.2}],'a short wait for the last finish is fine')
+  assert.deepEqual(silences(clips,22),[{from:0,to:3},{from:4.3,to:9.2},{from:11.3,to:15},{from:16,to:22}])
+  assert.deepEqual(silences(clips,18.9),[{from:0,to:3},{from:4.3,to:9.2},{from:11.3,to:15}],'a short wait for the last finish is fine')
   assert.deepEqual(silences([{t:6,text:'a',file:'00.mp3',duration:1}],8),[{from:0,to:6}],'without an opening it counts from GO')
 })
 test('a filler goes only where it fits, so no written line is pushed late',()=>{
@@ -79,6 +82,31 @@ test('due plays a line only near its start and skips lines missed during a stall
   assert.deepEqual(late.play.map(s=>s.t),[6])
   assert.equal(late.caption,'句6')
   assert.deepEqual(due(slots,played,7.2).play,[])
+})
+test('a passage shows one sentence at a time, each for its share of the clip',()=>{
+  const slot={t:0,start:10,duration:8,file:'00.mp3',text:'欸！芒果起步就撞牆了喔。結果薯條從旁邊溜過去！'}
+  const shown=new Set()
+  for(let t=10;t<18;t+=.1)shown.add(captionAt(slot,t))
+  assert.deepEqual([...shown],['欸！芒果起步就撞牆了喔。','結果薯條從旁邊溜過去！'])
+  assert.equal(captionAt(slot,18),'結果薯條從旁邊溜過去！')
+  assert.equal(captionAt({...slot,text:'沒有標點'},12),'沒有標點')
+  assert.equal(captionAt({...slot,text:'……'},12),'……')
+})
+test('the caster knows the circuit and how the cars suit it before the start',()=>{
+  for(const track of [undefined,...trackIds]){
+    const config=sim.solo(7,0,4,3)
+    if(track)config.track=track
+    config.cars[1].driving='aggressive'
+    const plain=digest(sim,config,names),d=withPreview(plain,sim,config)
+    assert.ok(d.track.name && d.track.note)
+    assert.deepEqual(d.results,plain.results)
+    for(const car of d.cars){
+      assert.ok(car.note && car.partQuality && car.partEffect)
+      assert.ok(fitWords.includes(car.carFit) && fitWords.includes(car.partFit))
+    }
+    assert.match(d.cars[1].driving,/瘋狗/)
+    assert.equal(d.cars[0].driving,undefined)
+  }
 })
 test('resume after a jump: lines begun count as played, the one on air picks up mid-way',()=>{
   const slots=schedule([clip(-5,2),clip(0,3),clip(10,2)])

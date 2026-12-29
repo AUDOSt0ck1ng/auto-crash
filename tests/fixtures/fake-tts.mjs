@@ -22,7 +22,7 @@ if(command==='speak'){
     if(slow)await new Promise(resolve=>setTimeout(resolve,slow))
     const file=String(i).padStart(2,'0')+'.mp3'
     writeFileSync(join(dir,file),'')
-    clips.push({...line,file,duration:1})
+    clips.push({t:line.t,text:line.text,file,duration:1})
   }
   process.stdout.write(JSON.stringify(clips))
 }else if(command==='merge'){

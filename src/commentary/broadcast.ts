@@ -1,6 +1,7 @@
 import type {Simulator} from '../../rulesets/index.ts'
 import type {RaceConfig} from '../game/race.ts'
 import {digest,raceKey,schedule,due,lead,resume,type Clip,type Slot} from './commentary.ts'
+import {withPreview} from './preview.ts'
 import {loadVoice,playVoice} from '../audio/sound.ts'
 
 // The page side of live commentary: settings, asking the dev server, and playing lines on time.
@@ -130,7 +131,7 @@ export type Redo='voice'|'script'
 export async function prepare(sim:Simulator,config:RaceConfig,names:string[],caster:string,signal:AbortSignal,redo?:Redo){
   const key=await raceKey(config)
   const res=await fetch('/api/commentary',{method:'POST',signal,headers:{'content-type':'application/json'},
-    body:JSON.stringify({key,caster,redo:redo??null,digest:digest(sim,config,names)})})
+    body:JSON.stringify({key,caster,redo:redo??null,digest:withPreview(digest(sim,config,names),sim,config)})})
   const data=await res.json()
   if(!res.ok)throw Error(data.error??'主播請假了')
   const slots=schedule(data.lines as Clip[])

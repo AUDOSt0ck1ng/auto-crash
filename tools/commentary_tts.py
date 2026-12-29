@@ -21,9 +21,11 @@ Two providers, picked by options.provider (tts.options in data/commentary.json):
                apiKey, simplify (true: the voice gets the line in Simplified characters, which
                the model reads more accurately; the subtitle keeps the line as written).
 
-speak <outDir>        stdin {voice,rate,options,lines:[{t,text}]}   stdout [{t,text,file,duration}]
+speak <outDir>        stdin {voice,rate,options,lines:[{t,text,spoken?}]}   stdout [{t,text,file,duration}]
 merge <dir> <out.mp3> stdin [{file,start}]                          stdout {"file": name}
 voices                stdin {}                                      stdout [{id,name,language,gender}]
+
+spoken is what the voice reads when it differs from the subtitle, such as with [pause 300ms] in it.
 
 A Windows voice is named by its id from `voices` (MSTTS_V110_zhTW_ZhiweiM) or by part of its
 display name (Microsoft Zhiwei).
@@ -157,7 +159,7 @@ async def speak(out_dir, job):
         path = os.path.join(out_dir, name)
         source = path[:-4] + ".wav"
         with open(source, "wb") as f:
-            f.write(await voice(line["text"]))
+            f.write(await voice(line.get("spoken") or line["text"]))
         subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", source, "-ac", "1", "-ar", "24000", "-b:a", "64k", path], check=True)
         os.remove(source)
         clips.append({"t": line["t"], "text": line["text"], "file": name, "duration": duration(path)})

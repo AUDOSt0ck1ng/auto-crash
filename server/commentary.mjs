@@ -82,30 +82,57 @@ export function extractLines(text){
   return found.at(-1).map(({t,text})=>({t,text}))
 }
 
+// A passage is asked to stay under 70 characters; far beyond that the agent lost count.
+const maxText=120
 // t runs from -opening (the opening, before GO) to the last finish.
 export const opening=30
 // The screen counts down to GO by itself, and a voice never lands on it exactly.
 const isCountdown=text=>/^[^\p{L}\p{N}]*[3三][^\p{L}\p{N}]*[2二兩][^\p{L}\p{N}]*[1一][^\p{L}\p{N}]*((go|出發|起跑|開始)[^\p{L}\p{N}]*)?$/iu.test(text)
 export function cleanLines(lines,duration){
   return lines
-    .map(({t,text})=>({t:Math.min(duration,Math.max(-opening,Number(t)||0)),text:String(text).trim().slice(0,60)}))
+    .map(({t,text})=>({t:Math.min(duration,Math.max(-opening,Number(t)||0)),text:String(text).trim().slice(0,maxText)}))
     .filter(l=>l.text && !isCountdown(l.text))
     .sort((a,b)=>a.t-b.t)
+}
+
+// VoiceStudio reads several sentences in one breath, whatever the punctuation, so it is told where to
+// breathe: [pause Nms] after a sentence, longer after a thought than after a shout. Each stretch
+// between pauses is voiced on its own, so a very short sentence stays with the next one.
+const breaths={'。':350,'？':400,'?':400,'！':250,'!':250,'；':250,'…':500}
+export function breathing(text){
+  let since=0
+  return text.replace(/[^。！？!?；…]+|[。！？!?；…]+[」』）~～]*/g,(part,at)=>{
+    since+=part.length
+    const pause=breaths[part[0]],rest=text.length-at-part.length
+    if(!pause || since<6 || rest<4)return part
+    since=0
+    return `${part} [pause ${pause}ms] `
+  })
+}
+
+// Characters a second these clips were spoken at, null without any. Rounded down, so a passage
+// written to it ends in time.
+const defaultSpeed=4
+// VoiceStudio with its breaths, measured on a few passages.
+const breathingSpeed=5.5
+export function speedOf(clips){
+  const seconds=clips.reduce((sum,c)=>sum+c.duration,0),chars=clips.reduce((sum,c)=>sum+c.text.length,0)
+  return seconds>0?Math.min(8,Math.max(3,Math.floor(chars/seconds*10)/10)):null
 }
 
 // The whole prompt lives in the prompt file, never in this program; the caster is host, the picked
 // card ({name, persona, gags}), or else file.host from before there were cards.
 // template is a string or an array of lines; {{name}}, {{persona}}, {{gags}} (the host's gags, a
 // string or an array written one per line with a leading dash), {{duration}} (seconds from GO to the
-// last finish), {{opening}} (the most seconds of opening before GO, as negative t), {{maxChars}} (a
-// speech budget of 3 characters a second), {{silence}} (the seconds of quiet that count as a
+// last finish), {{opening}} (the most seconds of opening before GO, as negative t), {{maxChars}} (the
+// speech budget of the race), {{speed}} (characters the voice speaks a second), {{silence}} (the seconds of quiet that count as a
 // silence) and {{digest}} (the race as JSON) are filled in, and so is whatever extra holds.
 // The data of a chaos race comes after file.chaos, which explains that mode's rules.
-export function renderPrompt(file,digest,host=file.host??{},extra={}){
+export function renderPrompt(file,digest,host=file.host??{},extra={},speed=defaultSpeed){
   const lines=value=>Array.isArray(value)?value.join('\n'):String(value??'')
   const template=lines(file.template),rules=digest.mode==='chaos'?lines(file.chaos):''
   const gags=Array.isArray(host.gags)?host.gags.map(g=>'- '+g).join('\n'):String(host.gags??'')
-  const values={name:host.name??'',persona:host.persona??'',gags,duration:digest.duration,opening,maxChars:Math.floor(digest.duration*3),silence,digest:(rules&&rules+'\n')+JSON.stringify(digest),...extra}
+  const values={name:host.name??'',persona:host.persona??'',gags,duration:digest.duration,opening,maxChars:Math.floor(digest.duration*speed*.85),speed,silence,digest:(rules&&rules+'\n')+JSON.stringify(digest),...extra}
   return template.replace(/\{\{(\w+)\}\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match)
 }
 
@@ -190,7 +217,7 @@ function voiced(options,voice,simplify){
   if((options.provider??'windows')==='windows')return {options,record:{voice:voice||null},windowsVoice:voice||null}
   if(options.provider!=='voicestudio')return {options,record:{voice:null}}
   const used={...options,profile_id:voice,simplify:simplify===true}
-  return {options:used,record:{voice:voice||null,simplify:used.simplify}}
+  return {options:used,record:{voice:voice||null,simplify:used.simplify,breaths:true},breathe:true}
 }
 
 export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,promptTemplate=defaultPromptTemplate,root=defaultRoot,casters=defaultCasters}={}){
@@ -337,23 +364,38 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     const {fill,chaos}=existsSync(promptTemplate)?JSON.parse(readFileSync(promptTemplate,'utf8')):{}
     return {fill,chaos,...JSON.parse(readFileSync(promptFile,'utf8'))}
   }
-  function promptText(digest,card){
+  function promptText(digest,card,speed){
     if(!hasPrompt())throw Error('缺少提示詞檔：'+resolve(promptFile))
-    return renderPrompt(prompts(),digest,card)
+    return renderPrompt(prompts(),digest,card,{},speed)
   }
   // The second question, asked when the voiced script leaves silences: `fill` in the prompt file.
   // Empty turns it off.
   function fillText(digest,card,gaps,clips){
     const file=prompts(),template=file.fill
     if(!template?.length)return ''
-    return renderPrompt({...file,template},digest,card,{gaps:JSON.stringify(gaps.map(g=>({...g,maxChars:Math.floor((g.to-g.from)*4)}))),
-      script:JSON.stringify(clips.map(({t,text})=>({t,text})))})
+    const speed=speedOf(clips)??defaultSpeed
+    return renderPrompt({...file,template},digest,card,{gaps:JSON.stringify(gaps.map(g=>({...g,maxChars:Math.floor((g.to-g.from)*speed)}))),
+      script:JSON.stringify(clips.map(({t,text})=>({t,text})))},speed)
   }
   const folder=key=>join(root,key)
   const scriptFile=key=>join(folder(key),'script.json')
   // Who called a cached race and with which voice; races called before cards say only the dub.
   const dubOf=key=>{
     try{return JSON.parse(readFileSync(join(folder(key),'dub.json'),'utf8'))}catch{return {dub:'windows'}}
+  }
+  // How fast a voice speaks, from the last races it called: voices differ by half, and a script
+  // written for a slower one is full of pauses.
+  function voiceSpeed(dub,record){
+    const same=[]
+    for(const key of existsSync(root)?readdirSync(root):[]){
+      if(!keyPattern.test(key) || !existsSync(scriptFile(key)))continue
+      const used=dubOf(key)
+      if(used.dub===dub && (used.voice??null)===record.voice && used.breaths===record.breaths)same.push({key,at:statSync(scriptFile(key)).mtimeMs})
+    }
+    const clips=same.sort((a,b)=>b.at-a.at).slice(0,3).flatMap(({key})=>{
+      try{return JSON.parse(readFileSync(scriptFile(key),'utf8'))}catch{return []}
+    })
+    return speedOf(clips)??(record.breaths?breathingSpeed:defaultSpeed)
   }
   // How far each race being made has got, for the waiting screen: writing the script, then voicing
   // it, counted by the clips already in its folder.
@@ -379,9 +421,9 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     const program=settings.agents[agent]
     if(!program)throw Error('未設定的主播：'+agent)
     if(!settings.dubs[dub])throw Error('未設定的配音：'+dub)
-    const {options,record,windowsVoice}=voiced(settings.dubs[dub],voice,simplify)
+    const {options,record,windowsVoice,breathe}=voiced(settings.dubs[dub],voice,simplify)
     const agentRun={cwd:tmpdir(),timeoutSec:settings.timeoutSec}
-    const text=promptText(digest,card)
+    const text=promptText(digest,card,voiceSpeed(dub,record))
     const ask=()=>run(program,text,agentRun)
     const read=text=>{
       const lines=cleanLines(extractLines(text),digest.duration)
@@ -402,7 +444,7 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     // no new line has come for timeoutSec.
     // English is lower case: voices spell capitals letter by letter, and the subtitle matches.
     const speak=async(dir,written)=>{
-      const lines=written.map(l=>({...l,text:l.text.toLowerCase()}))
+      const lines=written.map(({t,text})=>({t,text:text.toLowerCase(),...breathe&&{spoken:breathing(text.toLowerCase())}}))
       making.set(key,{phase:'voice',dir,total:lines.length})
       const out=await run({command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(dir)]},
         JSON.stringify({voice:windowsVoice,rate:settings.rate,options,lines}),{cwd:process.cwd(),timeoutSec:settings.timeoutSec,
