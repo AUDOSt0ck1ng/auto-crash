@@ -3,7 +3,7 @@ import {duckDashRegen} from '../game/race'
 import {growthRules,type CarConfig} from '../game/vehicles'
 import {soundButton} from '../audio/sound'
 import {shiftView} from '../rendering/scene'
-import {closeMenu,main,toggleMenu,ui} from '../ui/chrome'
+import {closeMenu,main,onPhone,toggleMenu,ui} from '../ui/chrome'
 import {debugRow,wireDebug} from '../ui/debugSetting'
 import {openDialog} from '../ui/dialog'
 import {impactFx,setImpactFx} from '../ui/impactSetting'
@@ -51,6 +51,7 @@ export function readyPage({bar,settings='',tools='',model,records,grid}:Page){
     </div>
   </div>
   <section class="roster" aria-label="參賽名單"></section>
+  <div class="fit" hidden></div>
   <div class="dock"><section class="tray">
     <div class="label"><strong></strong><button id="showStats" class="phoneOnly" aria-haspopup="dialog">數據</button><button id="refresh"></button></div>
     <div class="kit">
@@ -89,7 +90,7 @@ export function readyPage({bar,settings='',tools='',model,records,grid}:Page){
   // The panels change size with the window, the fonts, the theme and what they hold.
   sizes?.disconnect()
   sizes=new ResizeObserver(()=>centerView(grid()))
-  for(const selector of ['.garage','.topbar','.roster','.tray'])sizes.observe(main.querySelector(selector)!)
+  for(const selector of ['.garage','.topbar','.roster','.tray','.fit'])sizes.observe(main.querySelector(selector)!)
 }
 // Moves the cars to the middle of what the panels leave free.
 export function centerView(grid:boolean){
@@ -99,8 +100,12 @@ export function centerView(grid:boolean){
   if(!tray.checkVisibility())return shiftView(0)
   // The hangar borrows the bar, and covers the scene meanwhile.
   if(!bar)return
+  // The list of cars stands on the tray.
+  main.querySelector<HTMLElement>('.fit')?.style.setProperty('--tray',innerHeight-tray.getBoundingClientRect().top+'px')
   const top=main.querySelector(innerWidth<innerHeight || theme==='pitwall' || grid?'.roster':'.garage>.topbar')!.getBoundingClientRect().bottom
-  const bottom=tray.getBoundingClientRect().top,middle=(top+bottom)/2
+  // On a phone its list is as wide as the scene.
+  const list=onPhone()?main.querySelector('.fitList'):null
+  const bottom=(list??tray).getBoundingClientRect().top,middle=(top+bottom)/2
   if(!grid)return shiftView(middle-innerHeight*.36)
   // The grid with its plates takes about a third of a wide screen, and sits a little below the middle of any.
   const upright=innerHeight>innerWidth,wider=Math.max(1,innerHeight*(upright?.17:.37)/(bottom-top))

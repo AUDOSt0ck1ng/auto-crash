@@ -46,7 +46,7 @@ async function play([theme,size]){
   await page.goto(server.resolvedUrls.local[0])
   await page.click('#goPlay')
   // A phone has steps of its own, for the numbers and the names it folds away.
-  assert.equal((await walk(page,name+'-garage',small)).length,small?9:7)
+  assert.equal((await walk(page,name+'-garage',small)).length,small?10:8)
   // Once is enough, until asked for again. Escape leaves it.
   await page.reload()
   await page.click('#goPlay')
@@ -61,6 +61,37 @@ async function play([theme,size]){
   assert.equal(await title(page),first)
   await page.keyboard.press('Escape')
   await page.waitForSelector('dialog.tour',{state:'detached'})
+  // Who suits the circuit: closed until asked for, then a click puts that car on the grid.
+  assert.equal(await page.locator('.cards .partFit').count(),3)
+  assert.equal(await page.locator('.fitOpen.new').count(),1)
+  await page.click('.fitOpen')
+  assert.equal(await page.locator('.fitRow').count(),6)
+  if(small)assert.equal(await page.locator('button.fitRow').count(),0)
+  else{
+    await page.click('.fitRow[data-model=agile]')
+    assert.equal(await page.locator('#modelName').innerText(),'靈活型')
+    assert.equal(await page.getAttribute('.fitRow[data-model=agile]','aria-current'),'true')
+  }
+  const list=await page.locator('.fitList').boundingBox(),tray=await page.locator('.tray').boundingBox()
+  assert.ok(list.x>=0 && list.y>=0 && list.x+list.width<=size.width && list.y+list.height<=tray.y,`${name}: the list of cars stands over the tray`)
+  // It follows the circuit, stays open for the next visit and is there in chaos mode too.
+  await page.click('#editRace')
+  await page.click('[data-track=industrial-a]')
+  await page.click('#done')
+  assert.match(await page.locator('.fitHead').innerText(),/工業港/)
+  await page.reload()
+  await page.click('#goPlay')
+  await page.waitForSelector('.fitList')
+  await page.click('#editRace')
+  await page.click('[data-mode=chaos]')
+  await page.click('#done')
+  assert.ok(await page.locator('.fitList').isVisible())
+  assert.equal(await page.locator('.cards .partFit').count(),3)
+  await page.click('#editRace')
+  await page.click('[data-mode=race]')
+  await page.click('#done')
+  await page.click('.fitClose')
+  assert.equal(await page.locator('.fitOpen.new').count(),0)
   // The hangar has a tour of its own and ends on the tab it started from.
   await page.click('#paint')
   assert.equal((await walk(page,name+'-hangar',small)).length,8)

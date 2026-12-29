@@ -69,6 +69,12 @@ async function run(theme){
   await page.evaluate(()=>globalThis.document.fonts.ready.then(()=>true))
   await tidy(page,`${theme} alone`,.4)
   await snap('alone')
+  // The list of who suits the circuit leaves room for the cars.
+  await page.click('.fitOpen')
+  await tidy(page,`${theme} list of cars`,.4)
+  assert.ok(await page.evaluate(()=>{const box=s=>globalThis.document.querySelector(s).getBoundingClientRect();return box('.fitList').top-box('.roster').bottom>=globalThis.innerHeight*.2}),`${theme}: the cars stay in view`)
+  await snap('fit')
+  await page.click('.fitClose')
   const at=await page.evaluate(()=>['.brand','#friends','#menuButton'].map(s=>globalThis.document.querySelector(s).getBoundingClientRect().left))
   assert.deepEqual(at,at.toSorted((a,b)=>a-b),'title, friends, menu from left to right')
 

@@ -1,0 +1,60 @@
+/* How the cars suit the circuit: a button over the lower right of the scene, which opens the list.
+   readyScreen.ts keeps --tray, the height the tray takes. */
+.fit{position:absolute;z-index:1;right:max(clamp(12px,3vw,32px),calc((100% - 920px)/2));bottom:calc(var(--tray,0px) + 12px);pointer-events:auto;color:var(--text)}
+[data-theme=pitwall] .fit{right:var(--gutter)}
+/* The toy box keeps its entry list on this side of a wide screen. */
+@media(min-aspect-ratio:1/1){[data-theme=toybox] .fit{right:max(calc((100% - 920px)/2),calc(clamp(12px,3vw,32px) + 282px))}}
+.fit[hidden]{display:none}
+.fitOpen{position:relative;width:48px;height:48px;padding:0;display:grid;place-items:center;background:color-mix(in srgb,var(--solid) 72%,transparent)}
+.fitOpen .icon{width:24px;height:24px;stroke-width:3}
+.fitOpen.new::after{content:'';position:absolute;top:4px;right:4px;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--solid)}
+.fitList{width:290px;padding:4px 12px 10px;background:color-mix(in srgb,var(--solid) 72%,transparent);border:var(--btn-edge);border-radius:var(--radius-sm)}
+.fitHead{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:700}
+.fitHead>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fitClose{flex:none;width:44px;height:44px;margin:-4px -12px -6px 0;padding:0;display:grid;place-items:center;background:none;border:0;box-shadow:none;color:inherit}
+.fitClose .icon{width:18px;height:18px}
+.fitRows{display:grid;gap:2px}
+.fitRow{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:8px;width:100%;min-height:27px;padding:0 6px;text-align:left;font-size:14px;background:none;border:1px solid transparent;border-radius:calc(var(--radius-sm)*.5);box-shadow:none;color:inherit}
+button.fitRow:hover{background:color-mix(in srgb,var(--solid) 60%,transparent)}
+.garage .fitRow b{font:700 14px var(--ui);color:inherit}
+.fitRow[aria-current]{border-color:var(--accent);background:color-mix(in srgb,var(--solid) 60%,transparent)}
+.fitBar{display:flex;gap:3px}
+.fitBar i{flex:1;min-width:0;height:8px;border-radius:calc(var(--radius-sm)*.25);background:color-mix(in srgb,var(--text) 22%,transparent)}
+.fitBar .on{background:var(--text)}
+.fitRow[aria-current] .on,.partFit .on{background:var(--accent)}
+/* On a part card, along its lower edge */
+.cards .partText{align-self:stretch;grid-template:1fr auto/minmax(0,1fr);align-items:center}
+.partText>.partFit{grid-area:2/1;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;margin-top:8px}
+.partFit .fitWord{font:700 12px var(--ui);color:var(--muted);white-space:nowrap}
+.partFit .fitBar i{height:6px}
+@media(max-width:760px),(max-height:700px){
+  .cards .partText{flex:1;align-items:start}
+  .partText>.partFit{grid-template-columns:minmax(0,1fr);gap:3px;margin-top:4px}
+}
+/* A low screen has no room over the tray: the button goes beside the top bar, and the list over everything. */
+@media(max-height:560px) and (min-width:561px){
+  :root:not([data-theme=pitwall]) .fit{right:330px;bottom:calc(var(--tray,0px) + 6px)}
+  [data-theme=pitwall] .fit{bottom:calc(var(--tray,0px) + 3px)}
+  .fitList{position:fixed;top:8px;right:12px;background:var(--solid)}
+}
+@media(max-width:560px) and (orientation:portrait){
+  :root[data-theme] .fit{left:8px;right:8px;bottom:calc(var(--tray,0px) + 8px);display:flex;justify-content:flex-end;pointer-events:none}
+  :root[data-theme] .fit[hidden]{display:none}
+  .fit>*{pointer-events:auto}
+  .fitList{width:100%;padding:2px 10px 8px}
+  .fitRows{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px}
+  .fitRow{grid-template-columns:60px minmax(0,1fr);min-height:24px;padding:0 5px}
+  .garage .fitRow b{font-size:13px}
+  /* The line on the part cards must not cost the cars their room. */
+  .garage .cards button{gap:1px;padding:5px 4px 6px}
+  .garage .cards svg{width:24px}
+  .garage .partText>.partFit{gap:2px;margin-top:2px}
+  .garage .partFit .fitWord{line-height:1.15}
+}
+/* The toy box stacks its entry list over the tray: on a common laptop both have to give a little. */
+@media(min-aspect-ratio:1/1) and (min-height:561px) and (max-height:860px){
+  [data-theme=toybox] .field .seat{min-height:44px;padding-block:1px}
+  [data-theme=toybox] .field,[data-theme=toybox] .field .seats{gap:6px}
+  [data-theme=toybox] .garage{gap:8px;padding-block:12px}
+  [data-theme=toybox] .garage .tray{gap:8px;padding-bottom:14px}
+}

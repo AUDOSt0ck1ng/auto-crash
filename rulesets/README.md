@@ -67,6 +67,10 @@ v26 起，`race.ts` 只透過 `course.ts` 的 `Course` 介面讀取賽道，不�
 2. 在 `index.ts` 加上 N+1 的載入項，將 development 設成 N+1，並讓最新版指向新資料夾；`src/game/` 的 `race.ts`、`vehicles.ts`、`tires.ts`、`events.ts`、`track.ts` 也改轉出新資料夾。
 3. 規則定案後執行 `npm run golden -- N+1` 產生標準比賽，再執行 `npm run freeze -- N+1` 凍結。之後這個資料夾就不能再改。
 
+## 車款與零件適性
+
+車庫的適性長條讀 `src/garage/trackFit.json`，由 `npm run fit` 用目前的規則模擬產生，只存 1 至 5 格，不存勝率。改了 v26 的物理、數值、車款、零件或賽道，或開了新版本，就要重跑一次（8 個執行緒約 30 分鐘）。只有規則版本不同時測試才會提醒，同版本內的調整要自己記得。
+
 ## 待處理
 
 - 場景依最新版的賽道形狀建立。新版若改了賽道形狀，重播舊版時畫面的賽道要改用該版的 `track.ts`。
