@@ -108,6 +108,11 @@ test('the caster knows the circuit and how the cars suit it before the start',()
     assert.equal(d.cars[0].driving,undefined)
   }
 })
+test('a line of the second person is told apart on screen',()=>{
+  const slots=schedule([clip(0,2),{...clip(3,2),by:'side'}])
+  assert.deepEqual(due(slots,new Set(),1),{play:[slots[0]],caption:'句0'})
+  assert.equal(due(slots,new Set(),4).by,'side')
+})
 test('resume after a jump: lines begun count as played, the one on air picks up mid-way',()=>{
   const slots=schedule([clip(-5,2),clip(0,3),clip(10,2)])
   const mid=resume(slots,1.5)

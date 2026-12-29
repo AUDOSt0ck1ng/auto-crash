@@ -30,4 +30,7 @@ main:has(#dash) #caption{bottom:calc(var(--dashTop,40%) + 12px)}
 @media(max-width:760px){#scrub{bottom:calc(3% + 52px);gap:6px;padding:4px 8px 6px;font-size:12px}}
 #caption{position:absolute;left:50%;bottom:clamp(140px,20vh,220px);transform:translateX(-50%);max-width:min(720px,90%);margin:0;padding:8px 16px;text-align:center;font-size:20px;background:var(--panel);color:var(--text);border:var(--edge);border-radius:var(--radius-sm);box-shadow:var(--lift-sm)}
 #caption[hidden]{display:none}
+/* Two people call the race: each caption starts with who speaks. */
+#caption b{margin-right:8px;color:var(--ink)}
+#caption.side b{color:var(--info)}
 .resultActions .wide{grid-column:1/-1;order:1}

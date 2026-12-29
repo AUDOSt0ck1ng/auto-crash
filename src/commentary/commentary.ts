@@ -7,7 +7,8 @@ import {fateText} from '../game/fateText.ts'
 import {finishers,teamOf,teamScore,winningTeam} from '../game/chaos.ts'
 
 // Commentary logic shared by the page, the dev server and the tests. No DOM here.
-export type Line={t:number,text:string}
+// by is set on the lines of the 賽評, the second person of a two-person broadcast.
+export type Line={t:number,text:string,by?:'side'}
 export type Clip=Line&{file:string,duration:number}
 export type Slot=Clip&{start:number}
 // One thing worth talking about. car did it (or it happened to car), other is the car it involved.
@@ -269,7 +270,7 @@ export function captionAt({text,start,duration}:Slot,seconds:number){
 // lines never pile up and play at once. played is updated in place.
 export function due(slots:Slot[],played:Set<Slot>,seconds:number){
   const play:Slot[]=[]
-  let caption:string|undefined
+  let caption:string|undefined,by:Line['by']
   for(const slot of slots){
     if(seconds<slot.start)break
     const airing=seconds<slot.start+slot.duration
@@ -277,9 +278,12 @@ export function due(slots:Slot[],played:Set<Slot>,seconds:number){
       played.add(slot)
       if(airing)play.push(slot)
     }
-    if(airing)caption=captionAt(slot,seconds)
+    if(airing){
+      caption=captionAt(slot,seconds)
+      by=slot.by
+    }
   }
-  return {play,caption}
+  return {play,caption,...by&&{by}}
 }
 
 // Where commentary stands right after the replay jumps to `seconds`: every line that has begun counts
