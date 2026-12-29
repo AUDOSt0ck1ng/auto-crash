@@ -130,7 +130,7 @@ export function digest(sim:Simulator,config:RaceConfig,names:string[]):Digest{
     on('OnFate',e=>{if(e.fate!=='none')add(e.tick,'突發事件',e.carId,fateText[e.fate].name)})
     on('OnVerdict',e=>add(e.tick,e.upheld?'抗議成功，留在原地':'抗議無效，遣返起點',e.carId))
   }
-  const chaos=config.mode==='chaos',teams=['我方','敵方']
+  const chaos=config.mode==='chaos',teams=['藍方','紅方']
   if(chaos)on?.('OnDash',e=>{
     if(e.otherId===undefined)return
     add(e.tick,'衝鋒鎖定',e.carId)
