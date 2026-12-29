@@ -370,6 +370,35 @@ async function chaos(look,name){
   await host.click('.person [value=team]')
   await host.waitForFunction(()=>/小明/.test(globalThis.document.querySelector('.teams .group').textContent))
   assert.notDeepEqual(await team(host),before)
+  // Dragging does it in one go: the two change places, and the click that ends it opens nothing.
+  const drag=async(from,to)=>{
+    const [a,b]=await Promise.all([from,to].map(l=>l.boundingBox()))
+    await host.mouse.move(a.x+30,a.y+a.height/2)
+    await host.mouse.down()
+    await host.mouse.move(b.x+20,b.y+b.height/2,{steps:6})
+    await host.waitForSelector('.seatGhost')
+    assert.equal(await host.locator('.dropHere').count(),1)
+    await snap(host,`${name}-4e-drag`)
+    await host.mouse.up()
+    assert.equal(await host.locator('.seatGhost').count(),0)
+  }
+  const group=who=>host.locator('.teams .group',{has:host.locator('.seat',{hasText:who})}).getAttribute('data-team')
+  const seat=who=>host.locator('.seat',{hasText:who})
+  const [mine,theirs]=[await group('小明'),await group('大雄')]
+  assert.notEqual(mine,theirs)
+  for(const [one,two] of [[theirs,mine],[mine,theirs]]){
+    await drag(seat('小明'),seat('大雄'))
+    await host.waitForFunction(team=>/小明/.test(globalThis.document.querySelector(`.teams [data-team="${team}"]`).textContent),one)
+    assert.equal(await group('大雄'),two)
+  }
+  assert.equal(await host.locator('dialog[open]').count(),0)
+  // With both teams full nobody can change alone.
+  await guest.click('.seat.me')
+  assert.ok(await guest.locator('.friends .team').isDisabled())
+  assert.equal(await guest.locator('[data-join]').count(),0)
+  await tidy(guest,`${name} full teams`)
+  await snap(guest,`${name}-4c-full`)
+  await guest.click('.friends .plain')
   // And sends the last one away, who is told so and cannot return until allowed.
   await host.locator('.seat',{hasText:'大雄'}).click()
   await host.click('.person [value=kick]')
@@ -377,6 +406,20 @@ async function chaos(look,name){
   await host.click('.person [value=kick]')
   await last.waitForSelector('.notice[open]')
   assert.match(await text(last,'.notice[open]'),/房主請你離開/)
+  // That leaves a seat, and a click on it takes a player over; the own dialog leads back.
+  const side=page=>page.locator('.teams .group:has(.seat.me)').evaluate(e=>e.style.getPropertyValue('--team'))
+  const red=await guest.locator('.teams .group:has([data-join])').evaluate(e=>e.style.getPropertyValue('--team'))
+  assert.notEqual(await side(guest),red)
+  await tidy(guest,`${name} free seat`)
+  await snap(guest,`${name}-4d-free`)
+  await guest.click('[data-join]')
+  const sits=(page,team)=>page.waitForFunction(team=>globalThis.document.querySelector('.teams .group:has(.seat.me)')?.style.getPropertyValue('--team')===team,team)
+  await sits(guest,red)
+  // The list itself stays: blue on top for everybody.
+  assert.deepEqual(await guest.locator('.teams .groupName').allInnerTexts(),['藍隊','紅隊'])
+  await guest.click('.seat.me')
+  await guest.click('.friends .team')
+  await guest.waitForFunction(team=>globalThis.document.querySelector('.teams .group:has(.seat.me)')?.style.getPropertyValue('--team')!==team,red)
   await last.goto('about:blank')
   await last.goto(`${url}#${code}`)
   await last.waitForSelector('.notice[open]:not(.entering)')

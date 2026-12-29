@@ -186,8 +186,15 @@ function change(room:Room,raw:Partial<Record<keyof Settings,unknown>>){
   for(const member of room.members)member.ready=false
   reseat(room)
 }
-function swapTeam(room:Room,member:Member,team:0|1){
+function swapTeam(room:Room,member:Member,team:0|1,other?:Member){
   if(room.settings.mode!=='chaos' || !member.playing || member.team===team)return
+  if(other){
+    // They may have moved meanwhile.
+    if(!other.playing || other.team!==team)return
+    other.team=member.team
+    member.team=team
+    return
+  }
   const there=players(room).filter(m=>m.team===team).sort(byJoin)
   // A full team sends its newest member the other way.
   if(there.length>=limits.members/2)there.at(-1)!.team=member.team
@@ -267,10 +274,18 @@ export function act(room:Room,id:string,message:ClientMessage,ctx:Context){
       needHost()
       needIdle()
       return change(room,message.settings)
-    case 'team':
-      needHost()
-      needIdle()
-      return swapTeam(room,find(room,message.id),message.team)
+    case 'team':{
+      const target=find(room,message.id),other=message.with===undefined?undefined:find(room,message.with)
+      // Everybody picks their own team, but only the host may send somebody else over to make room.
+      if(target===member && !other){
+        needOpen()
+        if(member.team!==message.team && players(room).filter(m=>m.team===message.team).length>=limits.members/2)throw new RoomError('team-full')
+      }else{
+        needHost()
+        needIdle()
+      }
+      return swapTeam(room,target,message.team,other)
+    }
     case 'kick':{
       needHost()
       const target=find(room,message.id)

@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Race,solo} from '../src/game/race.ts'
-import {chaosConfig} from '../src/game/chaos.ts'
-import {cleanName,html,inSeatColor,lineupOf,names,readLook,seatPlayers,soloLineup,teamLabels} from '../src/game/lineup.ts'
-import {createRecord,parseRecord} from '../src/history/history.ts'
+import {chaosConfig,outcome} from '../src/game/chaos.ts'
+import {cleanName,html,inSeatColor,lineupOf,moveSeat,names,readLook,seatPlayers,soloLineup} from '../src/game/lineup.ts'
+import {createRecord,parseRecord,teamResult} from '../src/history/history.ts'
 import {defaultPaint} from '../src/garage/paint.ts'
 import {animals,installAnimal,parseAnimalCard} from '../src/garage/animalCard.ts'
 import {bodyShell,findSkin,skins,starterId} from '../src/garage/looks.ts'
@@ -23,11 +23,10 @@ test('names are short plain text',()=>{
   for(const bad of [undefined,null,5,{},'','   ','\u200b'])assert.equal(cleanName(bad),'')
   assert.equal(html('<b>"阿凱" & \'</b>'),'&lt;b&gt;&quot;阿凱&quot; &amp; &#39;&lt;/b&gt;')
 })
-test('teams are named from where I sit',()=>{
-  const at=me=>teamLabels({...soloLineup(),me})
-  assert.deepEqual(at(0),['我方','敵方'])
-  assert.deepEqual(at(6),['敵方','我方'])
-  assert.deepEqual(at(-1),['藍隊','紅隊'])
+test('a chaos result names the teams alike from every seat, blue first',()=>{
+  const config=chaosConfig(3,1,{model:'jeep',part:2}),race=finish(config)
+  const {team,score}=outcome(race.order,config),said=['藍隊','紅隊'][team]+'勝 '+score.join(':')
+  for(const me of [0,6])assert.equal(teamResult(createRecord(config,race,new Date(),undefined,{...soloLineup(),me}),'勝 ',':'),said)
 })
 const zones=findSkin(starterId('motorcycle'))
 const card=(id,body)=>({version:1,revision:1,id,model:'motorcycle',name:'朋友的車',author:'',description:'',body:'motorcycle',
@@ -85,6 +84,17 @@ test('players take their seats and the computer keeps the rest',()=>{
     assert.ok(finish(seated).done)
     assert.throws(()=>seatPlayers(config,Array(9).fill(mine)),RangeError)
   }
+})
+test('a single player can drive for the other team, and the record remembers it',()=>{
+  const config=chaosConfig(3,1,{model:'jeep',part:2}),moved=moveSeat(config,4)
+  assert.deepEqual([moved.cars[4],moved.cars[0]],[config.cars[0],config.cars[4]])
+  for(const i of [1,2,3,5,6,7])assert.deepEqual(moved.cars[i],config.cars[i])
+  const look=defaultPaint('jeep',starterId('jeep')),lineup=soloLineup(look,undefined,4)
+  const record=JSON.parse(JSON.stringify(createRecord(moved,finish(moved),new Date(),look,lineup))),read=parseRecord(record)
+  assert.equal(read.players,undefined)
+  assert.deepEqual(lineupOf(read),lineup)
+  // A damaged seat is the first car, as in old records.
+  for(const me of [8,-1,1.5,'4',null])assert.equal(lineupOf(parseRecord({...record,me})).me,0)
 })
 test('a record remembers who drove, and drops damaged players',()=>{
   const config=solo(5,1,4,1)

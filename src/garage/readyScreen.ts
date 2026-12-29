@@ -122,7 +122,7 @@ export function seatHtml({color,name,note,state,own,computer,data,click}:Seat){
   const tag=click?'button':'div'
   return `<${tag} class="seat${own?' me':''}${computer?' computer':''}"${data?' '+data:''}${click?` title="${click}"`:''}>${color?`<em style="background:${color}"></em>`:ui.eye}<span class="who"><span>${html(name)}</span>${own?'<span class="tag">(你)</span>':''}</span><small>${note}</small>${state}</${tag}>`
 }
-export const seatGroup=(name:string,cells:string,color='')=>`<div class="group"${color?` style="--team:${color}"`:''}><span class="groupName">${name}</span><div class="seats">${cells}</div></div>`
+export const seatGroup=(name:string,cells:string,color='',team?:number)=>`<div class="group"${team===undefined?'':` data-team="${team}"`}${color?` style="--team:${color}"`:''}><span class="groupName">${name}</span><div class="seats">${cells}</div></div>`
 export const rosterHead='<div class="rosterHead"><strong>參賽名單</strong><b aria-hidden="true">ENTRY LIST</b></div>'
 
 export const skillOptions='<option value="">無技能</option><option value="warp">亞空間跳躍</option><option value="dash">暴走衝鋒</option>'

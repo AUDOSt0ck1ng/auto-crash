@@ -1,10 +1,11 @@
 import {Race,solo,laps as raceLaps,maxLaps} from '../game/race'
+import {dragSeats} from './dragSeat'
 import {chaosConfig,chaosTracks,changedTuning,fullTuning} from '../game/chaos'
 import {rollPart} from '../game/vehicles'
 import {modelIds} from '../game/modelIds'
 import {cityIds,cityTracks,type TrackId} from '../game/cityTracks'
 import {currentTrack} from '../game/track'
-import {html,maxName,names as stockNames} from '../game/names'
+import {html,maxName,names as stockNames,teamNames} from '../game/names'
 import {inSeatColor,readLook,type Look} from '../game/lineup'
 import {sharedLook} from './look'
 import {setStage,show} from '../game/raceController'
@@ -33,7 +34,7 @@ type Missing={shown:boolean,ready:boolean}
 
 const refusals:Partial<Record<ErrorCode,string>>={
   'no-refresh':'刷新次數用完了',locked:'要改車先取消準備',busy:'比賽進行中，結束再改','not-host':'只有房主可以改','not-ready':'還有人沒準備好',
-  'choose-first':'先選一個零件','unknown-member':'他已經離開了',settings:'這個設定不能用','too-many':'動作太快了'
+  'choose-first':'先選一個零件','unknown-member':'他已經離開了',settings:'這個設定不能用','too-many':'動作太快了','team-full':'那隊已經滿了'
 }
 const trackName=(track:Settings['track'])=>track==='forest'?currentTrack.name:cityTracks[track].name
 const chaosRoom=({settings}:RoomView)=>settings.mode==='chaos'
@@ -166,12 +167,29 @@ export class RoomScreen{
     this.q('#leaveRoom').onclick=this.on.leave
     this.q('#refresh').onclick=()=>this.link.send({type:'refresh'})
     this.q('#mainAction').onclick=()=>this.act()
+    this.arrange()
     this.q('.roster').onclick=e=>{
       const seat=(e.target as Element).closest<HTMLElement>('[data-id]')
       if(seat)this.personDialog(seat.dataset.id!)
+      else if((e.target as Element).closest('[data-join]'))this.changeTeam()
       else if((e.target as Element).closest('#watchers'))this.watchersDialog()
       else if((e.target as Element).closest('#bannedList'))this.bannedDialog()
     }
+  }
+  // The host drags people to the other team: onto somebody to change places, anywhere else to join it.
+  private arrange(){
+    const other=(id:string)=>this.view.members.find(m=>m.id===id)?.team?0:1
+    dragSeats(this.q('.roster'),{
+      can:id=>this.hosting && chaosRoom(this.view) && !this.view.race && this.link.online && !!this.view.members.find(m=>m.id===id)?.playing,
+      target:(id,over)=>{
+        const group=over.closest<HTMLElement>('.group')
+        return Number(group?.dataset.team)===other(id)?over.closest('.seat')??group!:undefined
+      },
+      drop:(id,target)=>{
+        const swap=(target as HTMLElement).dataset.id
+        this.link.send({type:'team',id,team:other(id),...swap?{with:swap}:{}})
+      }
+    })
   }
   private async copyCode(){
     const button=this.q('.roomCode'),label=button.querySelector('small')!
@@ -277,18 +295,20 @@ export class RoomScreen{
     const note=[m.id===view.host?'房主':'',modelCatalog[own?this.car.model:m.car.model].spec.name,drivingName(own?this.car.driving:m.car.driving)].filter(Boolean).join('・')
     // The own entry changes the name; the host's click on others moves or removes them.
     return seatHtml({color,name:m.name,note,state:this.stateOf(m),own,data:`data-id="${m.id}"`,
-      click:own?'改名字':this.hosting?'換隊或請他離開':onPhone()?'看他的車和狀態':undefined})
+      click:own?chaosRoom(view) && m.playing?this.hosting?'拖到對面換隊，點一下可改名字':'改名字或換隊':'改名字':this.hosting?chaosRoom(view) && m.playing?'拖到對面換隊，點一下可請他離開':'請他離開':onPhone()?'看他的車和狀態':undefined})
   }
   private roster(){
     const {view}=this,seats=seatsOf(view),chaos=chaosRoom(view)
-    const cell=({member,name}:Seat,i:number)=>member?this.person(member,colors[i]):
-      seatHtml({color:colors[i],name,note:'空位補電腦，策略隨機',state:'<span class="state">電腦</span>',computer:true})
     const watching=view.members.filter(m=>!m.playing),me=this.mine()
+    // An empty seat of the other team is a way over to it.
+    const open=(i:number)=>chaos && me.playing && !this.locked(me) && i>>2!==me.team
+    const cell=({member,name}:Seat,i:number)=>member?this.person(member,colors[i]):
+      seatHtml({color:colors[i],name,note:open(i)?'點一下換隊':'空位補電腦，策略隨機',state:'<span class="state">電腦</span>',computer:true,
+        ...open(i)?{data:'data-join',click:'換到這隊'}:{}})
     let text:string
     if(chaos){
-      const label=(team:number)=>!me.playing?['藍隊','紅隊'][team]:team===me.team?'我方':'敵方'
-      const order=me.playing && me.team===1?[1,0]:[0,1]
-      text=order.map(team=>seatGroup(label(team),seats.map((s,i)=>i>>2===team?cell(s,i):'').join(''),teamColors[team])).join('')
+      // Blue on top for everybody, so that changing teams moves people and not the list.
+      text=[0,1].map(team=>seatGroup(teamNames[team],seats.map((s,i)=>i>>2===team?cell(s,i):'').join(''),teamColors[team],team)).join('')
     }else{
       text=rosterHead+seatGroup('上場',seats.map(cell).join(''))
       if(watching.length)text+=seatGroup('觀戰',watching.map(m=>this.person(m,undefined)).join(''))
@@ -296,7 +316,7 @@ export class RoomScreen{
     if(watching.length)text+=`<button id="watchers" class="phoneOnly" aria-haspopup="dialog">${ui.eye}觀戰 ${watching.length}</button>`
     if(view.banned?.length)text+=`<button id="bannedList" class="plain">已請離開 ${view.banned.length} 人</button>`
     this.fill('.roster',text)
-    this.q('.roster').className=`roster ${chaos?'teams':'field'}${watching.length?' watched':''}`
+    this.q('.roster').className=`roster ${chaos?'teams':'field'}${chaos && this.hosting && !view.race?' movable':''}${this.q('.roster').classList.contains('dragging')?' dragging':''}${watching.length?' watched':''}`
   }
   private kit(me:MemberView){
     const {view}=this,{mine,race}=view,chaos=chaosRoom(view),fixed=this.locked(me) || !this.link.online
@@ -419,7 +439,7 @@ export class RoomScreen{
     if(!this.hosting && !onPhone())return
     const move=this.hosting && chaosRoom(view) && member.playing && !view.race
     const dialog=openDialog('person','玩家',`<strong class="who"><span>${html(member.name)}</span></strong>${this.about(member)}
-      ${move?`<button value="team">換到${member.team===this.mine().team?'敵方':'我方'}</button>`:''}
+      ${move?`<button value="team">換到${teamNames[member.team?0:1]}</button>`:''}
       ${this.hosting?'<button value="kick" class="danger">請他離開</button><small class="sure"></small>':''}<button value="close" class="plain">${this.hosting?'取消':'關閉'}</button>`)
     let sure=false
     dialog.onclick=e=>{
@@ -450,13 +470,24 @@ export class RoomScreen{
       if(seat)this.personDialog(seat.dataset.id!)
     }
   }
+  private changeTeam(){
+    const {id,team}=this.mine()
+    this.link.send({type:'team',id,team:team?0:1})
+  }
   private renameDialog(member:MemberView){
-    if(this.locked(member))return this.say(this.view.race?'比賽進行中，結束再改':'要改名字先取消準備')
+    const {view}=this,teams=chaosRoom(view) && member.playing
+    if(this.locked(member))return this.say(view.race?'比賽進行中，結束再改':`要改名字${teams?'或換隊':''}先取消準備`)
+    const full=joined(view.members,member.team?0:1).length>=limits.members/2
     const dialog=openDialog('friends','改名字',`<form method="dialog"><div class="friendsHead"><strong>改名字</strong><button type="button" class="plain">取消</button></div>
-      <label>大家會看到的名字<input id="playerName" maxlength="${maxName*2}" value="${html(member.name)}"></label><button class="go" value="save">好了</button></form>`)
+      <label>大家會看到的名字<input id="playerName" maxlength="${maxName*2}" value="${html(member.name)}"></label><button class="go" value="save">好了</button>
+      ${teams?`<button type="button" class="team"${full?' disabled':''}>${full?`${teamNames[member.team?0:1]}滿了，請房主幫忙換`:`換到${teamNames[member.team?0:1]}`}</button>`:''}</form>`)
     const box=dialog.querySelector('input')!
     box.select()
     dialog.querySelector<HTMLButtonElement>('.plain')!.onclick=()=>dialog.close()
+    dialog.querySelector<HTMLButtonElement>('.team')?.addEventListener('click',()=>{
+      dialog.close()
+      this.changeTeam()
+    })
     dialog.querySelector('form')!.onsubmit=()=>{
       if(!box.value.trim())return
       rememberName(box.value)

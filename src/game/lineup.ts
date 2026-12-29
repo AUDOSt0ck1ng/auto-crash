@@ -1,4 +1,3 @@
-import {teamOf} from './chaos.ts'
 import {defaultPaint,parsePaint,type Model,type Paint} from '../garage/paint.ts'
 import {isStarter} from '../garage/looks.ts'
 import {parseSkinCard,type SkinCard} from '../garage/skinCard.ts'
@@ -9,7 +8,7 @@ import type {RaceRecord} from '../history/history.ts'
 import {names} from './names.ts'
 
 export * from './names.ts'
-export {seatPlayers} from './seats.ts'
+export {moveSeat,seatPlayers} from './seats.ts'
 
 // How a car looks. card is the skin of another player, which this browser has not collected. So are animals,
 // which only the own car leaves out: its animals are in the own collection. story is what the own car card says.
@@ -17,12 +16,9 @@ export type Look={paint:Paint,card?:SkinCard,animals?:AnimalCard[],story?:CarSto
 // Who is in the race. me is the own car, or -1 for a spectator. humans is only there when several people take part.
 export type Lineup={me:number,names:string[],looks:(Look|undefined)[],humans?:boolean[]}
 
-export const soloLineup=(paint?:Paint,story?:CarStory):Lineup=>({me:0,names:[...names],looks:paint?[{paint,...story&&{story}}]:[]})
-
-export function teamLabels({me}:Pick<Lineup,'me'>):[string,string]{
-  if(me<0)return ['藍隊','紅隊']
-  return teamOf(me)===0?['我方','敵方']:['敵方','我方']
-}
+// me is the seat of the player, who picks a team in chaos races.
+export const soloLineup=(paint?:Paint,story?:CarStory,me=0):Lineup=>({me,names:[...names],
+  looks:paint?[...Array<undefined>(me).fill(undefined),{paint,...story&&{story}}]:[]})
 
 export const maxLook=400*1024
 // The animals that ride on the car, each once. Their models are checked when they are drawn.
@@ -60,8 +56,8 @@ export function inSeatColor(look:Look,color:string):Look{
   if(JSON.stringify(Object.entries(colors).sort())!==JSON.stringify(Object.entries(stock).sort()))return look
   return {...look,paint:{...paint,colors:{...colors,body:color}}}
 }
-export function lineupOf({players,look,story}:Pick<RaceRecord,'players'|'look'|'story'>):Lineup{
-  if(!players)return soloLineup(look,story)
+export function lineupOf({players,look,story,me:seat}:Pick<RaceRecord,'players'|'look'|'story'|'me'>):Lineup{
+  if(!players)return soloLineup(look,story,seat)
   const {me,names,humans}=players,looks:Lineup['looks']=[]
   if(look && me>=0){
     looks.length=me

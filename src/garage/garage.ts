@@ -10,9 +10,10 @@ import {playerLook} from './paintEditor'
 import {modelIds} from '../game/modelIds'
 import {modelCatalog} from './looks'
 import {rollPart} from '../game/vehicles'
-import {main,ui,closeMenu,onPhone} from '../ui/chrome'
+import {main,ui,closeMenu,onPhone,teamColors} from '../ui/chrome'
 import {openDialog} from '../ui/dialog'
-import {names} from '../game/lineup'
+import {moveSeat,names,soloLineup,teamNames} from '../game/lineup'
+import {rememberedStory} from './carStory'
 import type {StartRace} from '../game/raceController'
 import {casterMenu,casterDialog} from '../commentary/casterDialog'
 import {historyDialog} from '../history/historyDialog'
@@ -35,6 +36,9 @@ let track:TrackId|undefined
 // Chaos mode keeps a lap count for each circuit.
 let chaos=false
 let raceLaps:number=defaultLaps
+// The team we drive for in chaos mode: the blue one has the first four cars, the red one the rest.
+let team:0|1=0
+const mySeat=()=>chaos?team*chaosCars/2:0
 const chaosLaps:Partial<Record<TrackId|'forest',number>>={}
 const usualLaps=()=>chaosTracks[track??'forest'].laps
 function setLaps(laps:number){
@@ -110,7 +114,7 @@ function rivalDialog(i:number){
 function showRoster(){
   const seat=(i:number)=>{
     const name=modelCatalog[carModels[i]].spec.name
-    if(!i)return seatHtml({color:colors[0],name:names[0],note:[name,drivingName(driving)].filter(Boolean).join('・'),state:'',own:true})
+    if(!i)return seatHtml({color:colors[0],name:names[mySeat()],note:[chaos?teamNames[team]:'',name,drivingName(driving)].filter(Boolean).join('・'),state:'',own:true})
     return seatHtml({color:colors[i],name:names[i],note:[name,skills[i]?skillNames[skills[i]]:'無技能',rivalDriving[i]===undefined?'隨機策略':drivingName(rivalDriving[i]||undefined)].filter(Boolean).join('・'),state:'<span class="state">電腦</span>',
       computer:true,click:'選車款、技能和策略',data:`data-rival="${i}"`})
   }
@@ -118,7 +122,7 @@ function showRoster(){
   const roster=main.querySelector('.roster')!
   roster.className='roster field'
   roster.innerHTML=rosterHead+seatGroup('上場',chaos?
-    seat(0)+seatHtml({color:'var(--muted)',name:`其餘 ${chaosCars-1} 台`,note:'車款、策略與分隊開賽時抽籤決定',state:'<span class="state">電腦</span>',computer:true}):
+    seat(0)+seatHtml({color:'var(--muted)',name:`其餘 ${chaosCars-1} 台`,note:'車款與策略開賽時抽籤決定',state:'<span class="state">電腦</span>',computer:true}):
     Array.from({length:carCount},(_,i)=>seat(i)).join(''))
 }
 function openGarageHangar(){
@@ -169,13 +173,15 @@ function drawFit(){
 // Parts of the garage that differ between racing and chaos mode.
 function showChaos(){
   for(const selector of ['#gridSize','.rivals'])main.querySelector<HTMLElement>(selector)!.hidden=chaos
-  for(const selector of ['.chaosNote','.advanced'])main.querySelector<HTMLElement>(selector)!.hidden=!chaos
+  for(const selector of ['.teamPick','.chaosNote','.advanced'])main.querySelector<HTMLElement>(selector)!.hidden=!chaos
   const circuit=track??'forest',seconds=lapCount*chaosTracks[circuit].seconds,rolls=rollCount(lapCount,tuning.every,circuit)
   main.querySelector('.lapTime')!.textContent=chaos?`約 ${Math.floor(seconds/60)?Math.floor(seconds/60)+' 分 ':''}${seconds%60?seconds%60+' 秒':''}`.trim()+`・約擲 ${rolls} 次骰子`:''
   const hint=main.querySelector<HTMLElement>('.lapHint')!
   hint.hidden=!chaos||lapCount>=usualLaps()||rolls>=3
   hint.querySelector('span')!.textContent=`圈數多一點才好玩，建議 ${usualLaps()} 圈以上`
   hint.querySelector('button')!.textContent=`改成 ${usualLaps()} 圈`
+  for(const button of main.querySelectorAll<HTMLButtonElement>('[data-team]'))
+    button.setAttribute('aria-pressed',String(team===Number(button.dataset.team)))
   for(const button of main.querySelectorAll<HTMLButtonElement>('[data-mode]'))
     button.setAttribute('aria-pressed',String(chaos===(button.dataset.mode==='chaos')))
 }
@@ -221,6 +227,10 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     <span>${ui.go}模式</span>
     <button data-mode="race">競速</button>
     <button data-mode="chaos">惡搞<small>4v4 碰碰車</small></button>
+  </div>
+  <div class="trackChoices teamPick" role="group" aria-label="選擇隊伍" hidden>
+    <span>${ui.friends}隊伍</span>
+    ${teamNames.map((name,i)=>`<button data-team="${i}"><i style="background:${teamColors[i]}"></i>${name}</button>`).join('')}
   </div>
   <div class="trackChoices circuits" role="group" aria-label="選擇賽道">
     <span>${ui.pin}賽道</span>
@@ -299,6 +309,10 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     chaos=next
     selectTrack()
   }
+  for(const button of main.querySelectorAll<HTMLButtonElement>('[data-team]'))button.onclick=()=>{
+    team=button.dataset.team==='1'?1:0
+    updateGrid()
+  }
   main.querySelector<HTMLButtonElement>('#tour')!.onclick=()=>{
     closeMenu()
     // The hangar borrows this menu.
@@ -352,13 +366,16 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
       go.onclick=async()=>{
         const config=configured(raceSeed,offers[slot])
         // Development only: ?players fills the race with made-up people, to see it as a room would.
-        const seat=import.meta.env.DEV?new URLSearchParams(location.search).get('players'):null
-        if(import.meta.env.DEV && seat!==null){
+        const fake=import.meta.env.DEV?new URLSearchParams(location.search).get('players'):null
+        if(import.meta.env.DEV && fake!==null){
           const {fakeRoom}=await import('../dev/fakeRoom')
-          const room=fakeRoom(config,seat)
+          const room=fakeRoom(config,fake)
           return showDraw(room.config,start,room.lineup)
         }
-        showDraw(config,start)
+        const seat=mySeat()
+        if(!seat)return showDraw(config,start)
+        const paint=playerLook(carModels[0])
+        showDraw(moveSeat(config,seat),start,soloLineup(paint,rememberedStory(paint),seat))
       }
     },(via,slot)=>numbers?.preview(via,slot)))
     numbers?.draw()

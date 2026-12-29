@@ -25,7 +25,7 @@ export function readCode(text:string){
 }
 
 export type ErrorCode='bad-message'|'too-many'|'no-room'|'full'|'kicked'|'outdated'|'name'|'not-host'|'busy'|'locked'|'no-refresh'|
-  'not-ready'|'choose-first'|'unknown-member'|'settings'|'upload'|'replaced'
+  'not-ready'|'choose-first'|'unknown-member'|'settings'|'upload'|'replaced'|'team-full'
 export class RoomError extends Error{
   readonly code:ErrorCode
   constructor(code:ErrorCode){
@@ -43,7 +43,8 @@ export type ClientMessage=Hello
   |{type:'look',look:object}
   |{type:'refresh'}|{type:'choose',slot:number}|{type:'ready',on:boolean}
   |{type:'settings',settings:Partial<Record<keyof Settings,unknown>>}
-  |{type:'team',id:string,team:0|1}|{type:'kick',id:string}|{type:'unban',id:string}
+  // The host can name who changes places with them.
+  |{type:'team',id:string,team:0|1,with?:string}|{type:'kick',id:string}|{type:'unban',id:string}
   |{type:'start'}|{type:'leave'}|{type:'received',race:number}
   // Then the packed recording in binary messages of at most limits.part bytes. The server sends the same.
   |{type:'recording',race:number,size:number,seconds:number}
@@ -88,9 +89,10 @@ export function readMessage(text:string):ClientMessage{
   let raw:Record<string,unknown>
   try{raw=JSON.parse(text)}catch{throw new RoomError('bad-message')}
   if(!raw || typeof raw!=='object' || (raw.type!=='look' && text.length>limits.message))throw new RoomError('bad-message')
-  const id=()=>{
-    if(typeof raw.id!=='string' || raw.id.length>40)throw new RoomError('bad-message')
-    return raw.id
+  const id=(key='id')=>{
+    const value=raw[key]
+    if(typeof value!=='string' || value.length>40)throw new RoomError('bad-message')
+    return value
   }
   const whole=(key:string,to:number,from=0)=>{
     const value=raw[key]
@@ -116,7 +118,7 @@ export function readMessage(text:string):ClientMessage{
     case 'settings':
       if(!raw.settings || typeof raw.settings!=='object')throw new RoomError('bad-message')
       return {type:'settings',settings:raw.settings}
-    case 'team':return {type:'team',id:id(),team:whole('team',1) as 0|1}
+    case 'team':return {type:'team',id:id(),team:whole('team',1) as 0|1,...raw.with===undefined?{}:{with:id('with')}}
     case 'kick':case 'unban':return {type:raw.type,id:id()}
     case 'received':return {type:'received',race:whole('race',most)}
     case 'recording':{

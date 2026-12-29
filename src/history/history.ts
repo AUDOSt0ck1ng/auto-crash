@@ -2,8 +2,8 @@ import type {Race,RaceConfig} from '../game/race.ts'
 import {isSupported,simulator} from '../../rulesets/index.ts'
 import {parsePaint,type Paint} from '../garage/paint.ts'
 import {readStory,type CarStory} from '../garage/carStory.ts'
-import {cleanName,lineupOf,teamLabels,type Lineup} from '../game/lineup.ts'
-import {outcome,teamOf} from '../game/chaos.ts'
+import {cleanName,teamNames,type Lineup} from '../game/lineup.ts'
+import {outcome} from '../game/chaos.ts'
 
 // The config alone replays a race exactly. Results are kept only to label the list. look is how
 // the player's car looked, so a replay shows it again; it never affects the race. players is only there
@@ -11,6 +11,8 @@ import {outcome,teamOf} from '../game/chaos.ts'
 export type RaceRecord={version:1,savedAt:string,config:RaceConfig,results:{id:number,time:number,hits:number}[],look?:Paint,
   // What the player's car card says of the car, for casters who call the race again.
   story?:CarStory,
+  // The own car of a single player who did not drive the first one.
+  me?:number,
   players?:Pick<Required<Lineup>,'me'|'names'|'humans'>}
 export const historyLimit=10
 export const historyKey='auto-crash.history'
@@ -24,6 +26,7 @@ export function createRecord(config:RaceConfig,race:Race,savedAt=new Date(),look
     if(story)record.story={...story}
   }
   if(lineup?.humans)record.players=structuredClone({me:lineup.me,names:lineup.names,humans:lineup.humans})
+  else if(lineup?.me)record.me=lineup.me
   return record
 }
 
@@ -48,7 +51,7 @@ function readPlayers(value:unknown,cars:number):RaceRecord['players']{
 // Checks a record's shape. checkRecord then lets the record's own ruleset check the race settings.
 export function parseRecord(value:unknown):RaceRecord{
   if(!value || typeof value!=='object' || Array.isArray(value))throw Error('請提供比賽紀錄 JSON 物件')
-  const {version,savedAt,config,results,look,story,players}=value as RaceRecord
+  const {version,savedAt,config,results,look,story,players,me}=value as RaceRecord
   if(version!==1)throw Error('不支援的紀錄版本')
   if(typeof savedAt!=='string' || isNaN(Date.parse(savedAt)))throw Error('紀錄時間無效')
   if(!config || typeof config!=='object')throw Error('缺少比賽設定')
@@ -60,7 +63,8 @@ export function parseRecord(value:unknown):RaceRecord{
     results:results.map(({id,time,hits})=>({id:Number(id),time:Number(time),hits:Number(hits)}))}
   const people=readPlayers(players,config.cars.length)
   if(people)record.players=people
-  const shown=look===undefined?undefined:readLook(look,config.cars[people?.me??0]?.model)
+  else if(Number.isInteger(me) && me!>0 && me!<config.cars.length)record.me=me
+  const shown=look===undefined?undefined:readLook(look,config.cars[people?.me??record.me??0]?.model)
   if(shown){
     record.look=shown
     const told=readStory(story)
@@ -76,11 +80,10 @@ export async function checkRecord(record:RaceRecord){
   return record
 }
 
-// Who won a chaos race, with the own team's points first.
+// Who won a chaos race, with the blue team's points first.
 export function teamResult(record:RaceRecord,verb:string,colon:string){
-  const lineup=lineupOf(record),{team,score}=outcome(record.results,record.config)
-  const own=lineup.me>=0 && teamOf(lineup.me)===1?[score[1],score[0]]:score
-  return teamLabels(lineup)[team]+verb+own.join(colon)
+  const {team,score}=outcome(record.results,record.config)
+  return teamNames[team]+verb+score.join(colon)
 }
 
 // Newest first. Replaying the same config moves it to the top instead of duplicating it.
