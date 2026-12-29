@@ -10,4 +10,12 @@
   option:hover,option:focus-visible{background:var(--btn-hover);outline:none}
   option:checked{background:var(--selected);font-weight:700}
   option::checkmark{display:none}
+  /* A choice that explains itself: a ? at its end, with the words beside the list. */
+  select:has(.why)::picker(select){overflow:visible}
+  option:has(.why){display:flex;align-items:center;justify-content:space-between;gap:14px}
+  .why{position:relative;box-sizing:border-box;display:grid;place-items:center;width:20px;height:20px;padding-bottom:2px;border-radius:50%;background:var(--card);color:var(--muted);font-size:12px;cursor:help}
+  .why::before{content:'?'}
+  .why::after{content:attr(data-tip);position:absolute;left:calc(100% + 18px);bottom:-14px;white-space:pre;padding:8px 12px;border-radius:var(--radius-sm);background:var(--solid);border:var(--btn-edge);box-shadow:var(--lift-sm);color:var(--text);font:400 14px/1.6 var(--ui);opacity:0;visibility:hidden;pointer-events:none;z-index:3}
+  .why:hover::after,option:focus-visible:not(:hover) .why::after{opacity:1;visibility:visible}
+  @media(hover:none){.why{display:none}}
 }

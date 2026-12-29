@@ -4,7 +4,7 @@ import type {Step} from '../ui/tour'
 export const raceHintText='車子會自己開，你負責看戲。按這裡切換鏡頭，按 ◀ ▶（或 Q／E）換一台車跟拍，按住 Tab 或「狀態面板」看全場'
 export const phoneRaceHintText='車子會自己開，你負責看戲。單指拖曳轉鏡頭，兩指開合拉遠拉近，按「車況」看全場'
 export const garageTour:readonly Step[]=[
-  {target:'.ride',title:'先挑一台車',text:'按左右箭頭換車款，下面選技能和駕駛策略。激進開得兇但容易打滑，保守開得穩也早換胎。每台車的極速、彎速和耐撞程度都不同，數字就在下方。'},
+  {target:'.ride',title:'先挑一台車',text:'按左右箭頭換車款，下面選技能和駕駛策略。瘋狗見縫就鑽但容易打滑，保險開得穩也早換胎。每台車的極速、彎速和耐撞程度都不同，數字就在下方。'},
   {target:'.tray>.label,.cards',title:'再選一個零件',text:'三選一，選好才能開賽。都不喜歡就按「免費刷新」，刷幾次都不用錢。'},
   {target:'.raceInfo',title:'比賽設定',text:'按「更改」選模式、賽道、車數和圈數。電腦開什麼車，點名單上的名字就能指定。「競速」比誰先到終點，「惡搞」是 4 對 4 互撞，還會擲骰子出事。'},
   {target:'#friends',title:'和朋友一起玩',text:'開一間房，把房號傳給朋友，最多 8 個人。'},
@@ -14,7 +14,7 @@ export const garageTour:readonly Step[]=[
 ]
 // The same on a phone, where things stand elsewhere and some wait behind a button. The guide shows the wide screen.
 export const phoneGarageTour:readonly Step[]=[
-  {target:'.ride',title:'先挑一台車',text:'按左右箭頭換車款，再選技能和駕駛策略。激進開得兇但容易打滑，保守開得穩也早換胎。每台車的極速、彎速和耐撞程度都不同。'},
+  {target:'.ride',title:'先挑一台車',text:'按左右箭頭換車款，再選技能和駕駛策略。瘋狗見縫就鑽但容易打滑，保險開得穩也早換胎。每台車的極速、彎速和耐撞程度都不同。'},
   {target:'.cards,#refresh',title:'再選一個零件',text:'三選一，選好才能開賽。都不喜歡就按「刷新」，刷幾次都不用錢。'},
   {target:'#showStats',title:'看數據',text:'這台車的極速、彎速和胎耗都在這裡。先選零件再按，會列出裝上前後的差別。'},
   {target:'.raceInfo',title:'比賽設定',text:'點這一格選模式、賽道、車數和圈數。「競速」比誰先到終點，「惡搞」是 4 對 4 互撞，還會擲骰子出事。'},

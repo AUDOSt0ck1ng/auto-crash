@@ -135,12 +135,13 @@ button.seat:hover{background:var(--btn-hover)}
 .ride{display:grid;grid-template-rows:1fr auto;border:var(--btn-edge);border-radius:var(--radius-sm);background:var(--card);overflow:hidden;pointer-events:auto}
 .rideMore{display:flex;border-top:var(--btn-edge)}
 .rideMore label{flex:1;min-width:0;display:flex;align-items:center;font-size:14px;color:var(--muted)}
-.rideMore label span{padding:0 10px 0 12px;white-space:nowrap}
+.rideMore label>span{padding:0 10px 0 12px;white-space:nowrap}
 .rideMore select{flex:1;min-width:0;height:44px;padding:0 8px;background:var(--btn);border:0;border-radius:0;color:var(--text);font:700 15px var(--ui);cursor:pointer}
-/* Side by side there is only room for the choices, which say what they are. */
+/* Side by side there is no room to name the skill, which says what it is. */
 .rideMore label+label{border-left:var(--btn-edge)}
 .rideMore #picks{display:contents}
-.rideMore #picks span{display:none}
+.rideMore #picks label:first-child>span{display:none}
+.rideMore #picks label+label>span{padding:0 0 0 10px}
 .rideMore #paint{flex:none;width:48px;border-left:var(--btn-edge)}
 .garage .ride :disabled{opacity:.55;cursor:default}
 .garage .cards button:disabled{cursor:default}

@@ -221,7 +221,7 @@ async function racing(look,name){
   await guest.selectOption('#driving','aggressive')
   await guest.selectOption('#skill','warp')
   const model=(await text(guest,'#modelName')).trim()
-  await host.waitForFunction(model=>[...globalThis.document.querySelectorAll('.seat')].some(s=>/一二三/.test(s.textContent) && s.textContent.includes(model) && s.textContent.includes('激進')),model)
+  await host.waitForFunction(model=>[...globalThis.document.querySelectorAll('.seat')].some(s=>/一二三/.test(s.textContent) && s.textContent.includes(model) && s.textContent.includes('瘋狗')),model)
   assert.equal(await guest.inputValue('#driving'),'aggressive')
   await snap(guest,`${name}-3-guest`)
   await tidy(guest,`${name} guest`)

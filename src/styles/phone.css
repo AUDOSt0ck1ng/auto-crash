@@ -59,7 +59,7 @@
   .garage #modelName{min-width:0;gap:6px}
   .garage #modelName strong{font-size:16px;letter-spacing:0;white-space:nowrap}
   .garage .rideMore{gap:8px;border:0}
-  .garage .rideMore label span{display:none}
+  .garage .rideMore label>span{display:none}
   .garage .rideMore select{width:118px;padding:0 8px;font-size:14px}
   :root[data-theme] .garage #picksOpen{width:118px;min-height:44px;padding:0 10px;display:grid;align-content:center;justify-items:start;background:var(--card);border:var(--btn-edge);border-radius:var(--radius-sm);color:var(--text);font:700 14px/1.25 var(--ui);box-shadow:none}
   .garage #picksOpen small{font-size:12px;color:var(--muted)}
@@ -67,10 +67,11 @@
   .garage .rideMore #picks:not(:popover-open){display:none}
   .garage .rideMore #picks:popover-open{display:grid;gap:12px;width:min(340px,calc(100vw - 32px));margin:auto;padding:16px;background:var(--solid);border:var(--btn-edge);border-radius:var(--radius-sm);color:var(--text)}
   .garage #picks::backdrop{background:#0009}
-  .garage .rideMore #picks span{display:block;min-width:56px}
+  .garage .rideMore #picks label>span{display:block;min-width:56px;padding:0 10px 0 12px}
   .garage .rideMore #picks select{width:auto;font-size:16px}
+  .garage #picks p b:not(:first-child){margin-top:8px}
   .garage #picks p{margin:0;font-size:14px;line-height:1.7;color:var(--muted)}
-  .garage #picks p b{margin-right:8px;font:700 14px var(--ui);color:var(--text)}
+  .garage #picks p b{display:block;font:700 14px/1.7 var(--ui);color:var(--text)}
   .garage .rideMore #paint{flex:none;height:auto;min-height:44px}
   .garage .rideMore #paint{width:46px;padding:0}
   .garage .cards{gap:8px}
