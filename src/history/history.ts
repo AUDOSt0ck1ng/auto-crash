@@ -1,6 +1,7 @@
 import type {Race,RaceConfig} from '../game/race.ts'
 import {isSupported,simulator} from '../../rulesets/index.ts'
 import {parsePaint,type Paint} from '../garage/paint.ts'
+import {readStory,type CarStory} from '../garage/carStory.ts'
 import {cleanName,lineupOf,teamLabels,type Lineup} from '../game/lineup.ts'
 import {outcome,teamOf} from '../game/chaos.ts'
 
@@ -8,6 +9,8 @@ import {outcome,teamOf} from '../game/chaos.ts'
 // the player's car looked, so a replay shows it again; it never affects the race. players is only there
 // when several people took part: which car was the own one (-1 for a spectator), the names, and who was a person.
 export type RaceRecord={version:1,savedAt:string,config:RaceConfig,results:{id:number,time:number,hits:number}[],look?:Paint,
+  // What the player's car card says of the car, for casters who call the race again.
+  story?:CarStory,
   players?:Pick<Required<Lineup>,'me'|'names'|'humans'>}
 export const historyLimit=10
 export const historyKey='auto-crash.history'
@@ -15,7 +18,11 @@ export const historyKey='auto-crash.history'
 export function createRecord(config:RaceConfig,race:Race,savedAt=new Date(),look?:Paint,lineup?:Lineup):RaceRecord{
   const record:RaceRecord={version:1,savedAt:savedAt.toISOString(),config:structuredClone(config),
     results:race.order.map(({id,time,hits})=>({id,time,hits}))}
-  if(look)record.look=structuredClone(look)
+  if(look){
+    record.look=structuredClone(look)
+    const story=lineup?.looks[lineup.me]?.story
+    if(story)record.story={...story}
+  }
   if(lineup?.humans)record.players=structuredClone({me:lineup.me,names:lineup.names,humans:lineup.humans})
   return record
 }
@@ -41,7 +48,7 @@ function readPlayers(value:unknown,cars:number):RaceRecord['players']{
 // Checks a record's shape. checkRecord then lets the record's own ruleset check the race settings.
 export function parseRecord(value:unknown):RaceRecord{
   if(!value || typeof value!=='object' || Array.isArray(value))throw Error('請提供比賽紀錄 JSON 物件')
-  const {version,savedAt,config,results,look,players}=value as RaceRecord
+  const {version,savedAt,config,results,look,story,players}=value as RaceRecord
   if(version!==1)throw Error('不支援的紀錄版本')
   if(typeof savedAt!=='string' || isNaN(Date.parse(savedAt)))throw Error('紀錄時間無效')
   if(!config || typeof config!=='object')throw Error('缺少比賽設定')
@@ -54,7 +61,11 @@ export function parseRecord(value:unknown):RaceRecord{
   const people=readPlayers(players,config.cars.length)
   if(people)record.players=people
   const shown=look===undefined?undefined:readLook(look,config.cars[people?.me??0]?.model)
-  if(shown)record.look=shown
+  if(shown){
+    record.look=shown
+    const told=readStory(story)
+    if(told)record.story=told
+  }
   return record
 }
 

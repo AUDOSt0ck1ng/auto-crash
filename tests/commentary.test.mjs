@@ -108,6 +108,14 @@ test('the caster knows the circuit and how the cars suit it before the start',()
     assert.equal(d.cars[0].driving,undefined)
   }
 })
+test('the caster is told what the own car card says, and of no other car',()=>{
+  const config=sim.solo(7,0,4,3),plain=digest(sim,config,names)
+  const own={id:0,carName:'地瓜鳥',about:'快要滅絕',riders:['狐狸']},d=withPreview(plain,sim,config,own)
+  assert.deepEqual([d.cars[0].name,d.cars[0].carName,d.cars[0].about,d.cars[0].riders],[names[0],'地瓜鳥','快要滅絕',['狐狸']])
+  assert.ok(d.cars.slice(1).every(car=>car.carName===undefined && car.about===undefined))
+  assert.ok(d.cars[0].note && d.cars[0].carFit)
+  assert.equal(withPreview(plain,sim,config).cars[0].carName,undefined)
+})
 test('a line of the second person is told apart on screen',()=>{
   const slots=schedule([clip(0,2),{...clip(3,2),by:'side'}])
   assert.deepEqual(due(slots,new Set(),1),{play:[slots[0]],caption:'句0'})

@@ -5,6 +5,7 @@ import {createRecord} from '../history/history'
 import {simulator,use,newest,active as rules} from '../../rulesets/index.ts'
 import {render,colors,applyPaint,resetPaint,setSigns,loadTrack,shiftView} from '../rendering/scene'
 import {playerLook} from '../garage/paintEditor'
+import {introduce,rememberedStory} from '../garage/carStory'
 import {renderEditor} from '../garage/hangar'
 import {html,soloLineup,teamLabels,type Lineup} from './lineup'
 import {models} from './vehicles'
@@ -173,16 +174,20 @@ async function begin(config:RaceConfig,save:boolean,given:Lineup|undefined,repla
   await loadTrack(config.track)
   broadcast?.stop()
   const forced=cast || !!redo
-  // Casters only know the stock names.
-  broadcast=given?.humans?undefined:await prepareCast(sim,config,forced,redo)
+  const seated=given?{...given,looks:[...given.looks]}:soloLineup(),{me}=seated
+  if(me>=0 && seated.looks[me]?.paint.model!==config.cars[me].model){
+    const paint=playerLook(config.cars[me].model)
+    seated.looks[me]={paint,story:rememberedStory(paint)}
+  }
+  // Casters only know the stock names, and what the own car card says.
+  const own=seated.looks[me],intro=own && introduce(own)
+  broadcast=given?.humans?undefined:await prepareCast(sim,config,forced,redo,intro && {id:me,...intro})
   use(sim)
   closePreview()
   saving=save
   replaying=replay
-  lineup=given?{...given,looks:[...given.looks]}:soloLineup()
+  lineup=seated
   names=lineup.names.map(html)
-  const {me}=lineup
-  if(me>=0 && lineup.looks[me]?.paint.model!==config.cars[me].model)lineup.looks[me]={paint:playerLook(config.cars[me].model)}
   line=replay?timeline(sim,config,names):undefined
   // The crash report's entries, the same as on the results page, are marked on a replay's seek bar.
   const marks=replay?incidentMarks(reportFor(sim,config,lineup.names,me)):[]
