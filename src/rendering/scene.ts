@@ -305,10 +305,14 @@ function createCar(color:string,id:number){
     })
   }
   const prints=birdTrail(scene,root)
-  const rider=crew(body)
-  const dash=dashTrail(chassis),charge=chargeFx(chassis),smoke=skinSmoke(body,smokeTexture)
+  // Riders and pipe smoke follow a body that rocks with its steps.
+  const saddle=new T.Group()
+  body.add(saddle)
+  const rider=crew(saddle)
+  const dash=dashTrail(chassis),charge=chargeFx(chassis),smoke=skinSmoke(saddle,smokeTexture)
   let visual:VehicleVisual
   const mount=visualSlot()
+  let sway:Skin['sway']
   let dressed:Body|undefined,shadowParts:ShellPart[]|undefined
   function dressBody(model:Body,parts:ShellPart[]|undefined,palette:Paint['colors'],textures?:Skin['textures'],stockDuck?:Skin['stockDuck']){
     visual=factory.select(model,parts)
@@ -328,6 +332,7 @@ function createCar(color:string,id:number){
       charge.fit(false,false)
       smoke.fit()
       prints.fit()
+      sway=undefined
     }
     const custom=visual.rollingShell
     const replaced=!!custom
@@ -338,12 +343,19 @@ function createCar(color:string,id:number){
       if(reset||(!dt&&travel!==0)||!Number.isFinite(pitch)||(custom.parts===growthShell && Math.abs(travel)>5))beltDistance=distance
       else beltDistance+=Math.sign(travel)*treadStep(Math.abs(travel),pitch,dt)
       custom.roll(beltDistance,rush,reset||(!dt&&travel!==0))
+      custom.waddle(lessMotion.matches?undefined:sway,dt)
+      saddle.position.copy(visual.root!.position)
+      saddle.quaternion.copy(visual.root!.quaternion)
+    }else{
+      saddle.position.set(0,0,0)
+      saddle.quaternion.identity()
     }
     lastDistance=distance
     gear.update(model,replaced,distance,dt,reset)
     shadow.fit(visual.pending?'duck-loading':shadowParts??model,visual.root,wheels)
   }
-  return {ground,prints,get travel(){return beltDistance},shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,undress,get visual(){return visual},trail:driftTrail(root,wheels),dash,charge,smoke,chassis,root,body,miss,wheels,entry,exit}
+  function rock(next:Skin['sway']){sway=next}
+  return {ground,prints,rock,saddle,get travel(){return beltDistance},shadow,disposeBodies:factory.dispose,disposeChassis:gear.dispose,rider,steam,outline:collisionOutline(),showModel,dressBody,undress,get visual(){return visual},trail:driftTrail(root,wheels),dash,charge,smoke,chassis,root,body,miss,wheels,entry,exit}
 }
 const cars=colors.slice(0,4).map(createCar)
 // Only chaos races need more than four cars, so the rest are built when one starts.
@@ -373,6 +385,7 @@ function wear(car:Car,{model:kind,skin,rider,seat:own,passengers=[],colors:palet
   car.charge.fit(look?.dashEffect==='charge',look?.warpEffect==='charge',bounds)
   car.smoke.fit(look?.smoke)
   car.prints.fit(look)
+  car.rock(look?.sway)
   return model
 }
 // Back to the stock look, so nothing of an earlier race stays on the car.
@@ -386,7 +399,7 @@ export function resetPaint(id:number){
 // A free seat on top of the car in the hangar, clear of the seats already taken.
 const roofSpots=[[0,0],[0,-.9],[0,.9],[0,-1.8],[.8,-.45],[-.8,-.45],[0,1.8]]
 export function roofSeat(taken:Seat[]=[],car=cars[0]):Seat{
-  const {body,visual}=car
+  const {saddle:body,visual}=car
   body.updateWorldMatrix(true,true)
   const down=new T.Vector3(0,-1,0).transformDirection(body.matrixWorld)
   function surface(x:number,z:number){

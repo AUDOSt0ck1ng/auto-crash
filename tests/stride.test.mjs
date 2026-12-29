@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Group,Scene,Box3} from 'three'
+import {Group,Scene,Box3,Vector3} from 'three'
 import {parseSkinCard} from '../src/garage/skinCard.ts'
 import {buildShell} from '../src/rendering/inflatableShell.ts'
 import {birdTrail} from '../src/rendering/birdTrail.ts'
@@ -138,4 +138,55 @@ test('rex prints form a solid pad and switching back restores the bird geometry'
   trail.draw(2.9,0,true)
   trail.draw(3,.1,true)
   assert.equal(g.drawRange.count,12)
+})
+
+const sway={roll:.1,shift:.08,twist:.05,bob:.04}
+test('sway round trips, needs legs and all four amounts within range',()=>{
+  assert.deepEqual(parseSkinCard({...card,sway}).sway,sway)
+  assert.equal('sway' in parseSkinCard(card),false)
+  for(const bad of [{roll:-.1},{roll:1},{shift:NaN},{twist:'0'},{bob:undefined}])
+    assert.throws(()=>parseSkinCard({...card,sway:{...sway,...bad}}))
+  assert.throws(()=>parseSkinCard({...card,sway:null}))
+  assert.throws(()=>parseSkinCard({...card,footprint:undefined,sway,shell:[part]}))
+})
+
+test('the body leans over the supporting foot while the feet stay exactly where they were',()=>{
+  const {shell:parts}=parseSkinCard(card)
+  const still=buildShell(parts),shell=buildShell(parts)
+  const legs=still.mesh.children.slice(),rocked=shell.mesh.children.slice()
+  const head=()=>new Vector3(0,3,0).applyMatrix4(shell.mesh.matrixWorld).x
+  let left=0,right=0
+  // One cycle a second. The first leg is on the +X side and lands at whole cycles.
+  for(let i=1;i<=240;i++){
+    for(const s of [still,shell])s.roll(i/10)
+    shell.waddle(sway,1/60)
+    for(const s of [still,shell])s.mesh.updateMatrixWorld(true)
+    legs.forEach((leg,j)=>leg.matrixWorld.elements.forEach((n,k)=>
+      assert.ok(Math.abs(n-rocked[j].matrixWorld.elements[k])<1e-6)))
+    if(i===195)left=head()
+    if(i===225)right=head()
+  }
+  assert.ok(left>.2&&right<-.2)
+  // Quick steps rock less, standing still settles, and no sway is upright at once.
+  let quick=0
+  for(let i=1;i<=240;i++){
+    shell.roll(24+i*.7)
+    shell.waddle(sway,1/60)
+    if(i>120)quick=Math.max(quick,Math.abs(shell.mesh.rotation.z))
+  }
+  assert.ok(quick>.02&&quick<.06)
+  for(let i=0;i<120;i++)shell.waddle(sway,1/60)
+  assert.ok(Math.abs(shell.mesh.rotation.z)<1e-4)
+  for(let i=1;i<=30;i++){
+    shell.roll(192+i/10)
+    shell.waddle(sway,1/60)
+  }
+  const pose=shell.mesh.rotation.y
+  shell.waddle(sway,0)
+  assert.equal(shell.mesh.rotation.y,pose)
+  shell.waddle(undefined,1/60)
+  assert.equal(shell.mesh.position.length(),0)
+  assert.ok(Math.abs(shell.mesh.rotation.y)<1e-9&&Math.abs(shell.mesh.rotation.z)<1e-9)
+  still.dispose()
+  shell.dispose()
 })

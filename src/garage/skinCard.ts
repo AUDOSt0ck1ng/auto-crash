@@ -58,6 +58,17 @@ function readFootprint(value:Skin['footprint'],shell:Skin['shell']):Pick<Skin,'f
     !Number.isFinite(fade)||fade<.1||fade>5||!shell?.some(p=>p.motion?.kind==='stride'))throw Error('足跡設定無效')
   return {footprint:{kind,scale,color,fade}}
 }
+const swayLimits={roll:.35,shift:.5,twist:.35,bob:.3}
+function readSway(value:Skin['sway'],shell:Skin['shell']):Pick<Skin,'sway'>{
+  if(value===undefined)return {}
+  const {roll,shift,twist,bob}=value??{}
+  const sway={roll,shift,twist,bob}
+  if(!Object.entries(swayLimits).every(([key,max])=>{
+    const n=sway[key as keyof typeof sway]
+    return Number.isFinite(n)&&n>=0&&n<=max
+  })||!shell?.some(p=>p.motion?.kind==='stride'))throw Error('身體搖擺設定無效')
+  return {sway}
+}
 function readEffects({dashEffect,warpEffect,smoke}:Skin):Pick<Skin,'dashEffect'|'warpEffect'|'smoke'>{
   for(const effect of [dashEffect,warpEffect])if(effect!==undefined&&effect!=='charge')throw Error('技能特效無效')
   return {...(dashEffect&&{dashEffect}),...(warpEffect&&{warpEffect}),...readSmoke(smoke)}
@@ -93,7 +104,7 @@ export function parseSkinCard(raw:unknown):SkinCard{
   const parts=shell===undefined?undefined:parseShell(shell,zones,body,textures?.length)
   if(textures?.some((_,i)=>!parts?.some(p=>p.texture===i)))throw Error('貼圖缺少對應部件')
   const card:SkinCard={...ref,version,...readStockDuck(raw as SkinCard),...readSeat((raw as SkinCard).rider),...readEffects(raw as SkinCard),description:description.trim(),body,paintable:[...zones],defaults:{...defaults},
-    ...(textures&&{textures}),...(parts&&{shell:parts}),...readFootprint((raw as SkinCard).footprint,parts)}
+    ...(textures&&{textures}),...(parts&&{shell:parts}),...readFootprint((raw as SkinCard).footprint,parts),...readSway((raw as SkinCard).sway,parts)}
   const issue=problems([card])[0]
   if(issue)throw Error(issue)
   if(parts){
@@ -107,7 +118,7 @@ export async function saveVariant(paint:Paint,name:string,id='local-'+crypto.ran
   const base=findSkin(paint.skin??starterId(paint.model))
   const look=base??modelLooks[paint.model]
   const card=parseSkinCard({id,name,version:1,revision:1,model:paint.model,body:look.body,
-    paintable:look.paintable,defaults:paint.colors,textures:base?.textures,shell:base?.shell,stockDuck:base?.stockDuck,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,footprint:base?.footprint,smoke:base?.smoke,rider:seat===undefined?base?.rider:seat??undefined})
+    paintable:look.paintable,defaults:paint.colors,textures:base?.textures,shell:base?.shell,stockDuck:base?.stockDuck,dashEffect:base?.dashEffect,warpEffect:base?.warpEffect,footprint:base?.footprint,sway:base?.sway,smoke:base?.smoke,rider:seat===undefined?base?.rider:seat??undefined})
   await installSkin(card)
   return card
 }
@@ -123,7 +134,7 @@ export async function asLook(paint:Paint,name:string){
   const id='legacy-'+paint.model+'-'+hash.toString(36)
   const existing=installed(id)
   if(existing&&(existing.model!==paint.model||existing.shell!==look.shell&&JSON.stringify(existing.shell)!==JSON.stringify(look.shell)||
-    JSON.stringify(existing.stockDuck)!==JSON.stringify(look.stockDuck)||JSON.stringify(existing.textures)!==JSON.stringify(look.textures)||JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||JSON.stringify(existing.footprint)!==JSON.stringify(look.footprint)||JSON.stringify(existing.smoke)!==JSON.stringify(look.smoke)||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
+    JSON.stringify(existing.stockDuck)!==JSON.stringify(look.stockDuck)||JSON.stringify(existing.textures)!==JSON.stringify(look.textures)||JSON.stringify(existing.rider)!==JSON.stringify(look.rider)||existing.dashEffect!==look.dashEffect||existing.warpEffect!==look.warpEffect||JSON.stringify(existing.footprint)!==JSON.stringify(look.footprint)||JSON.stringify(existing.sway)!==JSON.stringify(look.sway)||JSON.stringify(existing.smoke)!==JSON.stringify(look.smoke)||existing.body!==look.body||look.paintable.some(z=>existing.defaults[z]!==paint.colors[z]))){
     return {...paint,skin:(await saveVariant(paint,name.slice(0,40))).id}
   }
   if(!existing)await saveVariant(paint,name.slice(0,40),id)
