@@ -341,7 +341,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,made:boo
     let done=false,room:StaffRoom|undefined
     // A long race takes minutes to voice: the marquee says how far it has got.
     const marqueeText=wait.querySelector('.marquee span')!
-    const text=new WaitText(pickedCard(casterStatus)?.name??'',stories)
+    const text=new WaitText(pickedCard(casterStatus)?.name??'',stories,pickedPartner(casterStatus)?.name)
     let now:Progress={phase:null},failed=false
     const show=()=>{
       marqueeText.textContent=text.show(now.phase==='voice'?now:undefined)
