@@ -32,10 +32,11 @@ export type ShellPart={
   // Below 1 the part is see-through, like a glass canopy.
   opacity?:number
   outline?:[number,number][]
-  motion?:{kind:'wheel',radius:number}|{kind:'track',radius:number,halfLength:number,count:number}
+  motion?:{kind:'wheel',radius:number,rigidChassis?:boolean}|{kind:'track',radius:number,halfLength:number,count:number}
     |Stride
     |{kind:'hinge',pivot:[number,number,number],axis:'x'|'y'|'z',angle:number}
     |{kind:'couplingRod',radius:number,offset:number}
+    |{kind:'spin',radius:number,blades:number}
   at:[number,number,number],rotate:[number,number,number],mirror:boolean,
   rings:[number,number,number,number,Zone|'black'|'white'][]
 }

@@ -58,7 +58,13 @@ export function parseShell(raw:unknown,zones:readonly string[],body:Skin['body']
           throw Error('模型鉸鏈無效')
         motion={kind,pivot:[...pivot],axis,angle}
       }else if(!bounded(radius)||radius<.05)throw Error('模型轉動半徑無效')
-      else if(kind==='wheel')motion={kind,radius}
+      else if(kind==='wheel'){
+        const {rigidChassis}=part.motion
+        if(rigidChassis!==undefined&&typeof rigidChassis!=='boolean')throw Error('模型底盤設定無效')
+        motion={kind,radius,...(rigidChassis!==undefined&&{rigidChassis})}
+      }
+      else if(kind==='spin'&&Number.isInteger(part.motion.blades)&&part.motion.blades>=1&&part.motion.blades<=32)
+        motion={kind,radius,blades:part.motion.blades}
       else if(kind==='track'&&bounded(halfLength)&&halfLength>0&&Number.isInteger(count)&&count>=4){
         links+=count
         if(links>64||rings.length>16)throw Error('履帶模型過於複雜')

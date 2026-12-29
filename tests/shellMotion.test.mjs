@@ -105,3 +105,32 @@ test('doors ease towards the dash, hold while paused and snap on a reset',()=>{
     assert.ok(Math.abs(y()-1)<1e-5)
   }finally{shell.dispose()}
 })
+
+test('mirrored rotors sweep around separate vertical axles and stop with travel',()=>{
+  const motion={kind:'spin',radius:.5,blades:6}
+  const rotor={...part,at:[.7,.1,.6],rings:part.rings.map(([y,,...rest])=>[y,.3,...rest]),motion}
+  const axle={...part,motion:{...wheel,rigidChassis:true}}
+  const raw={...card,shell:[part,axle,rotor,{...rotor}]}
+  const parsed=parseSkinCard(raw)
+  assert.deepEqual(parsed.shell,raw.shell)
+  for(const bad of [{...motion,blades:0},{...motion,blades:33},{...motion,blades:1.5},{...motion,radius:0},{...wheel,rigidChassis:1}]){
+    assert.throws(()=>parseSkinCard({...card,shell:[{...part,motion:bad}]}))
+  }
+  const shell=buildShell(parsed.shell)
+  try{
+    assert.equal(shell.rigidChassis,true)
+    assert.equal(shell.pitch,Math.PI/6)
+    const [,right,left]=meshes(shell)
+    assert.equal(meshes(shell).length,3)
+    shell.roll(Math.PI/4)
+    const check=()=>{
+      assert.ok(centre(right).distanceTo(new Vector3(.4,.1,.6))<1e-5)
+      assert.ok(centre(left).distanceTo(new Vector3(-.4,.1,.6))<1e-5)
+    }
+    check()
+    shell.roll(Math.PI/4)
+    check()
+    shell.roll(-Math.PI/4)
+    assert.ok(centre(right).distanceTo(new Vector3(1,.1,.6))<1e-5)
+  }finally{shell.dispose()}
+})
