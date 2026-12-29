@@ -102,9 +102,9 @@ async function play({theme,size,mode,seat}){
   if(me>=0)assert.equal(await page.textContent('footer .follow .name'),'阿德')
   if(mode==='chaos'){
     const score=await page.textContent('.teamScore')
-    assert.match(score,me<0?/藍隊.*紅隊/:/我方.*敵方/)
+    assert.match(score,/藍隊.*紅隊/)
     const color=await page.locator('.teamScore span').first().evaluate(e=>e.style.getPropertyValue('--team'))
-    assert.equal(color,me>=4?'#ff4b4b':'#2f9bff')
+    assert.equal(color,'#2f9bff')
   }
   await snap('2-race')
   await page.clock.fastForward(900000)

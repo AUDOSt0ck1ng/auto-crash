@@ -7,7 +7,7 @@ import {render,colors,applyPaint,resetPaint,setSigns,loadTrack,shiftView} from '
 import {playerLook} from '../garage/paintEditor'
 import {introduce,rememberedStory} from '../garage/carStory'
 import {renderEditor} from '../garage/hangar'
-import {html,soloLineup,teamLabels,type Lineup} from './lineup'
+import {html,soloLineup,teamNames,type Lineup} from './lineup'
 import {models} from './vehicles'
 import {beginSound,stopRaceSound,raceSound,soundButton,enterGarage,holdSound,seekSound} from '../audio/sound'
 import {timeline,clock as timeLabel,type Timeline} from './timeline'
@@ -410,10 +410,8 @@ function status(c:Race['cars'][number]){
 // Until the first car is home the score is what the current places would give.
 function teamLine(){
   const {window,points}=race.tuning,home=finishers(race.cars,window)
-  const score=teamScore(home.length?home:race.order.map(c=>c.id),points),labels=teamLabels(lineup)
-  // The own team comes first.
-  const first=lineup.me<0?0:teamOf(lineup.me),second=1-first
-  return `<div class="teamScore"><small>${home.length?'得分':'預估'}</small><span style="--team:${teamColors[first]}">${labels[first]} ${score[first]}</span>:<span style="--team:${teamColors[second]}">${score[second]} ${labels[second]}</span></div>`
+  const score=teamScore(home.length?home:race.order.map(c=>c.id),points)
+  return `<div class="teamScore"><small>${home.length?'得分':'預估'}</small><span style="--team:${teamColors[0]}">${teamNames[0]} ${score[0]}</span>:<span style="--team:${teamColors[1]}">${score[1]} ${teamNames[1]}</span></div>`
 }
 // Eight rows have to fit, so chaos races leave out tires and show the dash as a thin line.
 function chaosBoard(results:boolean){

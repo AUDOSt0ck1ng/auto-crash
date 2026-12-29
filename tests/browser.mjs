@@ -146,7 +146,7 @@ async function chaosFlow(browser,errors){
   // The small panel: lap and place on one line, the team score under it.
   assert.equal(await page.locator('aside.mini .row').count(),0)
   assert.match(await page.textContent('aside .lapLine'),/^LAP 1\/10P\d\/8$/)
-  assert.match(await page.textContent('.teamScore'),/預估.*我方.*敵方/s)
+  assert.match(await page.textContent('.teamScore'),/預估.*藍隊.*紅隊/s)
   // The followed car on the dashboard: its dash charge on the right ring and its team colour on the edge.
   assert.deepEqual(await dashboard(page),placed)
   assert.equal(await page.getAttribute('#dash','data-team'),'1')
@@ -186,7 +186,7 @@ async function chaosFlow(browser,errors){
   assert.match(await page.textContent('.roster .seat.me'),/薄荷.*紅隊/s)
   assert.deepEqual(await race(),{inside:true,rows:8})
   assert.notEqual(await edge(),blueEdge)
-  assert.match(await page.textContent('.teamScore'),/我方.*敵方/s)
+  assert.match(await page.textContent('.teamScore'),/藍隊.*紅隊/s)
   if(process.env.SHOTS)await page.screenshot({path:`${process.env.SHOTS}/team-red.png`})
   await page.click('#abortRace')
   await page.waitForSelector('#paint')
@@ -225,7 +225,7 @@ async function chaosFlow(browser,errors){
   await page.evaluate(record=>localStorage.setItem('auto-crash.history',JSON.stringify([record])),record)
   await page.click('#menuButton')
   await page.click('#records')
-  assert.match(await page.textContent('#history li small'),/惡搞 · (我方|敵方)勝 \d+:\d+/)
+  assert.match(await page.textContent('#history li small'),/惡搞 · (藍隊|紅隊)勝 \d+:\d+/)
   assert.equal(await page.locator('#history li .redo').count(),1)
   await page.getByRole('button',{name:'重播',exact:true}).click()
   await page.waitForSelector('#scrub input')
@@ -249,7 +249,7 @@ async function chaosFlow(browser,errors){
   await seek(Math.max(...record.results.map(r=>r.time))-1)
   await page.waitForSelector('.results')
   assert.equal(await page.locator('#dash').count(),0)
-  assert.match(await page.textContent('.results strong'),/(我方|敵方)獲勝/)
+  assert.match(await page.textContent('.results strong'),/(藍隊|紅隊)獲勝/)
   assert.equal(await page.locator('.results .row').count(),8)
   assert.equal(await page.locator('#finishCount').count(),0)
   // Replay a race whose die always sends a car back: the banner, the camera on that car, and back to the player's.

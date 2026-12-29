@@ -1,4 +1,3 @@
-import {teamOf} from './chaos.ts'
 import {defaultPaint,parsePaint,type Model,type Paint} from '../garage/paint.ts'
 import {isStarter} from '../garage/looks.ts'
 import {parseSkinCard,type SkinCard} from '../garage/skinCard.ts'
@@ -20,11 +19,6 @@ export type Lineup={me:number,names:string[],looks:(Look|undefined)[],humans?:bo
 // me is the seat of the player, who picks a team in chaos races.
 export const soloLineup=(paint?:Paint,story?:CarStory,me=0):Lineup=>({me,names:[...names],
   looks:paint?[...Array<undefined>(me).fill(undefined),{paint,...story&&{story}}]:[]})
-
-export function teamLabels({me}:Pick<Lineup,'me'>):[string,string]{
-  if(me<0)return ['藍隊','紅隊']
-  return teamOf(me)===0?['我方','敵方']:['敵方','我方']
-}
 
 export const maxLook=400*1024
 // The animals that ride on the car, each once. Their models are checked when they are drawn.
