@@ -160,6 +160,17 @@ async function run(theme){
   await page.waitForFunction(()=>globalThis.document.querySelectorAll('.teams .seat[data-id]').length===8)
   await tidy(page,`${theme} two teams`,.35)
   await snap('teams')
+  // A finger drags somebody to the other team.
+  const seats=page.locator('.teams .group').nth(1).locator('.seat[data-id]'),moving=await seats.first().getAttribute('data-id')
+  const [from,to]=[await seats.first().boundingBox(),await page.locator('.teams .group').first().locator('.seat[data-id]').last().boundingBox()]
+  const touch=await page.context().newCDPSession(page),middle=b=>({x:b.x+b.width/2,y:b.y+b.height/2}),p=middle(from),q=middle(to)
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]})
+  for(const part of [.3,.6,1])await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x+(q.x-p.x)*part,y:p.y+(q.y-p.y)*part}]})
+  await page.waitForSelector('.dropHere')
+  await snap('drag')
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+  await page.waitForFunction(id=>globalThis.document.querySelector('.teams .group').querySelector(`[data-id="${id}"]`),moving)
+  assert.equal(await page.locator('dialog[open]').count(),0)
   await page.click('.roomCode')
   await page.click('.person [value=leave]')
   await page.waitForSelector('#friends')

@@ -1,4 +1,5 @@
 import {Race,solo,laps as raceLaps,maxLaps} from '../game/race'
+import {dragSeats} from './dragSeat'
 import {chaosConfig,chaosTracks,changedTuning,fullTuning} from '../game/chaos'
 import {rollPart} from '../game/vehicles'
 import {modelIds} from '../game/modelIds'
@@ -166,6 +167,7 @@ export class RoomScreen{
     this.q('#leaveRoom').onclick=this.on.leave
     this.q('#refresh').onclick=()=>this.link.send({type:'refresh'})
     this.q('#mainAction').onclick=()=>this.act()
+    this.arrange()
     this.q('.roster').onclick=e=>{
       const seat=(e.target as Element).closest<HTMLElement>('[data-id]')
       if(seat)this.personDialog(seat.dataset.id!)
@@ -173,6 +175,21 @@ export class RoomScreen{
       else if((e.target as Element).closest('#watchers'))this.watchersDialog()
       else if((e.target as Element).closest('#bannedList'))this.bannedDialog()
     }
+  }
+  // The host drags people to the other team: onto somebody to change places, anywhere else to join it.
+  private arrange(){
+    const other=(id:string)=>this.view.members.find(m=>m.id===id)?.team?0:1
+    dragSeats(this.q('.roster'),{
+      can:id=>this.hosting && chaosRoom(this.view) && !this.view.race && this.link.online && !!this.view.members.find(m=>m.id===id)?.playing,
+      target:(id,over)=>{
+        const group=over.closest<HTMLElement>('.group')
+        return Number(group?.dataset.team)===other(id)?over.closest('.seat')??group!:undefined
+      },
+      drop:(id,target)=>{
+        const swap=(target as HTMLElement).dataset.id
+        this.link.send({type:'team',id,team:other(id),...swap?{with:swap}:{}})
+      }
+    })
   }
   private async copyCode(){
     const button=this.q('.roomCode'),label=button.querySelector('small')!
@@ -278,7 +295,7 @@ export class RoomScreen{
     const note=[m.id===view.host?'房主':'',modelCatalog[own?this.car.model:m.car.model].spec.name,drivingName(own?this.car.driving:m.car.driving)].filter(Boolean).join('・')
     // The own entry changes the name; the host's click on others moves or removes them.
     return seatHtml({color,name:m.name,note,state:this.stateOf(m),own,data:`data-id="${m.id}"`,
-      click:own?chaosRoom(view) && m.playing?'改名字或換隊':'改名字':this.hosting?'換隊或請他離開':onPhone()?'看他的車和狀態':undefined})
+      click:own?chaosRoom(view) && m.playing?this.hosting?'拖到對面換隊，點一下可改名字':'改名字或換隊':'改名字':this.hosting?chaosRoom(view) && m.playing?'拖到對面換隊，點一下可請他離開':'請他離開':onPhone()?'看他的車和狀態':undefined})
   }
   private roster(){
     const {view}=this,seats=seatsOf(view),chaos=chaosRoom(view)
@@ -292,7 +309,7 @@ export class RoomScreen{
     if(chaos){
       const label=(team:number)=>!me.playing?['藍隊','紅隊'][team]:team===me.team?'我方':'敵方'
       const order=me.playing && me.team===1?[1,0]:[0,1]
-      text=order.map(team=>seatGroup(label(team),seats.map((s,i)=>i>>2===team?cell(s,i):'').join(''),teamColors[team])).join('')
+      text=order.map(team=>seatGroup(label(team),seats.map((s,i)=>i>>2===team?cell(s,i):'').join(''),teamColors[team],team)).join('')
     }else{
       text=rosterHead+seatGroup('上場',seats.map(cell).join(''))
       if(watching.length)text+=seatGroup('觀戰',watching.map(m=>this.person(m,undefined)).join(''))
@@ -300,7 +317,7 @@ export class RoomScreen{
     if(watching.length)text+=`<button id="watchers" class="phoneOnly" aria-haspopup="dialog">${ui.eye}觀戰 ${watching.length}</button>`
     if(view.banned?.length)text+=`<button id="bannedList" class="plain">已請離開 ${view.banned.length} 人</button>`
     this.fill('.roster',text)
-    this.q('.roster').className=`roster ${chaos?'teams':'field'}${watching.length?' watched':''}`
+    this.q('.roster').className=`roster ${chaos?'teams':'field'}${chaos && this.hosting && !view.race?' movable':''}${this.q('.roster').classList.contains('dragging')?' dragging':''}${watching.length?' watched':''}`
   }
   private kit(me:MemberView){
     const {view}=this,{mine,race}=view,chaos=chaosRoom(view),fixed=this.locked(me) || !this.link.online

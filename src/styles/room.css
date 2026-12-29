@@ -125,6 +125,12 @@ button.seat:hover{background:var(--btn-hover)}
 .teams .seat small{flex:1 1 0;min-width:0}
 .teams .seat .who{flex:0 1 auto}
 .teams .seat .state{margin-left:auto;font-size:13px}
+/* The host drags people between the teams. */
+.movable .seat[data-id]{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.dragging,.dragging .seat[data-id]{cursor:grabbing}
+.teams .dropHere{outline:3px solid var(--accent);outline-offset:-3px;background:var(--selected)}
+.seatGhost{position:fixed;left:0;top:0;z-index:50;display:flex;align-items:center;gap:8px;padding:4px 12px;background:var(--solid);color:var(--text);border:2px solid var(--accent);border-radius:var(--radius-sm);box-shadow:0 8px 20px #0006;font-weight:900;opacity:.94;pointer-events:none}
+.seatGhost em{width:12px;height:12px;flex:none}
 .teams .state.ok span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 .garage .label button{display:flex;align-items:center;gap:6px;min-height:44px;font-size:15px;box-shadow:none;border:var(--btn-edge);border-radius:var(--radius-sm);padding:7px 14px}

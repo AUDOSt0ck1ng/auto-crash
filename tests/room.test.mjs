@@ -91,6 +91,20 @@ test('in chaos everybody picks their own team while it has room',()=>{
   g.act(c,'team',{id:c.id,team:1})
   assert.equal(c.team,1)
 })
+test('the host makes two players change places',()=>{
+  const g=setup(),all=g.crowd(8),[host,b,c,d]=all
+  g.act(host,'settings',{settings:{mode:'chaos'}})
+  g.act(host,'team',{id:c.id,team:1,with:d.id})
+  assert.deepEqual(all.map(m=>m.team),[0,1,1,0,0,1,0,1])
+  // Themselves too, though both teams are full.
+  g.act(host,'team',{id:host.id,team:1,with:b.id})
+  assert.deepEqual(all.map(m=>m.team),[1,0,1,0,0,1,0,1])
+  // Too late: they are in one team by now.
+  g.act(host,'team',{id:host.id,team:0,with:c.id})
+  assert.equal(host.team,1)
+  g.fails('not-host',()=>g.act(b,'team',{id:b.id,team:1,with:c.id}))
+  g.fails('unknown-member',()=>g.act(host,'team',{id:b.id,team:1,with:'nobody'}))
+})
 test('chaos seats everyone in two teams that the host can arrange',()=>{
   const g=setup(),all=g.crowd(6)
   g.act(all[0],'settings',{settings:{mode:'chaos'}})
@@ -404,7 +418,7 @@ test('messages are checked before anything reads them',()=>{
   assert.throws(()=>readMessage(JSON.stringify({...hello,name:' \u200b'})),{code:'name'})
   for(const bad of ['','x','null','5','[]','{}','{"type":"toString"}',{...hello,car:{model:'toString'}},{...hello,car:null},{...hello,car:{model:'duck',skill:'fly'}},{...hello,car:{model:'duck',driving:'toString'}},
     {...hello,token:5},{...hello,token:'x'.repeat(81)},{...hello,version:'1'},{...hello,have:-1},{type:'choose',slot:3},{type:'choose',slot:.5},{type:'ready'},
-    {type:'team',id:'m1',team:2},{type:'kick',id:5},{type:'kick',id:'x'.repeat(41)},{type:'look',look:5},{type:'look',look:{}},{type:'settings'},
+    {type:'team',id:'m1',team:2},{type:'team',id:'m1',team:1,with:5},{type:'kick',id:5},{type:'kick',id:'x'.repeat(41)},{type:'look',look:5},{type:'look',look:{}},{type:'settings'},
     {type:'recording',race:1,size:limits.recording+1,seconds:5},{type:'recording',race:1,size:0,seconds:5},{type:'recording',race:1,size:5,seconds:0},
     {type:'recording',race:1,size:5,seconds:1e9},{type:'refresh',pad:'x'.repeat(limits.message)},{type:'look',look:{paint:'x'.repeat(limits.look+200)}}])
     assert.throws(()=>readMessage(typeof bad==='string'?bad:JSON.stringify(bad)),{code:'bad-message'},JSON.stringify(bad).slice(0,80))

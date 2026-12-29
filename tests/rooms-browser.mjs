@@ -370,6 +370,28 @@ async function chaos(look,name){
   await host.click('.person [value=team]')
   await host.waitForFunction(()=>/小明/.test(globalThis.document.querySelector('.teams .group').textContent))
   assert.notDeepEqual(await team(host),before)
+  // Dragging does it in one go: the two change places, and the click that ends it opens nothing.
+  const drag=async(from,to)=>{
+    const [a,b]=await Promise.all([from,to].map(l=>l.boundingBox()))
+    await host.mouse.move(a.x+30,a.y+a.height/2)
+    await host.mouse.down()
+    await host.mouse.move(b.x+20,b.y+b.height/2,{steps:6})
+    await host.waitForSelector('.seatGhost')
+    assert.equal(await host.locator('.dropHere').count(),1)
+    await snap(host,`${name}-4e-drag`)
+    await host.mouse.up()
+    assert.equal(await host.locator('.seatGhost').count(),0)
+  }
+  const group=who=>host.locator('.teams .group',{has:host.locator('.seat',{hasText:who})}).getAttribute('data-team')
+  const seat=who=>host.locator('.seat',{hasText:who})
+  const [mine,theirs]=[await group('小明'),await group('大雄')]
+  assert.notEqual(mine,theirs)
+  for(const [one,two] of [[theirs,mine],[mine,theirs]]){
+    await drag(seat('小明'),seat('大雄'))
+    await host.waitForFunction(team=>/小明/.test(globalThis.document.querySelector(`.teams [data-team="${team}"]`).textContent),one)
+    assert.equal(await group('大雄'),two)
+  }
+  assert.equal(await host.locator('dialog[open]').count(),0)
   // With both teams full nobody can change alone.
   await guest.click('.seat.me')
   assert.ok(await guest.locator('.friends .team').isDisabled())
