@@ -24,3 +24,4 @@ description: 在全自動肇事專案跑模擬、批次試跑、比較車款、�
 比較車數時使用 npm run balance -- --mode duel --duck-match --duck-field 4 --leak-step 3 --laps 10 --seed 42 --runs 120。--duck-field 接受 2、3、4，輪換受測車起跑格，全員無技能且對手均為標準型，每車款出賽次數為 runs × 車數。--leak-step 是每階減速百分點（0 至 5），只影響該次模擬。
 亞空間跳躍依距離充能，各賽道相同：跑完 490 公尺（森林一圈）後第一次，之後每 1470 公尺補充一次，最多保留一次。solo --warp 的跳躍次數以每場計，骰點以每次成功發動計。duel 的 casts 為每車平均發動次數。
 蟲洞開始前搖即消耗充能。被打斷或取消不退還。portals 統計開啟次數，跳躍的 casts 只計成功跳躍。
+車庫顯示的適性格數用 `npm run fit -- --workers 8 --report fit.json` 更新：四張賽道各測短程與長程，輪換四個起跑格，每種「車款 × 零件」80 至 120 場，寫入 `src/garage/trackFit.json`。門檻是勝率 15%、22%、30%、40%。只改門檻時用 `npm run fit -- --from fit.json` 重算，不必重跑。

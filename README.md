@@ -128,6 +128,7 @@ npm run dev
 | `npm run build`   | 檢查 TypeScript 型別並建置到 `dist/`              |
 | `npm run preview` | 建置後在本機預覽，包含本機後端                           |
 | `npm run balance` | 執行[無畫面平衡模擬](skills/race-balance/SKILL.md) |
+| `npm run fit` | 重新模擬車庫顯示的[車款與零件適性](rulesets/README.md) |
 
 其他指令（導覽、連線房間與重播測試、規則版本凍結、部署等）見[貢獻指南](CONTRIBUTING.md)、[規則版本指南](rulesets/README.md)和 `package.json`。
 

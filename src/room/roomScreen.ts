@@ -15,6 +15,7 @@ import {installed} from '../garage/skinCard'
 import {openHangar} from '../garage/hangar'
 import {settingsPanel} from '../garage/chaosSettings.ts'
 import {cruise} from '../garage/garage'
+import {showFit} from '../garage/fitPanel'
 import {partCards} from '../garage/partCards'
 import {carNumbers,centerView,drivingName,modelNameHtml,raceInfoHtml,readDriving,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml,showPicks} from '../garage/readyScreen'
 import {qrSvg} from './qr'
@@ -255,6 +256,7 @@ export class RoomScreen{
     this.roster()
     this.kit(me)
     this.info(me)
+    this.fit(me)
     this.tick()
     centerView(chaosRoom(this.view))
     this.numbers?.draw()
@@ -376,6 +378,11 @@ export class RoomScreen{
     this.fill('#mainAction',`<span>${text}</span>`)
     go.disabled=!enabled || !this.link.online
     go.classList.toggle('calm',!!calm)
+  }
+  private fit(me:MemberView){
+    const {settings:{track,laps},mine}=this.view
+    showFit({place:{track,laps},name:trackName(track),model:this.car.model,offers:me.playing?mine.offers:[],
+      ...this.locked(me)||!this.link.online?{}:{pick:model=>this.change({...this.car,model})}})
   }
   private act(){
     const {view}=this

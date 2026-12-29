@@ -23,6 +23,7 @@ import {playTour,seen} from '../ui/tour'
 import {partCards,partText} from './partCards'
 import {noSkillBonus} from './partCompare'
 import {carNumbers,drivingName,drivingOptions,modelNameHtml,readDriving,raceInfoHtml,readyPage,rideMoreHtml,rosterHead,seatGroup,seatHtml,showPicks,skillOptions} from './readyScreen'
+import {showFit} from './fitPanel'
 import {showDraw} from './drawDialog'
 import {playWithFriends} from '../room/session'
 import type {RoomCar,Settings} from '../room/protocol'
@@ -159,6 +160,11 @@ function updateGrid(){
     button.setAttribute('aria-pressed',String(i+1===carCount))
   })
   numbers?.draw()
+  drawFit()
+}
+function drawFit(){
+  if(offer)showFit({place:{track:track??'forest',laps:lapCount},name:track?cityTracks[track].name:currentTrack.name,
+    model:carModels[0],offers:offer.offers,pick:pickModel})
 }
 // Parts of the garage that differ between racing and chaos mode.
 function showChaos(){
@@ -175,8 +181,9 @@ function showChaos(){
 }
 // Parts give each model its own numbers, so the offered cards follow the chosen car.
 let updateParts=()=>{}
-export function switchModel(step:number){
-  carModels[0]=modelIds[(modelIds.indexOf(carModels[0])+step+modelIds.length)%modelIds.length]
+export const switchModel=(step:number)=>pickModel(modelIds[(modelIds.indexOf(carModels[0])+step+modelIds.length)%modelIds.length])
+function pickModel(model:CarConfig['model']){
+  carModels[0]=model
   updateGrid()
   updateParts()
 }
@@ -195,6 +202,7 @@ export function cruise(dt:number,race:Race,preview?:TrackId){
     c.x=c.aim+.3/rate*Math.sin(phase*.8)
   }
 }
+const tourGarage=()=>playTour('garage',onPhone()?phoneGarageTour:garageTour)
 export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   race=preview
   cruise(0,race,trackPreview)
@@ -294,7 +302,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   main.querySelector<HTMLButtonElement>('#tour')!.onclick=()=>{
     closeMenu()
     // The hangar borrows this menu.
-    if(!replayHangarTour())playTour('garage',onPhone()?phoneGarageTour:garageTour)
+    if(!replayHangarTour())tourGarage()
   }
   casterMenu()
   main.querySelector<HTMLButtonElement>('#casterOpen')!.onclick=()=>{
@@ -354,6 +362,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
       }
     },(via,slot)=>numbers?.preview(via,slot)))
     numbers?.draw()
+    drawFit()
   }
   main.querySelector<HTMLButtonElement>('#refresh')!.onclick=refresh
   main.querySelector<HTMLButtonElement>('#preview')!.onclick=()=>{
@@ -366,5 +375,5 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
     return {car:config.cars[0],noSkill:noSkillBonus(config)}
   },()=>offer!.pick)
   updateGrid()
-  if(!seen('garage'))playTour('garage',onPhone()?phoneGarageTour:garageTour)
+  if(!seen('garage'))tourGarage()
 }
