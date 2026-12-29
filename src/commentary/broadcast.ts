@@ -12,15 +12,17 @@ export type CardKit={agent:string,dub:string,voice:string|null,simplify:boolean}
 export type CardProfile={framing?:{zoom:number,x:number,y:number},name:string,persona:string,gags:string[]}
 // avatar: the picture's URL, or null without one.
 export type Card={id:string,avatar:string|null}&CardProfile&CardKit
-// The page keeps only whether commentary is on and which card calls the races.
-export type Settings={on:boolean,caster:string|null}
+// The page keeps only whether commentary is on and which cards call the races: the caster, and the
+// partner (賽評) beside them, null for a caster on their own.
+export type Settings={on:boolean,caster:string|null,partner:string|null}
 const settingsKey='auto-crash.commentary'
 
 export function settings():Settings{
   try{
     const saved=JSON.parse(localStorage.getItem(settingsKey)??'{}')
-    return {on:saved.on===true,caster:typeof saved.caster==='string'?saved.caster:null}
-  }catch{return {on:false,caster:null}}
+    return {on:saved.on===true,caster:typeof saved.caster==='string'?saved.caster:null,
+      partner:typeof saved.partner==='string'?saved.partner:null}
+  }catch{return {on:false,caster:null,partner:null}}
 }
 export function saveSettings(value:Settings){
   try{localStorage.setItem(settingsKey,JSON.stringify(value))}catch{}
@@ -68,6 +70,8 @@ async function cardRequest(url:string,method:string,body?:object|Blob):Promise<C
 }
 // The card picked on this page, else the first one.
 export const pickedCard=(status:Status|null|undefined)=>status?.cards.find(c=>c.id===settings().caster)??status?.cards[0]
+// The card beside the caster, if one is picked and still there. Nobody sits in both seats.
+export const pickedPartner=(status:Status|null|undefined)=>status?.cards.find(c=>c.id===settings().partner && c.id!==pickedCard(status)?.id)
 
 // null means there is no dev server behind the page (a static build), so commentary cannot run.
 // The server keeps what it found (voices, models); refresh makes it look again.
@@ -88,20 +92,23 @@ export async function fetchStatus(refresh=false):Promise<Status|null>{
   return status
 }
 
+// What is on screen while somebody speaks. name is set when two people call the race.
+export type Caption={text:string,name?:string,side:boolean}
 export class Broadcast{
   private played=new Set<Slot>()
   private stops:(()=>void)[]=[]
-  constructor(readonly key:string,readonly slots:Slot[],private buffers:Map<Slot,AudioBuffer>){}
+  constructor(readonly key:string,readonly slots:Slot[],private buffers:Map<Slot,AudioBuffer>,
+    private cast?:{caster:string,partner:string}){}
   // Seconds on the grid before GO: the opening, or just the countdown.
   get lead(){return lead(this.slots)}
   // seconds since GO. Returns the subtitle to show now, if any.
-  update(seconds:number){
-    const {play,caption}=due(this.slots,this.played,seconds)
+  update(seconds:number):Caption|undefined{
+    const {play,caption,by}=due(this.slots,this.played,seconds)
     for(const slot of play){
       const buffer=this.buffers.get(slot)
       if(buffer)this.stops.push(playVoice(buffer))
     }
-    return caption
+    return caption===undefined?undefined:{text:caption,side:!!by,...this.cast&&{name:by?this.cast.partner:this.cast.caster}}
   }
   stop(){
     for(const stop of this.stops)stop()
@@ -126,12 +133,12 @@ export class Broadcast{
 // Simulates the race, asks the server for its commentary and loads every clip before the race starts.
 // How a cached race's commentary is made again: 'voice' re-voices its script, 'script' has it rewritten.
 export type Redo='voice'|'script'
-// caster is the card that calls a race with no commentary yet, or makes it again for a redo; a race
-// already called plays as it was.
-export async function prepare(sim:Simulator,config:RaceConfig,names:string[],caster:string,signal:AbortSignal,redo?:Redo){
+// caster and partner are the cards that call a race with no commentary yet, or make it again for a
+// redo; a race already called plays as it was.
+export async function prepare(sim:Simulator,config:RaceConfig,names:string[],caster:string,partner:string|null,signal:AbortSignal,redo?:Redo){
   const key=await raceKey(config)
   const res=await fetch('/api/commentary',{method:'POST',signal,headers:{'content-type':'application/json'},
-    body:JSON.stringify({key,caster,redo:redo??null,digest:withPreview(digest(sim,config,names),sim,config)})})
+    body:JSON.stringify({key,caster,partner,redo:redo??null,digest:withPreview(digest(sim,config,names),sim,config)})})
   const data=await res.json()
   if(!res.ok)throw Error(data.error??'主播請假了')
   const slots=schedule(data.lines as Clip[])
@@ -141,7 +148,7 @@ export async function prepare(sim:Simulator,config:RaceConfig,names:string[],cas
     if(buffer)buffers.set(slot,buffer)
   }))
   signal.throwIfAborted()
-  return new Broadcast(key,slots,buffers)
+  return new Broadcast(key,slots,buffers,data.partner?{caster:data.caster?.name??'主播',partner:data.partner.name??'賽評'}:undefined)
 }
 
 // How far the commentary of a race being made has got: the script being written, n of total lines
@@ -155,13 +162,13 @@ export async function fetchProgress(config:RaceConfig):Promise<Progress|null>{
 }
 // What the dev server keeps of a race: its voiced commentary (cached) and its script (lines).
 // null when there is no dev server behind the page.
-// caster: who called it.
-export async function commentaryState(config:RaceConfig):Promise<{cached:boolean,lines:boolean,caster:{id:string,name:string}|null}|null>{
+// caster: who called it. partner: the 賽評 beside them, if there was one.
+export async function commentaryState(config:RaceConfig):Promise<{cached:boolean,lines:boolean,caster:{id:string,name:string}|null,partner:{id:string,name:string}|null}|null>{
   try{
     const res=await fetch('/api/commentary/'+await raceKey(config))
     if(!res.ok || !res.headers.get('content-type')?.includes('json'))return null
     const data=await res.json()
-    return {cached:data.cached===true,lines:data.lines===true,caster:data.caster??null}
+    return {cached:data.cached===true,lines:data.lines===true,caster:data.caster??null,partner:data.partner??null}
   }catch{return null}
 }
 export const hasCommentary=async(config:RaceConfig)=>(await commentaryState(config))?.cached??null

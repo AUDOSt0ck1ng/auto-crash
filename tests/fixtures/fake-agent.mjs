@@ -14,5 +14,9 @@ if(prompt.includes('空檔')){
   process.stdout.write(process.env.FAKE_AGENT_FILL??'想不到')
   process.exit(0)
 }
+if(process.env.FAKE_AGENT_SCRIPT){
+  process.stdout.write(process.env.FAKE_AGENT_SCRIPT)
+  process.exit(0)
+}
 if(process.argv.includes('blank')){process.stdout.write('[{"t":1,"text":"  "}]');process.exit(0)}
 process.stdout.write('好的，以下是講稿：\n```json\n[{"t":1,"text":"起跑！"},{"t":-5,"text":"x"},{"t":2,"text":"  "}]\n```\n')

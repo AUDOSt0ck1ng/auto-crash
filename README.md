@@ -110,6 +110,7 @@ npm run dev
 
 - `data/commentary.json` 首次使用時自動建立，管理本機指令與配音方式。
 - `data/commentary-prompt.json` 首次使用時從[範本](server/commentary-prompt.default.json)自動建立，可自行修改；欄位說明見[轉播設計](docs/superpowers/specs/2026-12-21-live-commentary-design.md)。
+- 可以加一位賽評一起報，主播報賽況、賽評吐槽。在「實況轉播設定」上方點「賽評」再選一張主播卡，不找就是單人轉播。
 - 主播卡位於 `data/casters/<id>/card.json`，詳見[主播卡說明](docs/superpowers/specs/2026-12-22-caster-cards.md)。
 
 請只在信任的本機環境執行轉播服務。`data/` 包含私人設定、收藏與快取，已排除於版本控制之外。

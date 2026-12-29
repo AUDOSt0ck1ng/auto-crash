@@ -24,7 +24,7 @@
 .casterCard .who{display:grid;align-content:start;gap:4px;min-width:0}
 .casterCard .hostName{font:var(--display);font-size:26px;line-height:1.1;color:var(--ink)}
 .casterCard .agency{font-size:12px;color:var(--muted)}
-.casterCard .persona{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4;overflow:hidden}
+.casterCard .persona{margin:4px 0 0;white-space:normal;font-size:13px;line-height:1.5;color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4;overflow:hidden}
 .casterCard .stats{display:grid;gap:8px;padding:12px 14px}
 .casterCard .row{display:grid;grid-template-columns:5.5em 1fr;align-items:center;gap:10px;margin:0;padding:0;border:0;font-size:14px}
 .casterCard .row small{margin-left:0}
@@ -52,10 +52,31 @@
 .casterCard .portrait{width:90px;height:112px}
 }
 #closeCaster{display:block;width:100%;margin-top:20px}
+/* The desk: who calls the race and who sits beside them. The seat being filled is raised. */
+.desk{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;margin-top:14px}
+.desk .seat{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:center;padding:8px;text-align:left;background:var(--card);color:var(--text);border:2px solid var(--line);border-radius:var(--radius-sm);box-shadow:none}
+.desk .seat[aria-pressed=true]{border-color:var(--accent);background:var(--selected)}
+.desk .seat.empty{border-style:dashed}
+.desk .seatFace{position:relative;container-type:size;display:grid;place-items:center;width:52px;height:62px;overflow:hidden;background:var(--btn);border-radius:calc(var(--radius-sm) * .6);font-size:24px;color:var(--muted)}
+.desk .seatFace img{position:absolute;top:0;left:0;width:100%;height:100%;max-width:none;object-fit:cover}
+.desk .seatFace .icon{width:22px;height:22px}
+.desk .seat small{display:block;margin:0;font-size:12px}
+.desk .seat b{display:block;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.desk .swap{width:40px;height:40px;padding:0;border-radius:50%;font-size:18px;box-shadow:none}
+.deskHint{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:32px;margin-top:10px;font-size:13px;color:var(--muted)}
+.deskHint button{padding:5px 12px;font-size:13px;box-shadow:none}
+#casterSettings .sameVoice{margin:10px 0 0;padding:8px 10px;font-size:13px;line-height:1.5;color:var(--warn);border:1px solid currentColor;border-radius:var(--radius-sm)}
+.miniCard .role{position:absolute;top:-1px;right:-1px;z-index:1;padding:1px 6px;font:700 11px/1.5 var(--ui);background:var(--accent);color:var(--on-accent);border-radius:0 calc(var(--radius-sm) * .7) 0 8px}
+.miniCard .role.side{background:var(--info);color:var(--solid)}
+@media(max-width:420px){
+.desk .seat{grid-template-columns:40px minmax(0,1fr);gap:8px;padding:6px}
+.desk .seatFace{width:40px;height:48px}
+.desk .seat small span{display:none}
+}
 /* Picking among caster cards: small cards in a row, the picked one raised in the accent colour. */
 .cardPicker{display:flex;gap:8px;margin-top:12px;overflow-x:auto;padding:2px 2px 6px}
 .cardPicker[hidden]{display:none}
-.miniCard{flex:none;display:grid;justify-items:center;gap:4px;width:76px;padding:8px 4px;background:var(--card);color:var(--text);border:2px solid var(--line);border-radius:var(--radius-sm);box-shadow:none;font-size:12px}
+.miniCard{position:relative;flex:none;display:grid;justify-items:center;gap:4px;width:76px;padding:8px 4px;background:var(--card);color:var(--text);border:2px solid var(--line);border-radius:var(--radius-sm);box-shadow:none;font-size:12px}
 .miniCard b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .miniCard .miniPortrait{display:grid;place-items:center;width:40px;height:48px;border-radius:calc(var(--radius-sm) * .6);background:var(--btn);color:var(--muted)}
 .miniCard .miniPortrait .icon{width:20px;height:20px}

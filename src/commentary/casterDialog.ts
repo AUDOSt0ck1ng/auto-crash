@@ -3,7 +3,7 @@ import {helpHint} from '../ui/helpHint'
 import {type RaceConfig} from '../game/race'
 import {WaitText,readStory} from './waitText'
 import {playAd} from './adBreak'
-import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,hasCommentary,saveCard,pickedCard,type Progress,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
+import {settings as casterSettings,saveSettings as saveCaster,fetchStatus,prepare,fetchProgress,hasCommentary,saveCard,pickedCard,pickedPartner,type Progress,type Broadcast,type Status,type Redo,type CardKit} from './broadcast'
 import {StaffRoom} from './staffRoom'
 import {main,ui} from '../ui/chrome'
 import {localServer} from '../ui/localServer'
@@ -76,7 +76,14 @@ export function casterDialog(){
   // The cards line up above to pick who calls the next new race, with ＋ last to make another.
   dialog.innerHTML=`<div class="head"><strong id="casterTitle">實況轉播 · 主播卡</strong>
       <span class="tools"><button id="casterRefresh" aria-label="重新查詢語音清單" title="重新查詢">${ui.refresh}</button></span></div>
+    <div class="desk" role="group" aria-label="誰來轉播" hidden>
+      <button class="seat" data-seat="caster"><span class="seatFace" aria-hidden="true"></span><span><small>主播<span> · 報賽況</span></small><b></b></span></button>
+      <button class="swap" aria-label="主播和賽評對調" title="對調">⇄</button>
+      <button class="seat" data-seat="partner"><span class="seatFace" aria-hidden="true"></span><span><small>賽評<span> · 負責吐槽</span></small><b></b></span></button>
+    </div>
+    <div class="deskHint" hidden><span></span><button class="alone">不找賽評</button></div>
     <div class="cardPicker" role="group" aria-label="選擇主播卡" hidden></div>
+    <p class="sameVoice" hidden>兩位用的是同一個聲音，聽起來會分不出是誰。請幫其中一位換聲音。</p>
     <article class="casterCard">
       <div class="cardTop">
         <div class="portrait" aria-hidden="true"><span class="face"></span><span class="onAir">ON AIR</span></div>
@@ -108,13 +115,28 @@ export function casterDialog(){
       </div>
     </article>
     <div class="casterSharing"></div>
-    <small class="cardNote">已經有實況的比賽，重播時一律是當初報的主播；換主播只影響新比賽和「重做實況」。</small>
+    <small class="cardNote">已經有實況的比賽，重播時一律是當初報的主播；換人只影響新比賽和「重做實況」。</small>
     <button id="closeCaster" class="go">關閉</button>`
   const pick=dialog.querySelector<HTMLSelectElement>('#casterAgent')!
   const dub=dialog.querySelector<HTMLSelectElement>('#casterDub')!
   const voice=dialog.querySelector<HTMLSelectElement>('#casterVoice')!
   const picker=dialog.querySelector<HTMLElement>('.cardPicker')!
-  const card=()=>pickedCard(casterStatus)
+  // The seat the cards below fill, and whose card is shown.
+  let seat:'caster'|'partner'='caster'
+  const card=()=>seat==='caster'?pickedCard(casterStatus):pickedPartner(casterStatus)
+  // Seats a card. One that already has the other seat trades places; the caster's is never left empty.
+  const sit=(id:string,at=seat)=>{
+    const value={...casterSettings(),caster:pickedCard(casterStatus)?.id??null,partner:pickedPartner(casterStatus)?.id??null}
+    const other=at==='caster'?'partner':'caster'
+    if(value[other]===id){
+      if(at==='partner' && !value.partner)return
+      value[other]=value[at]
+    }
+    value[at]=id
+    saveCaster(value)
+    show()
+    showCasterToggle()
+  }
   const pickedDub=()=>casterStatus?.dubs.find(d=>d.name===card()?.dub)
   const simplify=dialog.querySelector<HTMLButtonElement>('#casterSimplify')!
   simplify.after(helpHint('送給生成模型唸的台詞先轉成簡體，給唸繁體常唸錯的模型用；字幕不變'))
@@ -136,10 +158,10 @@ export function casterDialog(){
     showCasterToggle()
     if(failed)notice.textContent=failed.message
   }
-  const refreshSharing=casterSharing(dialog,()=>casterStatus,card,(made,previous)=>{
+  const refreshSharing=casterSharing(dialog,()=>casterStatus,card,made=>{
     casterStatus?.cards.push(made)
     // Pin the current selection even if the new folder sorts before it on reload.
-    saveCaster(previous?{...casterSettings(),caster:previous.id}:{on:false,caster:null})
+    saveCaster(casterStatus?.cards.length===1?{on:false,caster:null,partner:null}:{...casterSettings(),caster:pickedCard(casterStatus)?.id??null})
     show()
     showCasterToggle()
   })
@@ -148,28 +170,40 @@ export function casterDialog(){
     const value=casterSettings(),status=casterStatus,current=card()
     const cards=status?.cards??[]
     picker.hidden=!status
+    const caster=pickedCard(status),partner=pickedPartner(status)
+    desk.hidden=deskHint.hidden=!caster
+    for(const [at,sitting] of [['caster',caster],['partner',partner]] as const){
+      const button=desk.querySelector<HTMLButtonElement>(`[data-seat=${at}]`)!,place=button.querySelector<HTMLElement>('.seatFace')!
+      button.setAttribute('aria-pressed',String(seat===at))
+      button.classList.toggle('empty',!sitting)
+      if(sitting)face(place,sitting.avatar,sitting.framing,false)
+      else place.textContent='＋'
+      button.querySelector('b')!.textContent=sitting?sitting.name||sitting.id:'不找'
+    }
+    swap.disabled=!partner
+    alone.hidden=seat==='caster' || !partner
+    deskHint.querySelector('span')!.textContent=seat==='caster'?'選誰當主播':'選誰當賽評（不找就是單人轉播）'
+    dialog.querySelector<HTMLElement>('.sameVoice')!.hidden=!partner || caster?.dub!==partner.dub || caster.voice!==partner.voice
+    dialog.querySelector<HTMLElement>('.casterCard')!.hidden=seat==='partner' && !partner
     const add=document.createElement('button')
     add.className='miniCard add'
     add.innerHTML='<span class="miniPortrait" aria-hidden="true">＋</span><b>新增</b>'
     add.title='新增主播卡'
     add.onclick=()=>cardEditor(casterStatus,null,card(),made=>{
       casterStatus?.cards.push(made)
-      saveCaster({...casterSettings(),caster:made.id})
-      show()
-      showCasterToggle()
+      sit(made.id)
     })
     picker.replaceChildren(...cards.map(c=>{
       const button=document.createElement('button')
       button.className='miniCard'
       button.setAttribute('aria-pressed',String(c.id===current?.id))
-      button.innerHTML=`<span class="miniPortrait" aria-hidden="true"></span><b></b>`
+      const role=c.id===pickedCard(status)?.id?'主播':c.id===partner?.id?'賽評':''
+      button.innerHTML=`<span class="miniPortrait" aria-hidden="true"></span><b></b>${role?`<span class="role${role==='賽評'?' side':''}">${role}</span>`:''}`
+      // The only caster cannot leave their seat for the empty one.
+      button.disabled=seat==='partner' && !partner && role==='主播'
       face(button.querySelector('.miniPortrait')!,c.avatar,c.framing,false)
       button.querySelector('b')!.textContent=c.name||c.id
-      button.onclick=()=>{
-        saveCaster({...casterSettings(),caster:c.id})
-        show()
-        showCasterToggle()
-      }
+      button.onclick=()=>sit(c.id)
       return button
     }),add)
     const edit=dialog.querySelector<HTMLButtonElement>('.editCard')!
@@ -180,7 +214,9 @@ export function casterDialog(){
     },gone=>{
       try{localStorage.removeItem('auto-crash.publication.caster:'+gone)}catch{ /* Local storage unavailable. */ }
       if(casterStatus)casterStatus.cards=casterStatus.cards.filter(c=>c.id!==gone)
-      saveCaster({...casterSettings(),caster:casterStatus?.cards[0]?.id??null})
+      // The partner moves up when the caster is the one who went.
+      const value=casterSettings()
+      saveCaster({...value,...value.partner===gone && {partner:null},...seat==='caster' && {caster:pickedPartner(casterStatus)?.id??casterStatus?.cards[0]?.id??null,partner:null}})
       show()
       showCasterToggle()
     })
@@ -232,6 +268,20 @@ export function casterDialog(){
     }))
     // On air: switched on with nothing missing.
     dialog.querySelector('.casterCard')!.classList.toggle('live',value.on && !problem)
+  }
+  const desk=dialog.querySelector<HTMLElement>('.desk')!,deskHint=dialog.querySelector<HTMLElement>('.deskHint')!
+  const swap=desk.querySelector<HTMLButtonElement>('.swap')!,alone=deskHint.querySelector<HTMLButtonElement>('.alone')!
+  desk.querySelectorAll<HTMLButtonElement>('.seat').forEach(button=>button.onclick=()=>{
+    seat=button.dataset.seat as typeof seat
+    show()
+  })
+  swap.onclick=()=>{
+    const partner=pickedPartner(casterStatus)
+    if(partner)sit(partner.id,'caster')
+  }
+  alone.onclick=()=>{
+    saveCaster({...casterSettings(),partner:null})
+    show()
   }
   pick.onchange=()=>void change({agent:pick.value})
   // Another dub starts with its first voice, so the card always names the voice it uses.
@@ -360,7 +410,7 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,made:boo
       if(quiet.disabled)room.quiet()
       else room.talk(caption)
     })
-    prepare(sim,config,names,pickedCard(casterStatus)?.id??'none',controller.signal,redo).then(async broadcast=>{
+    prepare(sim,config,names,pickedCard(casterStatus)?.id??'none',pickedPartner(casterStatus)?.id??null,controller.signal,redo).then(async broadcast=>{
       if(done)return
       if(!made){
         now={phase:null}
@@ -384,8 +434,10 @@ function findCaster(sim:Parameters<typeof prepare>[0],config:RaceConfig,made:boo
       ad?.stop()
       marqueeText.textContent=text.fail(!!redo)
       caption(sorry?.text??'')
-      const hint=helpHint(redo?`重做實況失敗，原本的實況已保留，這場改為無轉播。錯誤訊息：${(error as Error).message}`
-        :`轉播講稿生成失敗，這場改為無轉播。可能原因：LLM 的使用額度已用完，或 agent 執行時發生錯誤。錯誤訊息：${(error as Error).message}`)
+      const {message}=error as Error,agent=pickedCard(casterStatus)?.agent
+      // Only a failure of the agent's own program may be about its quota.
+      const quota=agent && message.startsWith(agent)?'也可能是 LLM 的使用額度已用完。':''
+      const hint=helpHint(`${redo?'重做實況失敗，原本的實況已保留':'實況生成失敗'}，這場改為無轉播。原因：${message}${/[。！？]$/.test(message)?'':'。'}${quota}`)
       hint.classList.add('reason')
       wait.querySelector('.marquee')!.after(hint)
       await (sorry?.done??new Promise(resolve=>setTimeout(resolve,1800)))

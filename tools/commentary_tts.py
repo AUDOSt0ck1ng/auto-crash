@@ -21,11 +21,12 @@ Two providers, picked by options.provider (tts.options in data/commentary.json):
                apiKey, simplify (true: the voice gets the line in Simplified characters, which
                the model reads more accurately; the subtitle keeps the line as written).
 
-speak <outDir>        stdin {voice,rate,options,lines:[{t,text,spoken?}]}   stdout [{t,text,file,duration}]
+speak <outDir>        stdin {voice,rate,options,lines:[{t,text,spoken?,file?}]}   stdout [{t,text,file,duration}]
 merge <dir> <out.mp3> stdin [{file,start}]                          stdout {"file": name}
 voices                stdin {}                                      stdout [{id,name,language,gender}]
 
 spoken is what the voice reads when it differs from the subtitle, such as with [pause 300ms] in it.
+file names the clip (default 00.mp3, 01.mp3 and so on), so two voices can share a folder.
 
 A Windows voice is named by its id from `voices` (MSTTS_V110_zhTW_ZhiweiM) or by part of its
 display name (Microsoft Zhiwei).
@@ -155,7 +156,7 @@ async def speak(out_dir, job):
         raise RuntimeError(f"不認得的語音來源：{provider}")
     clips = []
     for i, line in enumerate(job["lines"]):
-        name = f"{i:02d}.mp3"
+        name = line.get("file") or f"{i:02d}.mp3"
         path = os.path.join(out_dir, name)
         source = path[:-4] + ".wav"
         with open(source, "wb") as f:

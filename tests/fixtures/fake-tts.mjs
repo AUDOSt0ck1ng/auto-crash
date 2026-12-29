@@ -15,12 +15,13 @@ if(process.env.FAKE_TTS_FAIL && existsSync(process.env.FAKE_TTS_FAIL)){
 if(command==='speak'){
   mkdirSync(dir,{recursive:true})
   writeFileSync(join(dir,'speak-input.json'),JSON.stringify(job))
+  if(process.env.FAKE_TTS_LOG)appendFileSync(process.env.FAKE_TTS_LOG,JSON.stringify(job)+'\n')
   // FAKE_TTS_SLOW: milliseconds a line, as a real voice takes.
   const slow=Number(process.env.FAKE_TTS_SLOW)||0
   const clips=[]
   for(const [i,line] of job.lines.entries()){
     if(slow)await new Promise(resolve=>setTimeout(resolve,slow))
-    const file=String(i).padStart(2,'0')+'.mp3'
+    const file=line.file??String(i).padStart(2,'0')+'.mp3'
     writeFileSync(join(dir,file),'')
     clips.push({t:line.t,text:line.text,file,duration:1})
   }

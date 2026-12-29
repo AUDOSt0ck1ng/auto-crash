@@ -79,7 +79,7 @@ export function extractLines(text){
     }
   }
   if(!found.length)throw Error('主播的講稿看不懂')
-  return found.at(-1).map(({t,text})=>({t,text}))
+  return found.at(-1).map(({t,text,by})=>({t,text,...typeof by==='string'&&{by}}))
 }
 
 // A passage is asked to stay under 70 characters; far beyond that the agent lost count.
@@ -88,9 +88,11 @@ const maxText=120
 export const opening=30
 // The screen counts down to GO by itself, and a voice never lands on it exactly.
 const isCountdown=text=>/^[^\p{L}\p{N}]*[3三][^\p{L}\p{N}]*[2二兩][^\p{L}\p{N}]*[1一][^\p{L}\p{N}]*((go|出發|起跑|開始)[^\p{L}\p{N}]*)?$/iu.test(text)
-export function cleanLines(lines,duration){
+// With a partner beside the caster, by:'side' marks the partner's lines; the agent says it as 賽評 or by name.
+export function cleanLines(lines,duration,partner){
+  const side=by=>!!partner && (by==='賽評' || by===partner.name)
   return lines
-    .map(({t,text})=>({t:Math.min(duration,Math.max(-opening,Number(t)||0)),text:String(text).trim().slice(0,maxText)}))
+    .map(({t,text,by})=>({t:Math.min(duration,Math.max(-opening,Number(t)||0)),text:String(text).trim().slice(0,maxText),...side(by)&&{by:'side'}}))
     .filter(l=>l.text && !isCountdown(l.text))
     .sort((a,b)=>a.t-b.t)
 }
@@ -127,13 +129,20 @@ export function speedOf(clips){
 // last finish), {{opening}} (the most seconds of opening before GO, as negative t), {{maxChars}} (the
 // speech budget of the race), {{speed}} (characters the voice speaks a second), {{silence}} (the seconds of quiet that count as a
 // silence) and {{digest}} (the race as JSON) are filled in, and so is whatever extra holds.
-// The data of a chaos race comes after file.chaos, which explains that mode's rules.
+// The data of a chaos race comes after file.chaos, which explains that mode's rules. With a partner
+// (extra.partner, a card), file.duo comes before both: it makes the script one for two people, and may
+// also use {{partner}}, {{partnerPersona}}, {{partnerGags}} and {{partnerSpeed}}.
 export function renderPrompt(file,digest,host=file.host??{},extra={},speed=defaultSpeed){
   const lines=value=>Array.isArray(value)?value.join('\n'):String(value??'')
   const template=lines(file.template),rules=digest.mode==='chaos'?lines(file.chaos):''
-  const gags=Array.isArray(host.gags)?host.gags.map(g=>'- '+g).join('\n'):String(host.gags??'')
-  const values={name:host.name??'',persona:host.persona??'',gags,duration:digest.duration,opening,maxChars:Math.floor(digest.duration*speed*.85),speed,silence,digest:(rules&&rules+'\n')+JSON.stringify(digest),...extra}
-  return template.replace(/\{\{(\w+)\}\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match)
+  const listed=({gags})=>Array.isArray(gags)?gags.map(g=>'- '+g).join('\n'):String(gags??'')
+  const {partner,partnerSpeed=defaultSpeed,...rest}=extra
+  const values={name:host.name??'',persona:host.persona??'',gags:listed(host),duration:digest.duration,opening,maxChars:Math.floor(digest.duration*speed*.85),speed,silence,...rest,
+    ...partner&&{partner:partner.name,partnerPersona:partner.persona,partnerGags:listed(partner),partnerSpeed}}
+  const put=text=>text.replace(/\{\{(\w+)\}\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match)
+  const duo=partner?put(lines(file.duo)):''
+  values.digest=(duo&&duo+'\n')+(rules&&rules+'\n')+JSON.stringify(digest)
+  return put(template)
 }
 
 const quote=arg=>/^[\w\-.:\\/=+@%]+$/.test(arg)?arg:`"${arg.replace(/"/g,'\\"')}"`
@@ -141,8 +150,9 @@ const quote=arg=>/^[\w\-.:\\/=+@%]+$/.test(arg)?arg:`"${arg.replace(/"/g,'\\"')}
 // .cmd shims (codex) work; the whole tree is killed on timeout. With progress (a function giving a
 // count that grows as work gets done), timeoutSec is how long it may go without progress, not in
 // all: a long job that keeps moving is waited for, a stuck one is not.
-function run({command,args=[]},input,{cwd,timeoutSec,progress}){
+function run({command,args=[]},input,{cwd,timeoutSec,progress,signal}){
   return new Promise((resolve,reject)=>{
+    signal?.throwIfAborted()
     const windows=process.platform==='win32'
     const child=windows?spawn([command,...args].map(quote).join(' '),{cwd,shell:true,windowsHide:true})
       :spawn(command,args,{cwd})
@@ -151,8 +161,18 @@ function run({command,args=[]},input,{cwd,timeoutSec,progress}){
       if(done)return
       done=true
       clearInterval(timer)
+      signal?.removeEventListener('abort',stop)
       error?reject(error):resolve(value)
     }
+    const kill=()=>{
+      if(windows)spawnSync('taskkill',['/pid',String(child.pid),'/T','/F'],{windowsHide:true})
+      else child.kill('SIGKILL')
+    }
+    const stop=()=>{
+      kill()
+      finish(signal.reason)
+    }
+    signal?.addEventListener('abort',stop)
     let last=progress?.(),deadline=Date.now()+timeoutSec*1000
     const timer=setInterval(()=>{
       const now=progress?.()
@@ -161,8 +181,7 @@ function run({command,args=[]},input,{cwd,timeoutSec,progress}){
         deadline=Date.now()+timeoutSec*1000
       }
       if(Date.now()<deadline)return
-      if(windows)spawnSync('taskkill',['/pid',String(child.pid),'/T','/F'],{windowsHide:true})
-      else child.kill('SIGKILL')
+      kill()
       finish(Error(progress?`${command} 超過 ${timeoutSec} 秒沒有進度`:`${command} 逾時（${timeoutSec} 秒）`))
     },Math.min(500,timeoutSec*1000))
     child.stdout.setEncoding('utf8').on('data',d=>{out+=d})
@@ -221,7 +240,33 @@ function voiced(options,voice,simplify){
 }
 
 export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,promptTemplate=defaultPromptTemplate,root=defaultRoot,casters=defaultCasters}={}){
+  // The race being made: its key, and {promise, waiting, stop, stopping}. waiting counts the pages that
+  // want it. One nobody waits for still finishes, for the replay, unless another race needs its place.
   const pending=new Map()
+  function begin(key,make){
+    const stop=new AbortController(),job={waiting:0,stop,stopping:false}
+    job.promise=make(stop.signal).finally(()=>pending.delete(key))
+    pending.set(key,job)
+    return job
+  }
+  // left is aborted when the page that asked is gone; without it somebody always waits.
+  function wait(job,left){
+    if(!left?.aborted){
+      job.waiting++
+      left?.addEventListener('abort',()=>{job.waiting--},{once:true})
+    }
+    return job.promise
+  }
+  // Stops the race in the way if nobody waits for it, then calls next; undefined when it must be left alone.
+  function takeOver(next){
+    const [job]=pending.values()
+    if(!job || job.waiting && !job.stopping)return
+    if(!job.stopping){
+      job.stopping=true
+      job.stop.abort(Error('讓位給下一場比賽'))
+    }
+    return job.promise.then(next,next)
+  }
   // What each dub offers is looked up once (the server starts it; Windows voices take about a second
   // through uv, VoiceStudio's model about two) and kept until the page asks to look again, or the
   // dub's settings change. A VoiceStudio that did not answer counts as unused until then too.
@@ -359,27 +404,28 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     writeFileSync(join(casters,id,'card.json'),JSON.stringify(fields,null,2)+'\n')
     return readCard(id)
   }
-  // A prompt file from before there was a `fill` or `chaos` takes the shipped ones.
+  // A prompt file from before there was a `fill`, `chaos` or `duo` takes the shipped ones.
   function prompts(){
-    const {fill,chaos}=existsSync(promptTemplate)?JSON.parse(readFileSync(promptTemplate,'utf8')):{}
-    return {fill,chaos,...JSON.parse(readFileSync(promptFile,'utf8'))}
+    const {fill,chaos,duo}=existsSync(promptTemplate)?JSON.parse(readFileSync(promptTemplate,'utf8')):{}
+    return {fill,chaos,duo,...JSON.parse(readFileSync(promptFile,'utf8'))}
   }
-  function promptText(digest,card,speed){
+  function promptText(digest,card,speed,extra){
     if(!hasPrompt())throw Error('缺少提示詞檔：'+resolve(promptFile))
-    return renderPrompt(prompts(),digest,card,{},speed)
+    return renderPrompt(prompts(),digest,card,extra,speed)
   }
   // The second question, asked when the voiced script leaves silences: `fill` in the prompt file.
   // Empty turns it off.
-  function fillText(digest,card,gaps,clips){
+  function fillText(digest,card,gaps,clips,partner){
     const file=prompts(),template=file.fill
     if(!template?.length)return ''
-    const speed=speedOf(clips)??defaultSpeed
-    return renderPrompt({...file,template},digest,card,{gaps:JSON.stringify(gaps.map(g=>({...g,maxChars:Math.floor((g.to-g.from)*speed)}))),
-      script:JSON.stringify(clips.map(({t,text})=>({t,text})))},speed)
+    const speed=speedOf(clips.filter(c=>!c.by))??defaultSpeed,partnerSpeed=speedOf(clips.filter(c=>c.by))??speed
+    return renderPrompt({...file,template},digest,card,{gaps:JSON.stringify(gaps.map(g=>({...g,maxChars:Math.floor((g.to-g.from)*Math.min(speed,partnerSpeed))}))),
+      script:JSON.stringify(clips.map(({t,text,by})=>({t,...partner&&{by:by?'賽評':'主播'},text}))),partner,partnerSpeed},speed)
   }
   const folder=key=>join(root,key)
   const scriptFile=key=>join(folder(key),'script.json')
-  // Who called a cached race and with which voice; races called before cards say only the dub.
+  // Who called a cached race and with which voice; races called before cards say only the dub. partner
+  // holds the same for the second person, when there was one.
   const dubOf=key=>{
     try{return JSON.parse(readFileSync(join(folder(key),'dub.json'),'utf8'))}catch{return {dub:'windows'}}
   }
@@ -389,11 +435,12 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     const same=[]
     for(const key of existsSync(root)?readdirSync(root):[]){
       if(!keyPattern.test(key) || !existsSync(scriptFile(key)))continue
-      const used=dubOf(key)
-      if(used.dub===dub && (used.voice??null)===record.voice && used.breaths===record.breaths)same.push({key,at:statSync(scriptFile(key)).mtimeMs})
+      const main=dubOf(key)
+      for(const used of [main,main.partner])
+        if(used?.dub===dub && (used.voice??null)===record.voice && used.breaths===record.breaths)same.push({key,side:used!==main,at:statSync(scriptFile(key)).mtimeMs})
     }
-    const clips=same.sort((a,b)=>b.at-a.at).slice(0,3).flatMap(({key})=>{
-      try{return JSON.parse(readFileSync(scriptFile(key),'utf8'))}catch{return []}
+    const clips=same.sort((a,b)=>b.at-a.at).slice(0,3).flatMap(({key,side})=>{
+      try{return JSON.parse(readFileSync(scriptFile(key),'utf8')).filter(c=>!!c.by===side)}catch{return []}
     })
     return speedOf(clips)??(record.breaths?breathingSpeed:defaultSpeed)
   }
@@ -408,48 +455,62 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     return {phase:'voice',done:Math.min(done,job.total),total:job.total}
   }
   // dir is where the race's files go: its cache folder, or a folder beside it while a redo runs.
-  // card is the caster who calls the race, with the agent and voice written on it.
+  // card is the caster who calls the race, with the agent and voice written on it. partner is the
+  // card of the 賽評 beside them, if any: the caster's agent writes for both, each has their own voice.
   // fill: whether the agent may be asked for more lines where the voiced script leaves silences.
-  async function create(key,dir,digest,card,fill=true){
+  async function create(key,dir,digest,card,partner,signal,fill=true){
     making.set(key,{phase:'script',dir})
-    try{return await make(key,dir,digest,card,fill)}
+    try{return await make(key,dir,digest,card,partner,signal,fill)}
     finally{making.delete(key)}
   }
-  async function make(key,dir,digest,card,fill){
-    const {agent,dub,voice,simplify}=card
+  async function make(key,dir,digest,card,partner,signal,fill){
+    const {agent}=card
     const settings=config()
     const program=settings.agents[agent]
     if(!program)throw Error('未設定的主播：'+agent)
-    if(!settings.dubs[dub])throw Error('未設定的配音：'+dub)
-    const {options,record,windowsVoice,breathe}=voiced(settings.dubs[dub],voice,simplify)
-    const agentRun={cwd:tmpdir(),timeoutSec:settings.timeoutSec}
-    const text=promptText(digest,card,voiceSpeed(dub,record))
+    const seat=({dub,voice,simplify})=>{
+      if(!settings.dubs[dub])throw Error('未設定的配音：'+dub)
+      return {dub,...voiced(settings.dubs[dub],voice,simplify)}
+    }
+    const main=seat(card),side=partner&&seat(partner)
+    const agentRun={cwd:tmpdir(),timeoutSec:settings.timeoutSec,signal}
+    const text=promptText(digest,card,voiceSpeed(main.dub,main.record),partner?{partner,partnerSpeed:voiceSpeed(side.dub,side.record)}:{})
     const ask=()=>run(program,text,agentRun)
-    const read=text=>{
-      const lines=cleanLines(extractLines(text),digest.duration)
+    const read=(text,both)=>{
+      const lines=cleanLines(extractLines(text),digest.duration,partner)
       if(!lines.length)throw Error('主播沒有台詞')
+      if(both && !(lines.some(l=>l.by) && lines.some(l=>!l.by)))throw Error('只有一個人有台詞')
       return lines
     }
-    // Only an answer that cannot be read is asked again; a missing or timed-out agent is not.
+    // Only an answer that cannot be read, or that leaves one of two people silent, is asked again (and
+    // then taken as it is); a missing or timed-out agent is not.
     // The script cost tokens: keep it, so a voice failure retries only the voice.
     const linesFile=join(dir,'lines.json')
-    let lines
-    if(existsSync(linesFile))lines=JSON.parse(readFileSync(linesFile,'utf8')).filter(l=>!isCountdown(l.text))
-    else{
+    let lines=existsSync(linesFile)?JSON.parse(readFileSync(linesFile,'utf8')).filter(l=>!isCountdown(l.text)):null
+    // Kept from a failed try with a partner who is gone now: one person cannot read both parts.
+    if(lines?.some(l=>l.by) && !partner)lines=null
+    if(!lines){
       const first=await ask()
-      try{lines=read(first)}catch{lines=read(await ask())}
+      try{lines=read(first,!!partner)}catch{lines=read(await ask())}
       writeFileSync(linesFile,JSON.stringify(lines))
     }
     // Voicing takes as long as it takes (VoiceStudio is about 8 s a line): it is stopped only when
     // no new line has come for timeoutSec.
     // English is lower case: voices spell capitals letter by letter, and the subtitle matches.
     const speak=async(dir,written)=>{
-      const lines=written.map(({t,text})=>({t,text:text.toLowerCase(),...breathe&&{spoken:breathing(text.toLowerCase())}}))
-      making.set(key,{phase:'voice',dir,total:lines.length})
-      const out=await run({command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(dir)]},
-        JSON.stringify({voice:windowsVoice,rate:settings.rate,options,lines}),{cwd:process.cwd(),timeoutSec:settings.timeoutSec,
-          progress:()=>{const now=progress(key);return now.phase==='voice'?now.done:0}})
-      return JSON.parse(out.slice(out.indexOf('[')))
+      const all=written.map(({t,text,by},i)=>({t,text:text.toLowerCase(),...by&&{by},file:String(i).padStart(2,'0')+'.mp3'}))
+      making.set(key,{phase:'voice',dir,total:all.length})
+      const clips=[]
+      for(const [speaker,theirs] of [[main,all.filter(l=>!l.by)],[side,all.filter(l=>l.by)]]){
+        if(!theirs.length)continue
+        const {windowsVoice,options,breathe}=speaker
+        const lines=theirs.map(({t,text,file})=>({t,text,file,...breathe&&{spoken:breathing(text)}}))
+        const out=await run({command:settings.tts.command,args:[...settings.tts.args,'speak',resolve(dir)]},
+          JSON.stringify({voice:windowsVoice,rate:settings.rate,options,lines}),{cwd:process.cwd(),timeoutSec:settings.timeoutSec,signal,
+            progress:()=>{const now=progress(key);return now.phase==='voice'?now.done:0}})
+        clips.push(...JSON.parse(out.slice(out.indexOf('['))).map((clip,i)=>({...clip,...theirs[i].by&&{by:theirs[i].by}})))
+      }
+      return clips.sort((a,b)=>a.t-b.t || a.file.localeCompare(b.file,'en',{numeric:true}))
     }
     let clips=await speak(dir,lines)
     // Only the real clips tell how long the caster is quiet. Asked once; the commentary is whole
@@ -457,19 +518,20 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     const gaps=fill?silences(clips,digest.duration):[]
     const more=join(dir,'fill')
     try{
-      const text=gaps.length?fillText(digest,card,gaps,clips):''
+      const text=gaps.length?fillText(digest,card,gaps,clips,partner):''
       if(text){
         making.set(key,{phase:'fill',dir})
-        const wanted=cleanLines(extractLines(await run(program,text,agentRun)),digest.duration).filter(l=>gapAt(gaps,l.t))
+        const wanted=cleanLines(extractLines(await run(program,text,agentRun)),digest.duration,partner).filter(l=>gapAt(gaps,l.t))
         const added=wanted.length?fillIn(await speak(more,wanted),gaps):[]
         const named=added.map((clip,i)=>({...clip,file:String(clips.length+i).padStart(2,'0')+'.mp3'}))
         added.forEach((clip,i)=>renameSync(join(more,clip.file),join(dir,named[i].file)))
         clips=[...clips,...named].sort((a,b)=>a.t-b.t)
-        writeFileSync(linesFile,JSON.stringify(clips.map(({t,text})=>({t,text}))))
+        writeFileSync(linesFile,JSON.stringify(clips.map(({t,text,by})=>({t,text,...by&&{by}}))))
       }
     }catch(error){console.warn('主播沒補上空檔：'+error.message)}
     finally{rmSync(more,{recursive:true,force:true})}
-    writeFileSync(join(dir,'dub.json'),JSON.stringify({dub,...record,caster:{id:card.id,name:card.name}}))
+    const said=({dub,record},{id,name})=>({dub,...record,caster:{id,name}})
+    writeFileSync(join(dir,'dub.json'),JSON.stringify({...said(main,card),...clips.some(c=>c.by)&&{partner:said(side,partner)}}))
     writeFileSync(join(dir,'script.json'),JSON.stringify(clips))
     return clips
   }
@@ -510,37 +572,35 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
     },
     // A race keeps the commentary it was first called with, whoever the card picked now is: only a
     // redo makes it again. card calls a race that has none yet.
-    generate(key,digest,card){
+    generate(key,digest,card,partner=null,left){
       if(!pending.has(key) && existsSync(scriptFile(key)))return Promise.resolve(JSON.parse(readFileSync(scriptFile(key),'utf8')))
       // One agent at a time: a burst of skipped races must not start a burst of agents.
-      if(pending.size && !pending.has(key))return Promise.reject(Error('主播忙線中，這場先不轉播'))
-      if(!pending.has(key)){
-        mkdirSync(folder(key),{recursive:true})
-        pending.set(key,create(key,folder(key),digest,card).finally(()=>pending.delete(key)))
-      }
-      return pending.get(key)
+      const making=pending.get(key)
+      if(making && !making.stopping)return wait(making,left)
+      if(pending.size)return takeOver(()=>this.generate(key,digest,card,partner,left))??Promise.reject(Error('主播忙線中，還在做另一場的實況，這場先不轉播'))
+      mkdirSync(folder(key),{recursive:true})
+      return wait(begin(key,signal=>create(key,folder(key),digest,card,partner,signal)),left)
     },
     // Makes a cached race's commentary again with card: 'voice' keeps the script and voices it with
     // the card's voice; 'script' has the card's caster write a new script and voices that.
     // The new one is made beside the old, which stays if anything fails.
-    redo(key,how,digest,card){
-      if(pending.size)return Promise.reject(Error(pending.has(key)?'這場的實況正在生成':'主播忙線中，稍後再重做'))
+    redo(key,how,digest,card,partner=null,left){
+      if(pending.size)return takeOver(()=>this.redo(key,how,digest,card,partner,left))??Promise.reject(Error(pending.has(key)?'這場的實況正在生成':'主播忙線中，稍後再重做'))
       const lines=join(folder(key),'lines.json')
       if(how==='voice' && !existsSync(lines))return Promise.reject(Error('這場沒有講稿可以重新配音'))
+      if(how==='voice' && !partner && JSON.parse(readFileSync(lines,'utf8')).some(l=>l.by))return Promise.reject(Error('這場是兩個人的講稿，請先選賽評'))
       const temp=folder(key)+'.redo'
       rmSync(temp,{recursive:true,force:true})
       mkdirSync(temp,{recursive:true})
       if(how==='voice')copyFileSync(lines,join(temp,'lines.json'))
-      const job=create(key,temp,digest,card,how==='script').then(clips=>{
+      return wait(begin(key,signal=>create(key,temp,digest,card,partner,signal,how==='script').then(clips=>{
         rmSync(folder(key),{recursive:true,force:true})
         renameSync(temp,folder(key))
         return clips
       },error=>{
-        rmSync(temp,{recursive:true,force:true})
+        rmSync(temp,{recursive:true,force:true,maxRetries:5})
         throw error
-      }).finally(()=>pending.delete(key))
-      pending.set(key,job)
-      return job
+      })),left)
     },
     async merge(key){
       const out=join(folder(key),'full.mp3')
@@ -564,6 +624,8 @@ export function openCommentary({file=defaultFile,promptFile=defaultPromptFile,pr
       const first=dubOf(key).caster?null:readCard('caster-1')
       return dubOf(key).caster??(first?{id:first.id,name:first.name}:null)
     },
+    // The 賽評 who called it too, or null.
+    partnerOf:key=>existsSync(scriptFile(key))?dubOf(key).partner?.caster??null:null,
     // One file holding the race and its cached commentary, so another machine replays it with the same voice.
     async pack(record){
       const key=await raceKey(record.config)
@@ -649,6 +711,12 @@ function cardFields({framing,name,persona='',gags=[],agent,dub,voice=null,simpli
 }
 const validDigest=d=>d && typeof d==='object' && Number.isFinite(d.duration) && d.duration>0
 
+// Who called a race: the caster, and the partner when there was one.
+function cast(store,key){
+  const partner=store.partnerOf(key)
+  return {caster:store.callerOf(key),...partner&&{partner}}
+}
+
 // Handles a request whose URL is relative to /api/commentary.
 export async function handle(store,req,res){
   // Only this machine's own page: another site's request, or a rebound DNS name, must not run agents.
@@ -670,17 +738,23 @@ export async function handle(store,req,res){
       return send(res,200,await store.status({refresh}))
     }
     if(req.method==='POST' && !parts.length){
-      const {key,digest,caster,redo=null}=input && typeof input==='object'?input:{}
+      const {key,digest,caster,partner=null,redo=null}=input && typeof input==='object'?input:{}
       if(!keyPattern.test(key) || !validDigest(digest) || typeof caster!=='string' || !cardPattern.test(caster)
+        || partner!==null && (typeof partner!=='string' || !cardPattern.test(partner) || partner===caster)
         || redo!==null && redo!=='voice' && redo!=='script')return send(res,400,{error:'invalid'})
       // A race already called plays as it was, whatever card is picked; a new call needs the card.
-      const card=store.card(caster)
-      if(!card && (redo || !store.cached(key)))return send(res,400,{error:'找不到主播卡：'+caster})
-      if((redo || !store.cached(key)) && !validCard(store.config(),card))return send(res,400,{error:'主播卡的經紀公司或配音沒有設定：'+caster})
-      const clips=await (redo?store.redo(key,redo,digest,card):store.generate(key,digest,card))
-      return send(res,200,{lines:clips.map(c=>({...c,file:url(key,c.file)}))})
+      const card=store.card(caster),second=partner&&store.card(partner)
+      if(redo || !store.cached(key))for(const [id,found] of [[caster,card],...partner?[[partner,second]]:[]]){
+        if(!found)return send(res,400,{error:'找不到主播卡：'+id})
+        if(!validCard(store.config(),found))return send(res,400,{error:'主播卡的經紀公司或配音沒有設定：'+id})
+      }
+      // The page closes the request when it no longer waits: skipped, reloaded or shut.
+      const left=new AbortController()
+      res.on('close',()=>{if(!res.writableEnded)left.abort()})
+      const clips=await (redo?store.redo(key,redo,digest,card,second,left.signal):store.generate(key,digest,card,second,left.signal))
+      return send(res,200,{lines:clips.map(c=>({...c,file:url(key,c.file)})),...cast(store,key)})
     }
-    if(req.method==='GET' && parts.length===1 && keyPattern.test(parts[0]))return send(res,200,{cached:store.cached(parts[0]),lines:store.hasLines(parts[0]),caster:store.callerOf(parts[0])})
+    if(req.method==='GET' && parts.length===1 && keyPattern.test(parts[0]))return send(res,200,{cached:store.cached(parts[0]),lines:store.hasLines(parts[0]),...cast(store,parts[0])})
     if(parts.length===3 && parts[0]==='cards' && cardPattern.test(parts[1]) && parts[2]==='avatar'){
       if(req.method==='GET'){
         const avatar=store.avatar(parts[1])

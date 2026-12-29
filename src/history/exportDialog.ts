@@ -1,5 +1,5 @@
 import {recordFileName,type RaceRecord} from './history'
-import {hasCommentary,commentaryState,packCommentary,pickedCard,type Redo} from '../commentary/broadcast'
+import {hasCommentary,commentaryState,packCommentary,pickedCard,pickedPartner,type Redo} from '../commentary/broadcast'
 import {main} from '../ui/chrome'
 import {askCaster,casterStatus} from '../commentary/casterDialog'
 
@@ -111,13 +111,15 @@ export function redoDialog(name:string,record:()=>Promise<RaceRecord|undefined>,
     const found=await record()
     const state=found && await commentaryState(found.config)
     if(!dialog.open)return
-    const status=casterStatus,card=pickedCard(status)
+    const status=casterStatus,card=pickedCard(status),partner=pickedPartner(status)
     const server=!status || !state?'需用 npm run dev 開啟':!status.tts?'找不到語音工具 uv':!card?'還沒有主播卡':undefined
-    allow(voice,server??(!state!.lines?'這場還沒有講稿':undefined))
+    allow(voice,server??(!state!.lines?'這場還沒有講稿':
+      state!.partner && !partner?'原本是雙人講稿，請先選賽評':!state!.partner && partner?'原本是單人講稿，要兩個人報請選「重寫講稿」':undefined))
     allow(script,server??(!status!.prompt?'缺少提示詞檔':!status!.agents.find(a=>a.name===card!.agent)?.found?`找不到經紀公司 ${card!.agent}`:undefined))
     // Who called it and who will call it again: the card picked in the caster settings.
-    const was=state?.caster?.name??(state?.cached?'舊版主播':'還沒有實況')
-    dialog.querySelector('.redoWho')!.textContent=card?`原本：${was} → 重做：${card.name||card.id}（換主播請到實況轉播設定）`:`原本：${was}`
+    const pair=(caster:string,partner?:string)=>partner?`${caster}（主播）＋${partner}（賽評）`:caster
+    const was=state?.cached?pair(state.caster?.name??'舊版主播',state.partner?.name):'還沒有實況'
+    dialog.querySelector('.redoWho')!.textContent=card?`原本：${was} → 重做：${pair(card.name||card.id,partner&&(partner.name||partner.id))}（換人請到實況轉播設定）`:`原本：${was}`
   })
 }
 export const recordName=(record:RaceRecord)=>recordFileName(record).replace(/\.json$/,'')

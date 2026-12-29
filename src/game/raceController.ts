@@ -875,10 +875,13 @@ function frame(now:number){
     dashboard()
   }
   if(broadcast && (active || race.done)){
-    const caption=main.querySelector<HTMLElement>('#caption'),text=broadcast.update((clock-last)/1000)
-    if(caption && caption.textContent!==(text??'')){
-      caption.textContent=text??''
-      caption.hidden=!text
+    const caption=main.querySelector<HTMLElement>('#caption'),said=broadcast.update((clock-last)/1000)
+    if(caption && caption.textContent!==(said?(said.name??'')+said.text:'')){
+      const name=document.createElement('b')
+      name.textContent=said?.name??''
+      caption.replaceChildren(...said?.name?[name]:[],said?.text??'')
+      caption.classList.toggle('side',!!said?.side)
+      caption.hidden=!said
     }
   }
   const idle=!active && !race.done,grid=idle && stage.grid

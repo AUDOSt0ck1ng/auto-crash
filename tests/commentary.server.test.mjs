@@ -175,6 +175,62 @@ test('VoiceStudio is told where to breathe, and the subtitle does not show it',a
   assert.equal(input()[0].spoken,'巨獸衝出去了！ [pause 250ms] 鴨子還在睡覺。')
   assert.equal(clips[0].text,text)
 })
+const duoScript=JSON.stringify([{t:0,by:'主播',text:'撞牆了'},{t:2,by:'賽評',text:'牆沒動'},{t:4,by:'虎哥',text:'胎磨光了'},{t:6,text:'衝線'}])
+const partner={...c('fake','studio','tiger'),id:'p',name:'虎哥',persona:'冷面賽評',gags:['導播不要笑']}
+const twoDubs={dubs:{windows:{provider:'windows'},studio:{provider:'voicestudio'}}}
+async function duo(run,script=duoScript,prompt={...testPrompt,duo:['雙人：{{name}}和{{partner}}，{{partnerPersona}}','{{partnerGags}}','{{partnerSpeed}}']}){
+  const made=setup(twoDubs,prompt),jobs=join(made.dir,'jobs'),asked=join(made.dir,'asked')
+  Object.assign(process.env,{FAKE_AGENT_SCRIPT:script,FAKE_TTS_LOG:jobs,FAKE_AGENT_LOG:asked})
+  try{await run({...made,asked:()=>readFileSync(asked,'utf8'),jobs:()=>readFileSync(jobs,'utf8').trim().split('\n').map(l=>JSON.parse(l))})}
+  finally{for(const name of ['FAKE_AGENT_SCRIPT','FAKE_TTS_LOG','FAKE_AGENT_LOG'])delete process.env[name]}
+}
+test('two people share one script, each with their own voice',()=>duo(async({store,calls,jobs,asked,dir})=>{
+  const clips=await store.generate(key,digest,c('fake'),partner)
+  assert.equal(calls(),1,'one agent writes for both')
+  assert.match(asked(),/雙人：測試和虎哥，冷面賽評\n- 導播不要笑\n5\.5/)
+  assert.deepEqual(clips.map(({text,by,file})=>[text,by,file]),[['撞牆了',undefined,'00.mp3'],['牆沒動','side','01.mp3'],['胎磨光了','side','02.mp3'],['衝線',undefined,'03.mp3']])
+  assert.deepEqual(jobs().map(j=>[j.options.provider,j.options.profile_id,j.lines.map(l=>l.text)]),
+    [['windows',undefined,['撞牆了','衝線']],['voicestudio','tiger',['牆沒動','胎磨光了']]])
+  assert.deepEqual([store.callerOf(key),store.partnerOf(key)],[{id:'t',name:'測試'},{id:'p',name:'虎哥'}])
+  // Voiced again, everybody keeps their lines; one person cannot take over both parts.
+  await assert.rejects(store.redo(key,'voice',digest,c('fake')),/賽評/)
+  assert.deepEqual((await store.redo(key,'voice',digest,c('fake'),partner)).map(l=>l.by),clips.map(l=>l.by))
+  assert.equal(calls(),1)
+  // Each voice has its own speed: these clips are a second long whatever they say.
+  writeFileSync(join(dir,'cache',key,'script.json'),JSON.stringify([{t:0,text:'一二三四',duration:1},{t:2,by:'side',text:'一二三四五六七',duration:1}]))
+  await store.generate('1123456789abcdef',digest,c('fake'),partner)
+  assert.match(asked(),/導播不要笑\n7\n/)
+  await store.redo(key,'script',digest,c('fake'))
+  assert.equal(store.partnerOf(key),null)
+}))
+test('a script that leaves one of the two silent is asked for once more, then taken',()=>duo(async({store,calls})=>{
+  assert.equal((await store.generate(key,digest,c('fake'),partner)).length,1)
+  assert.equal(calls(),2)
+  assert.equal(store.partnerOf(key),null)
+},'[{"t":0,"by":"主播","text":"只有我"}]'))
+test('the fill question tells who said what, and its lines keep their speaker',()=>duo(async({store,asked})=>{
+  process.env.FAKE_AGENT_FILL='[{"t":7.5,"by":"賽評","text":"補一句"}]'
+  try{
+    const clips=await store.generate(key,{...digest,duration:20},c('fake'),partner)
+    assert.deepEqual(clips.filter(l=>l.text==='補一句').map(l=>l.by),['side'])
+    assert.match(asked(),/"by":"賽評","text":"牆沒動"/)
+  }finally{delete process.env.FAKE_AGENT_FILL}
+},duoScript,{...fillPrompt,duo:['雙人']}))
+test('the shipped rules for two have every placeholder filled, and stay out of a solo race',()=>{
+  const shipped=JSON.parse(readFileSync(defaultPromptTemplate,'utf8'))
+  const text=renderPrompt(shipped,digest,c(),{partner,partnerSpeed:6})
+  assert.ok(text.includes('冷面賽評') && text.includes('- 導播不要笑') && !/\{\{\w+\}\}/.test(text))
+  assert.ok(!renderPrompt(shipped,digest,c()).includes('雙人轉播'))
+})
+test('a partner over http must be another card that exists',()=>duo(async({store})=>{
+  await serve(store,async base=>{
+    await post(`${base}/cards`,{name:'虎哥',agent:'fake',dub:'windows'})
+    for(const bad of ['caster-1','ghost','../x',7])assert.equal((await post(base,{key,digest,caster:'caster-1',partner:bad})).status,400)
+    const made=await (await post(base,{key,digest,caster:'caster-1',partner:'caster-2'})).json()
+    assert.equal(made.partner.name,'虎哥')
+    assert.equal((await (await fetch(`${base}/${key}`)).json()).partner.id,'caster-2')
+  })
+}))
 test('no answer for the silences leaves the commentary as written',()=>filling(undefined,async({store,calls})=>{
   assert.deepEqual((await store.generate(key,digest,c('fake'))).map(l=>l.text),['x','起跑！'])
   assert.equal(calls(),2)
@@ -425,6 +481,45 @@ test('runs one agent at a time and turns other races away',async()=>{
   await assert.rejects(store.generate('fedcba9876543210',digest,c('fake')),/忙線/)
   await assert.rejects(first,/逾時/)
   assert.equal(calls(),1)
+})
+test('a race nobody waits for any more gives way to the next, and keeps its script',async()=>{
+  const {store,dir,calls}=setup()
+  const other='fedcba9876543210',left=new AbortController()
+  mkdirSync(join(dir,'cache',key),{recursive:true})
+  writeFileSync(join(dir,'cache',key,'lines.json'),JSON.stringify(Array.from({length:20},(_,t)=>({t,text:'句'+t}))))
+  process.env.FAKE_TTS_SLOW='500'
+  try{
+    const first=store.generate(key,digest,c('fake'),null,left.signal)
+    const stopped=assert.rejects(first,/讓位/)
+    await assert.rejects(store.generate(other,digest,c('fake')),/忙/)
+    left.abort()
+    delete process.env.FAKE_TTS_SLOW
+    assert.equal((await store.generate(other,digest,c('fake'))).length,2)
+    await stopped
+  }finally{delete process.env.FAKE_TTS_SLOW}
+  assert.equal(store.cached(key),false)
+  assert.equal(store.hasLines(key),true)
+  // Asked for again, only its voice is made.
+  const asked=calls()
+  assert.equal((await store.generate(key,digest,c('fake'))).length,20)
+  assert.equal(calls(),asked)
+})
+test('a page that closes its request stops waiting, and one that comes back waits again',async()=>{
+  const {store}=setup()
+  process.env.FAKE_TTS_SLOW='700'
+  try{await serve(store,async base=>{
+    const left=new AbortController(),ask=(key,signal)=>fetch(base,{method:'POST',signal,headers:{'content-type':'application/json'},body:JSON.stringify({key,digest,caster:'caster-1'})})
+    const first=assert.rejects(ask(key,left.signal))
+    await new Promise(resolve=>setTimeout(resolve,300))
+    left.abort()
+    await first
+    const back=ask(key)
+    await new Promise(resolve=>setTimeout(resolve,100))
+    const busy=await ask('fedcba9876543210')
+    assert.equal(busy.ok,false)
+    assert.match((await busy.json()).error,/忙/)
+    assert.equal((await back).status,200)
+  })}finally{delete process.env.FAKE_TTS_SLOW}
 })
 test('a script with no usable lines is not cached',async()=>{
   const {store,dir}=setup({agents:{fake:agent('blank')}})
