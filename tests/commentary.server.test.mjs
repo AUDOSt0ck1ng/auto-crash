@@ -4,7 +4,7 @@ import {createServer,request} from 'node:http'
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,unlinkSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {openCommentary,defaultPromptTemplate,handle,extractLines,cleanLines,renderPrompt,imageType} from '../server/commentary.mjs'
+import {openCommentary,defaultPromptTemplate,handle,extractLines,cleanLines,renderPrompt,breathing,imageType} from '../server/commentary.mjs'
 import {schedule,raceKey} from '../src/commentary/commentary.ts'
 import {zip,unzip} from '../src/history/zip.ts'
 
@@ -50,7 +50,7 @@ test('creates default config on first read',()=>{
 })
 test('renderPrompt fills the template from the prompt file',()=>{
   const prompt=renderPrompt({host:{persona:'冷面吐槽'},template:['人設 {{persona}}','上限 {{duration}} 秒 {{maxChars}} 字','{{digest}}']},digest)
-  assert.equal(prompt,'人設 冷面吐槽\n上限 10 秒 30 字\n'+JSON.stringify(digest))
+  assert.equal(prompt,'人設 冷面吐槽\n上限 10 秒 34 字\n'+JSON.stringify(digest))
   assert.equal(renderPrompt({template:'開場 -{{opening}}'},digest),'開場 -30')
 })
 test('renderPrompt fills in the host, gags listed one per line',()=>{
@@ -92,7 +92,7 @@ test('extractLines takes the last valid array when the prompt is echoed',()=>{
 test('cleanLines clamps sorts and drops blanks',()=>{
   assert.deepEqual(cleanLines([{t:1,text:'起跑！'},{t:-5,text:'開場'},{t:-99,text:'太早'},{t:2,text:'  '},{t:99,text:'太晚'}],10),
     [{t:-30,text:'太早'},{t:-5,text:'開場'},{t:1,text:'起跑！'},{t:10,text:'太晚'}])
-  assert.equal(cleanLines([{t:0,text:'長'.repeat(80)}],10)[0].text.length,60)
+  assert.equal(cleanLines([{t:0,text:'長'.repeat(200)}],10)[0].text.length,120)
 })
 test('a line that only counts down is dropped: the game counts by itself',()=>{
   const kept=texts=>cleanLines(texts.map((text,t)=>({t,text})),20).map(l=>l.text)
@@ -116,7 +116,7 @@ test('generate caches and shares in-flight calls',async()=>{
   assert.deepEqual(a.map(l=>l.text),['x','起跑！'])
   assert.ok(existsSync(join(dir,'cache',key,'script.json')))
 })
-// The fake script speaks at -5 and 1, a second each: silent from -4 to 1 and from 2 to the finish at 10.
+// The fake script speaks at -5 and 1, a second each: quiet from 2 to the finish at 10.
 const fillPrompt={...testPrompt,fill:['補空檔，只輸出 JSON 陣列','{{gaps}}','{{script}}']}
 async function filling(answer,run,prompt=fillPrompt,template){
   if(answer!==undefined)process.env.FAKE_AGENT_FILL=answer
@@ -143,10 +143,38 @@ test('English is lower case in the voice and the subtitle, also in a script from
   assert.equal(JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8')).lines[0].text,'歡迎收看 auto crash，go！')
 })
 test('a script without silences is not asked about',()=>filling(fillers,async({store,calls})=>{
-  // The opening line lasts to -4, under 5 s before the next at .9.
+  // Only the countdown lies between the opening and the next line at .9.
   await store.generate(key,{...digest,duration:.9},c('fake'))
   assert.equal(calls(),1)
 }))
+test('a script is written to the speed its voice spoke before',async()=>{
+  const {store,dir}=setup({},{...testPrompt,template:['只輸出','速度 {{speed}}。']})
+  const log=join(dir,'prompt')
+  process.env.FAKE_AGENT_LOG=log
+  try{
+    await store.generate(key,digest,c('fake'))
+    const script=join(dir,'cache',key,'script.json')
+    writeFileSync(script,JSON.stringify([{t:0,text:'一二三四五六七八九十一二三',file:'00.mp3',duration:2}]))
+    await store.generate('1123456789abcdef',digest,c('fake'))
+    await store.generate('2123456789abcdef',digest,c('fake','windows','MSTTS_V110_zhTW_YatingM'))
+  }finally{delete process.env.FAKE_AGENT_LOG}
+  assert.deepEqual(readFileSync(log,'utf8').match(/速度 [\d.]+/g),['速度 4','速度 6.5','速度 4'],'another voice starts from the default')
+})
+test('VoiceStudio is told where to breathe, and the subtitle does not show it',async()=>{
+  assert.equal(breathing('欸！赤焰衝出去了。你看！撞上了？好痛！'),'欸！赤焰衝出去了。 [pause 350ms] 你看！撞上了？好痛！')
+  assert.equal(breathing('只有一句話！'),'只有一句話！')
+  assert.equal(breathing('他真的撞下去……保險公司哭了'),'他真的撞下去…… [pause 500ms] 保險公司哭了')
+  const {store,dir}=setup({dubs:{windows:{provider:'windows'},studio:{provider:'voicestudio',url:'http://127.0.0.1:1'}}})
+  const input=()=>JSON.parse(readFileSync(join(dir,'cache',key,'speak-input.json'),'utf8')).lines
+  const text='巨獸衝出去了！鴨子還在睡覺。'
+  await store.generate(key,digest,c('fake'))
+  writeFileSync(join(dir,'cache',key,'lines.json'),JSON.stringify([{t:1,text}]))
+  await store.redo(key,'voice',digest,c('fake'))
+  assert.equal(input()[0].spoken,undefined,'Windows voices pause by themselves')
+  const clips=await store.redo(key,'voice',digest,c('fake','studio','abc'))
+  assert.equal(input()[0].spoken,'巨獸衝出去了！ [pause 250ms] 鴨子還在睡覺。')
+  assert.equal(clips[0].text,text)
+})
 test('no answer for the silences leaves the commentary as written',()=>filling(undefined,async({store,calls})=>{
   assert.deepEqual((await store.generate(key,digest,c('fake'))).map(l=>l.text),['x','起跑！'])
   assert.equal(calls(),2)

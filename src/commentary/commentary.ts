@@ -22,8 +22,11 @@ export type Digest={
   // Chaos races only: the teams, how it ended, and how long the others had once the first was home.
   mode?:'chaos',teams?:{name:string,cars:string[]}[],score?:Score,winner?:string,countdown?:number,
   laps:number,trackLength:number,duration:number,
+  // Known before the start (preview.ts): the circuit, and on each car what it is like and how it suits it.
+  track?:{name:string,note:string},
   // cornerPenalty is what the part costs in bends, in percent; points are the build points spent.
-  cars:{id:number,name:string,model:string,skill?:string,part?:string,cornerPenalty?:number,points?:Record<string,number>}[],
+  cars:{id:number,name:string,model:string,skill?:string,part?:string,cornerPenalty?:number,points?:Record<string,number>,
+    note?:string,partQuality?:string,partEffect?:string,driving?:string,carFit?:string,partFit?:string}[],
   grid:string[],
   events:Told[],
   // score is what the places at that moment would give (chaos).
@@ -211,15 +214,16 @@ export function schedule(clips:Clip[],lateLimit=4):Slot[]{
 // A stretch in seconds from GO with no voice on air.
 export type Gap={from:number,to:number}
 // How long the caster may be quiet before it sounds as if they left.
-export const silence=5
+export const silence=3
 // Every stretch of `silence` seconds or more without a voice, from the first line (or GO) to the
-// last finish. Rounded inwards, so what fits the numbers fits the silence.
+// last finish. The countdown to GO is no silence: the screen beeps through it. Rounded inwards, so what fits the numbers fits the silence.
 export function silences(clips:Clip[],duration:number):Gap[]{
   const slots=schedule(clips),gaps:Gap[]=[]
   let quiet=Math.min(0,slots[0]?.start??0)
-  for(const {start,end} of [...slots.map(s=>({start:s.start,end:s.start+s.duration})),{start:duration,end:duration}]){
+  const busy=[{start:-3,end:0},...slots.map(s=>({start:s.start,end:s.start+s.duration})),{start:duration,end:duration}]
+  for(const {start,end} of busy.sort((a,b)=>a.start-b.start)){
     if(start-quiet>=silence)gaps.push({from:Math.ceil(round(quiet)*10)/10,to:Math.floor(round(start)*10)/10})
-    quiet=end
+    quiet=Math.max(quiet,end)
   }
   return gaps
 }
@@ -244,6 +248,22 @@ export function lead(slots:Slot[]){
   return Math.max(3,-Math.min(0,...slots.map(s=>s.start)))
 }
 
+// A passage is several sentences in one clip, shown one at a time. Nobody knows when each is spoken,
+// so every one gets its share of the clip by length. Very short ones stay with the next.
+export function captionAt({text,start,duration}:Slot,seconds:number){
+  const parts:string[]=[]
+  for(const piece of text.match(/[^。！？!?；…]+[。！？!?；…」』）~～]*|[。！？!?；…]+/g)??[text]){
+    const last=parts.at(-1)
+    if(last!==undefined && (last.length<8 || piece.length<4))parts[parts.length-1]=last+piece
+    else parts.push(piece)
+  }
+  let left=(seconds-start)/duration*text.length
+  for(const part of parts){
+    left-=part.length
+    if(left<0)return part.trim()
+  }
+  return parts.at(-1)!.trim()
+}
 // What to do at `seconds` after GO: start every line whose airtime has begun and not yet ended.
 // A line whose airtime passed unplayed (the tab was hidden, a frame stalled) is skipped, so missed
 // lines never pile up and play at once. played is updated in place.
@@ -257,7 +277,7 @@ export function due(slots:Slot[],played:Set<Slot>,seconds:number){
       played.add(slot)
       if(airing)play.push(slot)
     }
-    if(airing)caption=slot.text
+    if(airing)caption=captionAt(slot,seconds)
   }
   return {play,caption}
 }
