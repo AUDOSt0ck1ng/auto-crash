@@ -42,7 +42,7 @@ const endings:Record<ErrorCode,string>={
   kicked:'房主請你離開房間','no-room':'這個房間已經關了，再開一間吧',full:'房間已經滿了，最多 8 個人',
   outdated:'遊戲版本不同，請重新整理網頁再試',name:'這個名字不能用，換一個試試',
   replaced:'你在另一個分頁進了這個房間，這邊先停下來','too-many':'動作太快了，休息一下再進來',
-  'bad-message':'',busy:'','not-host':'',locked:'','no-refresh':'','not-ready':'','choose-first':'','unknown-member':'',settings:'',upload:''
+  'bad-message':'',busy:'','not-host':'',locked:'','no-refresh':'','not-ready':'','choose-first':'','unknown-member':'',settings:'',upload:'','team-full':''
 }
 
 function parade(draw:()=>void){

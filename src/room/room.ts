@@ -267,10 +267,18 @@ export function act(room:Room,id:string,message:ClientMessage,ctx:Context){
       needHost()
       needIdle()
       return change(room,message.settings)
-    case 'team':
-      needHost()
-      needIdle()
-      return swapTeam(room,find(room,message.id),message.team)
+    case 'team':{
+      const target=find(room,message.id)
+      // Everybody picks their own team, but only the host may send somebody else over to make room.
+      if(target===member){
+        needOpen()
+        if(member.team!==message.team && players(room).filter(m=>m.team===message.team).length>=limits.members/2)throw new RoomError('team-full')
+      }else{
+        needHost()
+        needIdle()
+      }
+      return swapTeam(room,target,message.team)
+    }
     case 'kick':{
       needHost()
       const target=find(room,message.id)

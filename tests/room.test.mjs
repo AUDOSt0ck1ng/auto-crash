@@ -69,12 +69,34 @@ test('a newcomer takes a free seat but nobody else\'s',()=>{
   const late=g.join('late')
   assert.ok(!late.playing)
 })
+test('in chaos everybody picks their own team while it has room',()=>{
+  const g=setup(),all=g.crowd(6),[host,b,c]=all
+  g.act(host,'settings',{settings:{mode:'chaos'}})
+  g.act(b,'team',{id:b.id,team:0})
+  assert.deepEqual(all.map(m=>m.team),[0,0,0,1,0,1])
+  // A full team takes nobody else, not even the host, and nobody is pushed out.
+  g.fails('team-full',()=>g.act(all[3],'team',{id:all[3].id,team:0}))
+  g.act(host,'team',{id:host.id,team:1})
+  g.act(all[3],'team',{id:all[3].id,team:0})
+  g.fails('team-full',()=>g.act(host,'team',{id:host.id,team:0}))
+  assert.deepEqual(all.map(m=>m.team),[1,0,0,0,0,1])
+  // Staying is no move, and others are the host's to move.
+  g.act(c,'team',{id:c.id,team:0})
+  g.fails('not-host',()=>g.act(c,'team',{id:host.id,team:0}))
+  // Whoever is ready takes that back first.
+  g.act(c,'choose',{slot:0})
+  g.act(c,'ready',{on:true})
+  g.fails('locked',()=>g.act(c,'team',{id:c.id,team:1}))
+  g.act(c,'ready',{on:false})
+  g.act(c,'team',{id:c.id,team:1})
+  assert.equal(c.team,1)
+})
 test('chaos seats everyone in two teams that the host can arrange',()=>{
   const g=setup(),all=g.crowd(6)
   g.act(all[0],'settings',{settings:{mode:'chaos'}})
   assert.deepEqual(all.map(m=>m.team),[0,1,0,1,0,1])
   assert.ok(all.every(m=>m.playing))
-  g.fails('not-host',()=>g.act(all[1],'team',{id:all[1].id,team:0}))
+  g.fails('not-host',()=>g.act(all[1],'team',{id:all[2].id,team:1}))
   g.act(all[0],'team',{id:all[1].id,team:0})
   assert.deepEqual(all.map(m=>m.team),[0,0,0,1,0,1])
   // A full team sends its newest member the other way.

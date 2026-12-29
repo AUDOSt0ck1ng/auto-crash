@@ -25,7 +25,7 @@ export function readCode(text:string){
 }
 
 export type ErrorCode='bad-message'|'too-many'|'no-room'|'full'|'kicked'|'outdated'|'name'|'not-host'|'busy'|'locked'|'no-refresh'|
-  'not-ready'|'choose-first'|'unknown-member'|'settings'|'upload'|'replaced'
+  'not-ready'|'choose-first'|'unknown-member'|'settings'|'upload'|'replaced'|'team-full'
 export class RoomError extends Error{
   readonly code:ErrorCode
   constructor(code:ErrorCode){
