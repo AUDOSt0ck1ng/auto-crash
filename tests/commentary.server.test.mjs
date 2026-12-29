@@ -250,7 +250,7 @@ test('a chaos race brings its rules along with the data, in both questions',asyn
   assert.equal(renderPrompt(file,chaos),'稿\n惡搞規則\n'+JSON.stringify(chaos))
   assert.equal(renderPrompt(file,digest),'稿\n'+JSON.stringify(digest),'racing does not need them')
   const shipped=JSON.parse(readFileSync(defaultPromptTemplate,'utf8'))
-  assert.match(renderPrompt({...shipped,template:shipped.fill},chaos),/我方/)
+  assert.match(renderPrompt({...shipped,template:shipped.fill},chaos),/「藍方」和「紅方」/)
   // A prompt file from before chaos commentary takes the shipped rules.
   const {store,dir}=setup({},testPrompt,defaultPromptTemplate)
   process.env.FAKE_AGENT_LOG=join(dir,'prompt')
