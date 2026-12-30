@@ -1,8 +1,9 @@
 import {browseCasters} from '../garage/community'
 import {directShare} from '../garage/github'
 import {discussions} from '../garage/post'
-import {createCard,type Card,type Status} from './broadcast'
+import type {Card,Status} from './broadcast'
 import {casterBytes,casterJson,casterPost,readCaster,type CasterText} from './casterText'
+import {keepCaster} from './keepCaster'
 
 function download(card:CasterText){
   const a=document.createElement('a')
@@ -44,7 +45,7 @@ function publish(card:Card){
 }
 
 export function casterSharing(parent:HTMLDialogElement,status:()=>Status|null|undefined,current:()=>Card|undefined,
-  imported:(card:Card,previous?:Card)=>void){
+  imported:()=>void){
   const bar=parent.querySelector<HTMLElement>('.casterSharing')!
   bar.innerHTML=`<button>匯入 JSON</button><button>瀏覽社群</button><button>匯出 JSON</button><button>分享主播</button>
     <input type="file" accept=".json,application/json" hidden><small role="status"></small>`
@@ -70,14 +71,11 @@ export function casterSharing(parent:HTMLDialogElement,status:()=>Status|null|un
     const note=d.querySelector('small')!
     if(!status()){confirm.disabled=true;note.textContent='請用 npm run dev 或 preview 匯入本機。'}
     confirm.onclick=async()=>{
-      const local=status(),previous=current()
-      if(!local)return
       confirm.disabled=true
       d.inert=true
       try{
-        const made=await createCard({...profile,agent:previous?.agent??local.agents.find(a=>a.found)?.name??local.agents[0]?.name??'claude',
-          dub:previous?.dub??'windows',voice:previous?.voice??null,simplify:previous?.simplify===true})
-        imported(made,previous)
+        const made=await keepCaster(profile)
+        imported()
         message.textContent='已新增「'+made.name+'」，請自行選用。'
         d.close()
       }catch(error){note.textContent=String(error);confirm.disabled=false}

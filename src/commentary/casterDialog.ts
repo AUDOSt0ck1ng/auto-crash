@@ -10,9 +10,11 @@ import {main,ui} from '../ui/chrome'
 import {localServer} from '../ui/localServer'
 import {names} from '../game/lineup'
 import {cardEditor,face} from './casterEditor'
+import {onCasterKept} from './keepCaster'
 
 // What the dev server offers; null when there is none (static build), undefined before asking.
 export let casterStatus:Status|null|undefined
+onCasterKept(card=>casterStatus?.cards.push(card))
 const casterReady=()=>{
   const card=pickedCard(casterStatus)
   return casterSettings().on && !!casterStatus && casterStatus.tts && casterStatus.prompt && !!card && !!casterStatus.agents.find(a=>a.name===card.agent)?.found
@@ -159,10 +161,7 @@ export function casterDialog(){
     showCasterToggle()
     if(failed)notice.textContent=failed.message
   }
-  const refreshSharing=casterSharing(dialog,()=>casterStatus,card,made=>{
-    casterStatus?.cards.push(made)
-    // Pin the current selection even if the new folder sorts before it on reload.
-    saveCaster(casterStatus?.cards.length===1?{on:false,caster:null,partner:null}:{...casterSettings(),caster:pickedCard(casterStatus)?.id??null})
+  const refreshSharing=casterSharing(dialog,()=>casterStatus,card,()=>{
     show()
     showCasterToggle()
   })
