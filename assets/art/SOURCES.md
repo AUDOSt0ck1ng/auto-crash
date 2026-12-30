@@ -24,7 +24,7 @@
 
 [car](car/) 使用 Kenney Car Kit 3.1 的輪胎、零件、紙箱、三角錐、救護車、拖吊車、貨車與轎車，附共用貼圖及 [CC0 授權](car/License.txt)，用於三寶森林的維修區、A 工業港的貨車與停車場。
 
-[nature](nature/) 使用 Kenney Nature Kit 2.1 的灌木、草叢、花與石頭，附 [CC0 授權](nature/License.txt)，用於賽道旁的花叢與海岸的礁石。草與石頭的顏色在程式中調整。
+[nature](nature/) 使用 Kenney Nature Kit 2.1 的樹、灌木、草叢、花、睡蓮與石頭，附 [CC0 授權](nature/License.txt)，用於四張地圖的綠地、賽道旁的花叢與海岸的礁石。葉子、樹幹與石頭的顏色在程式中調整。
 
 ## 道路模組尺寸
 

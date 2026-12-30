@@ -58,7 +58,9 @@ export function buildBridge(world:T.Group){
     const outer=kerbEdge(bridge,side),top=kerbHeight(bridge)
     strip(outer,outer,-1.6,top,0x315574)
     strip(side*half,side*half,0,top,0x526d7d)
-    strip(side*half,outer,top,top,0xe9eada)
+    // The two tones of the kerbs on the ground.
+    strip(side*half,side*(half+.5),top,top,0xf9f5db)
+    strip(side*(half+.5),outer,top,top,0xd3d4c8)
     strip(side*3.2-.1,side*3.2+.1,.055,.055,0xd8e4eb)
     for(const d of [rampLength,length-rampLength]){
       const {x,z}=bridge.sample(d,edge)

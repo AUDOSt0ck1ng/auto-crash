@@ -29,7 +29,9 @@ export function buildViaduct(world:T.Group,road:Road){
     const edge=kerbEdge(road,side)
     strip(edge,edge,-1.4,kerb,0xc9c4b4)
     strip(side*half,side*half,0,kerb,0xb4afa1)
-    strip(side*half,edge,kerb,kerb,0xf1ecdc)
+    // The two tones of the kerbs on the ground.
+    strip(side*half,side*(half+.5),kerb,kerb,0xf9f5db)
+    strip(side*(half+.5),edge,kerb,kerb,0xd3d4c8)
     // The approaches are filled embankments.
     for(const [from,to] of [[0,24],[road.length-24,road.length]])strip(edge,edge,0,0,0xb4afa1,from,to,true)
   }

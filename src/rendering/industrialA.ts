@@ -4,23 +4,24 @@ import {industrialLoop as map} from '../game/industrialLoop'
 import {section} from '../game/cityRoad'
 import type {Road} from './road'
 import {shapeGround,plateauHeight} from './industrialTerrain'
-import {buildHarbor,feederBerth,paintHarbor,quayRoad,parkingEntry} from './harbor'
-import {dockAccess,factoryPlot,freightRoads,truckCourt,types} from './portApproach'
+import {buildHarbor,feederBerth,harborLines,paintHarbor,quayRoad,parkingEntry} from './harbor'
+import {approachLines,dockAccess,factoryPlot,freightRoads,truckCourt,types} from './portApproach'
 import {addYards,paintYards,yardLevel,freightY} from './industrialYards'
 import {batchClosedBridge,buildBridge} from './bascule'
 import {instanceFixtures,loadModels} from './cityKit'
 import {roadLamps} from './industrialLights'
 import {blockBatch,type Place} from './feeder'
 import {staffCar} from './freight'
+import {addGreenery,plantTree} from './greenery'
 import {coneRow,coneSize} from './cones'
 import {signBoards} from './signBoards'
 import {inStrip,sharedLamps,sharedTrees,strips} from './overlaps'
 import {fishingHarbour,harbourKerbs,pitBays,startBlock} from './sharedEdge'
-import {addPalettes,createTown,modelName,noise,southBlock,southLot} from './town'
+import {addPalettes,createTown,modelName,noise,southBlock,southLot,treeSpacing} from './town'
 import {joins,nightMarket} from '../game/nightMarket'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/building-{a,b,c,e,g,h,i,j,k,l,m,n}.glb,industrial/*.glb,roads/construction-cone.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,train/*.glb,watercraft/*.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/building-{a,b,c,e,g,h,i,j,k,l,m,n}.glb,industrial/*.glb,roads/construction-cone.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,train/*.glb,watercraft/*.glb,racing-kit/{raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
 const factoryStreet=section([65,-269],[
   [[65,-284],[65,-306],[65,-321]],
@@ -60,9 +61,6 @@ function pavement(){
   ctx.fillStyle='#d8d7be'
   for(const z of [190,203,216,229])ctx.fillRect(z,300,.4,16)
   paintHarbor(ctx)
-  ctx.strokeStyle='#efcf83'
-  ctx.lineWidth=.45
-  for(const z of [189,237,285])ctx.strokeRect(z,47,43,25)
   const roads=[...serviceRoads,...links,...Object.values(map.closed),...Object.values(map.roads)].filter(road=>road!==map.roads.bridge)
   function line(road:Road,width:number,color:string,offset=0){
     ctx.beginPath()
@@ -97,9 +95,9 @@ export async function buildIndustrialA(scene:T.Scene,mode: 'tour'|'race'='tour')
   scene.add(world)
   world.add(pavement())
   buildRaceSurface(world,[factoryStreet,freightRoads[0],dockAccess,southDrive,startDrive],links)
-  paveYardRoads(world,serviceRoads,{east:575,connections:[tankLink,tankLinkBack],main:[...Object.values(map.closed),...Object.values(map.roads)]})
+  paveYardRoads(world,serviceRoads,{east:575,lines:[...approachLines(),...harborLines()],connections:[tankLink,tankLinkBack],main:[...Object.values(map.closed),...Object.values(map.roads)]})
   const models=await loadModels(assets,modelName)
-  await addPalettes(models)
+  await Promise.all([addPalettes(models),addGreenery(models)])
   const fixtures:T.Group[]=[]
   function place(name:string,z:number,x:number,size:number,yaw=0){
     const group=new T.Group(),model=models.get(name)!.clone()
@@ -125,7 +123,7 @@ export async function buildIndustrialA(scene:T.Scene,mode: 'tour'|'race'='tour')
   place('water-tower',139.3,56,9)
   place('water-tower',384,-82,13)
   for(const [z,x] of [[224,32],[229,40],[233,29],[233,42],[292,43],[293,33],[299,41],[301,27]]){
-    place('treeLarge',z,x,4+z%3)
+    plantTree(place,z,x,4+z%3)
   }
   for(const z of [197,210,223])place('pitsGarage',z,map.station.x-14,12,Math.PI/2)
   // Three terraces of factories face the two-lane access street.
@@ -211,13 +209,15 @@ function buildSouth(world:T.Group,models:Map<string,T.Group>,place:Place){
     clear:road.width/2+5,points:Array.from({length:Math.ceil(road.length/2)+1},(_,i)=>road.sample(2*i))
   }))
   const [z0,y0,z1,y1]=southLot
+  const apart=treeSpacing()
   const tree=(z:number,y:number,size:number)=>{
     if(inStrip('ac',z)||y>437||(z>z0&&z<z1&&y>y0&&y<y1)||yardLevel(z,-y)>0)return
     if(paved.some(({clear,points})=>points.some(p=>Math.hypot(p.z-z,-p.x-y)<clear)))return
-    place('treeLarge',z,-y,size)
+    if(!apart(z,y,size))return
+    plantTree(place,z,-y,size)
   }
   // District C's ground reaches further south than this one.
-  for(const [z,y,size] of sharedTrees('ac'))if(Math.abs(y-140)<297)place('treeLarge',z,-y,size)
+  for(const [z,y,size] of sharedTrees('ac'))if(Math.abs(y-140)<297)plantTree(place,z,-y,size)
   // A thin belt closes off the rest of the southern edge.
   for(let i=0;i<70;i++)tree(-60+i*6.5+4*noise(i),401+noise(i+300)*34,3+2.2*noise(i+600))
   // Height of the paved lots, for whatever else stands on them.

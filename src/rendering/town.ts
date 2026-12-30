@@ -85,7 +85,8 @@ export function createTown({extent,put,block,boards,floors,solids,floorAt,shops=
   // A paved lane through the yard behind the shops. A drive that ends at its west end climbs a ramp over the lot's rim.
   function yardLane(z0:number,z1:number,y:number,width=8,drive=true){
     if(drive){
-      const run=2.8,rise=.43
+      // Just long enough to clear the rim, as the drive's kerbs are still turning before it.
+      const run=2,rise=.43
       block(0x38495b,z0+.2-run/2,.42-rise/2,-y,width,.1,Math.hypot(run,rise),Math.atan2(rise,run),-Math.PI/2)
     }
     block(0x38495b,(z0+z1)/2,.42,-y,z1-z0,.1,width)
@@ -108,6 +109,15 @@ type Grove=readonly [number,number,number,number,number]
 export const southTrees:Grove[]=[
   [545,250,640,325,26],[395,232,440,325,16],[500,232,547,300,18],[400,432,535,486,40],[545,410,648,486,34]
 ]
+// Remembers where trees stand and refuses a spot whose tree would grow into another.
+export function treeSpacing(){
+  const taken:(readonly [number,number,number])[]=[]
+  return (z:number,y:number,size:number)=>{
+    if(taken.some(([a,b,other])=>Math.hypot(a-z,b-y)<.52*(size+other)))return false
+    taken.push([z,y,size])
+    return true
+  }
+}
 // Each grove is a rectangle and a tree count. The caller refuses spots that are taken.
 export function scatter(groves:readonly (readonly number[])[],tree:(z:number,y:number,size:number)=>void){
   for(const [z0,y0,z1,y1,n] of groves)for(let i=0;i<n;i++)

@@ -7,6 +7,8 @@ import {area,basin,buildGround,hillHeight,inWater,lighthouse as light,onPlot,par
 import {buildCoastTown} from './coastTown'
 import {boulders,breakwater,lighthouse} from './coastline'
 import {rockField} from './rocks'
+import {addGreenery,plantTree} from './greenery'
+import type {Place} from './feeder'
 import {buildEastTown} from './eastTown'
 import {blockBatch} from './feeder'
 import {lampsAlong} from './industrialLights'
@@ -16,11 +18,11 @@ import {inStrip,sharedLamps,sharedTrees} from './overlaps'
 import {ferryStop,picnics,seaBoats} from './sharedEdge'
 import {quayKerb} from './portApproach'
 import {signBoards} from './signBoards'
-import {addPalettes,createTown,modelName,noise,scatter} from './town'
+import {addPalettes,createTown,modelName,noise,scatter,treeSpacing} from './town'
 import {buildViaduct} from './viaduct'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,suburban/*.glb,industrial/{building-{d,g,m},shipping-container-*}.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern,pitsGarage}.glb,shop/freezer.glb,watercraft/{boat-fishing-small,boat-tug-*}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,suburban/*.glb,industrial/{building-{d,g,m},shipping-container-*}.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,roads/construction-cone.glb,racing-kit/{raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern,pitsGarage}.glb,shop/freezer.glb,watercraft/{boat-fishing-small,boat-tug-*}.glb}',{eager:true,import:'default',query:'?url'})
 
 const {roads,closed}=map
 const decks:readonly Road[]=bridges
@@ -54,7 +56,7 @@ export async function buildCoast(scene:T.Scene,mode:'tour'|'race'='tour'){
   paintDecals(world)
   for(const bridge of bridges)buildViaduct(world,bridge)
   const models=await loadModels(assets,modelName),rocks=await rockField()
-  await addPalettes(models)
+  await Promise.all([addPalettes(models),addGreenery(models)])
   const fixtures:T.Group[]=[]
   function sized(name:string,z:number,y:number,size:number,yaw=0,height=hillHeight(z,y)){
     const group=new T.Group(),model=models.get(name)!.clone(),bounds=new T.Box3().setFromObject(model)
@@ -137,16 +139,18 @@ export async function buildCoast(scene:T.Scene,mode:'tour'|'race'='tour'){
     block(0xf6f4df,z,light.top+1.1,-y,2.7,.18,.18,0,Math.PI/2-turn)
   }
 
+  const apart=treeSpacing(),place:Place=(name,z,x,size,yaw)=>sized(name,z,-x,size,yaw)
+  // What district C also shows of this edge comes first.
+  for(const [z,y,size] of sharedTrees('bc'))if(apart(z,y,size))plantTree(place,z,-y,size)
+  apart(1220,-40,1) // A street lamp stands here.
   const tree=(z:number,y:number,size:number)=>{
-    if(inStrip('bc',z)||z<area.left+2||z>940&&z<974&&y>105&&y<260||floors.some(([a,b,c,d])=>z>a-2&&z<c+2&&y>b-2&&y<d+2)||inWater(z,y)||inWater(z+5,y)||onPlot(z,y)||!parkClear(z,y,2.6)||Math.hypot(z-light.z,y-light.y)<14||path.points.some(([a,b])=>Math.hypot(a-z,-b-y)<3)||!offRoad(z,y,2.5)||z>1476&&y>80&&y<245)return
-    sized('treeLarge',z,y,size)
+    if(inStrip('bc',z)||z<area.left+2||z>940&&z<974&&y>105&&y<260||floors.some(([a,b,c,d])=>z>a-2&&z<c+2&&y>b-2&&y<d+2)||inWater(z,y)||inWater(z+5,y)||onPlot(z,y)||!parkClear(z,y,2.6)||Math.hypot(z-light.z,y-light.y)<14||path.points.some(([a,b])=>Math.hypot(a-z,-b-y)<3)||!offRoad(z,y,2.5)||z>1476&&y>80&&y<245||!apart(z,y,size))return
+    plantTree(place,z,-y,size)
   }
   // The ridge is wooded. Plots and the beach stay clear for the buildings to come.
   scatter([[1225,125,1475,300,330],[1458,-126,1524,-70,14],[1114,142,1208,176,34],[1114,178,1138,230,12],[1150,214,1208,231,16],
     [1100,-58,1255,-16,30],[1395,-62,1450,-20,16],[1212,24,1236,130,12],[1080,302,1230,320,24],
     [1090,350,1130,400,16],[1140,350,1250,366,10],[1180,30,1232,120,16],[1362,60,1380,120,5],[1455,40,1480,80,6],[1248,-24,1312,10,12],[1346,-24,1392,8,10],[1210,-40,1232,-4,5],[1090,436,1152,474,12],[1088,384,1168,430,12]],tree)
-  // What district C also shows of this edge.
-  for(const [z,y,size] of sharedTrees('bc'))sized('treeLarge',z,y,size)
   for(const [z,y,name] of picnics)if(z>area.left)put(name,z,y,9,0)
   ferryStop(block,boards)
   seaBoats((name,z,x,size,yaw)=>sized(name,z,-x,size,yaw))

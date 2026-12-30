@@ -9,21 +9,22 @@ import {staffCar,townTruck} from './freight'
 import {decalSheet,finishLine,forkPatch,jumpArrows,paveRoads,paveYardRoads} from './industrialSurface'
 import {lampsAlong} from './industrialLights'
 import {plateauHeight} from './industrialTerrain'
-import {area,buildGround,inWater,shore} from './nightMarketGround'
+import {area,buildGround,inWater,parkingLines,shore} from './nightMarketGround'
 import {yardHeight,yardLevel} from './industrialYards'
 import {coneRow,coneSize} from './cones'
-import {inStrip,sharedLamps,sharedTrees} from './overlaps'
+import {inStrip,onParkPath,sharedLamps,sharedTrees} from './overlaps'
 import {buildBuoys,ferryStop,fishingBoat,fishingHarbour,picnics,pitBays,seaBoats,startBlock} from './sharedEdge'
-import {buildApproach,dockAccess,factoryPlot,freightRoads,quayKerb,truckCourt} from './portApproach'
+import {approachLines,buildApproach,dockAccess,factoryPlot,freightRoads,quayKerb,truckCourt} from './portApproach'
 import {boulders,breakwater,lighthouse} from './coastline'
 import {rockField} from './rocks'
+import {addGreenery,plantTree} from './greenery'
 import {buildViaduct} from './viaduct'
 import {buildEastTown,eastTrees} from './eastTown'
 import {signBoards} from './signBoards'
-import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees} from './town'
+import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees,treeSpacing} from './town'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,watercraft/{ship-cargo-a,ship-ocean-liner-small,buoy,boat-fishing-small,boat-tug-*,boat-tow-b}.glb,shop/{clothing-rack,display-*,freezer,gacha-machine,shelf-boxes}.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,watercraft/{ship-cargo-a,ship-ocean-liner-small,buoy,boat-fishing-small,boat-tug-*,boat-tow-b}.glb,shop/{clothing-rack,display-*,freezer,gacha-machine,shelf-boxes}.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
 const navy=0x243d54,steel=0x435869,white=0xf6f4df,yellow=0xffac18,red=0xc74432
 const {roads,closed}=map
@@ -52,10 +53,10 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     roads:allRoads.filter(road=>!bridges.some(bridge=>bridge===road)),
     service:road=>road===roads.pit||road===closed.serviceA,wide:road=>road===closed.serviceA||road===closed.bridgeA||road===closed.fromA
   })
-  paveYardRoads(world,[freightRoads[0],dockAccess,truckCourt],{west:area.left})
+  paveYardRoads(world,[freightRoads[0],dockAccess,truckCourt],{west:area.left,lines:[...approachLines(),...parkingLines]})
   paintDecals(world)
   const models=await loadModels(assets,modelName),rocks=await rockField()
-  await addPalettes(models)
+  await Promise.all([addPalettes(models),addGreenery(models)])
   const windows=lightWindows(models)
   const fixtures:T.Group[]=[],solids:T.Box3[]=[]
   const floors:[number,number,number,number,number][]=[]
@@ -265,7 +266,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   }
   pools.push([-isle.y-5,isle.z,15,ground],[-isle.y+9,isle.z,10,ground])
   for(const [dz,dy,size] of [[-11,-5,3],[10,-7,3.4],[-9,8,2.6],[12,5,2.8],[1,-13,3]])
-    sized('treeLarge',isle.z+dz,isle.y+dy,size).position.y=ground
+    plantTree(place,isle.z+dz,-isle.y-dy,size,false).position.y=ground
   const shoreEnd=258,isleEnd=202,planks=28
   for(let i=0;i<planks;i++){
     const t=(i+.5)/planks,y=shoreEnd+(isleEnd-shoreEnd)*t,up=1+4.4*Math.sin(Math.PI*t)
@@ -311,9 +312,11 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   }
 
   // Trees fill what is left of the grass.
+  const apart=treeSpacing()
+  for(const strip of ['ac','bc'] as const)for(const [z,y,size] of sharedTrees(strip))if(apart(z,y,size))plantTree(place,z,-y,size)
   const tree=(z:number,y:number,size:number)=>{
-    if(inStrip('ac',z)||inStrip('bc',z)||picnics.some(([a,b])=>Math.hypot(a-z,b-y)<4.5)||(z>940&&z<974&&y>105&&y<260)||inWater(z,y)||!offRoad(z,y,2.5)||floorAt(z,y)>plateauHeight(z,-y)+.01)return
-    sized('treeLarge',z,y,size)
+    if(inStrip('ac',z)||inStrip('bc',z)||onParkPath(z,y)||picnics.some(([a,b])=>Math.hypot(a-z,b-y)<4.5)||(z>940&&z<974&&y>105&&y<260)||inWater(z,y)||!offRoad(z,y,2.5)||floorAt(z,y)>plateauHeight(z,-y)+.01||!apart(z,y,size))return
+    plantTree(place,z,-y,size)
   }
   for(let i=0;i<52;i++)tree(698+noise(i)*232,261+noise(i+500)*22,2.4+1.4*noise(i+900))
   for(const [z,y,name] of picnics)put(name,z,y,9)
@@ -322,7 +325,6 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     [850,290,940,312,8],[545,-165,640,-84,26],[395,-165,540,-115,30],[850,290,940,325,8]],tree)
   scatter(southTrees,tree)
   scatter(eastTrees,tree)
-  for(const strip of ['ac','bc'] as const)for(const [z,y,size] of sharedTrees(strip))sized('treeLarge',z,y,size)
   buildBuoys(place)
   // Cones close the links that this lap leaves out.
   // Each row stands just clear of the race road.

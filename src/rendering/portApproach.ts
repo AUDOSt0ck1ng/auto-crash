@@ -1,6 +1,8 @@
 import {section} from '../game/cityRoad'
 import {boxTruck,containerTruck} from './freight'
 import {stackContainers,type blockBatch,type Place} from './feeder'
+import {plantTree} from './greenery'
+import {frame,type Line} from './industrialSurface'
 import {approachYards,yardHeight,yardLevel,dockLane,dockWidth,freightY} from './industrialYards'
 
 // District A's side of the A–C bridge. District C shows the same yards, so both build them here.
@@ -35,11 +37,6 @@ function paintTruckParking(c:CanvasRenderingContext2D){
   c.beginPath()
   c.roundRect(470,111,103,23,2)
   c.fill()
-  c.strokeStyle='#f7ebc6'
-  c.lineWidth=.35
-  for(const {y,centres} of truckRows){
-    for(const z of centres)c.strokeRect(z-10,y-3,20,6)
-  }
   c.fillStyle='#315e87'
   c.fillRect(477,112,7,7)
   c.fillStyle='white'
@@ -62,17 +59,16 @@ export function paintApproach(c:CanvasRenderingContext2D){
   c.fillRect(467,9,108,132)
   c.fillStyle='#697981'
   c.fillRect(392,66,43,47)
-  c.strokeStyle='#efdb99'
-  c.strokeRect(393,67,41,45)
-  c.fillStyle='#fece54'
-  c.font='bold 6px sans-serif'
-  c.fillText('FUEL  03',393,64)
   paintTruckParking(c)
   c.restore()
 }
 
-// Lines between the loading bays, painted on the court.
-export const bayLines=bays.flatMap(y=>[y-5,y+5].map((edge):[number,number,number,number]=>[523,540,-edge,.4]))
+// Lines between the loading bays, round the truck stalls and round the fuel depot.
+export const approachLines=():Line[]=>[
+  ...bays.flatMap(y=>[y-5,y+5].map((edge):Line=>[523,edge,540,edge,.4,0xf2cd70])),
+  ...truckRows.flatMap(({y,centres})=>centres.flatMap(z=>frame(z-10,y-3,20,6,.3,0xf7ebc6))),
+  ...frame(393,67,41,45,.5,0xefdb99)
+]
 
 // One plot of the factory row north of the main road.
 export const types='adgjmps'
@@ -81,7 +77,7 @@ export function factoryPlot(place:Place,side:number,i:number){
   place('building-'+types[(i*3+side+1)%7],z,side*row,32,side*Math.PI/2)
   if(i%3===0)place('chimney-large',z+8,side*(row+(side<0?19:23)),5)
   // Trees stand in front of the gap to the next plot, not of the factory's door.
-  for(let j=0;j<3;j++)place('treeLarge',z+13+j*6,side*(row-21),4+j%3)
+  for(let j=0;j<3;j++)plantTree(place,z+13+j*6,side*(row-21),4+j%3,false)
 }
 
 // Black and yellow kerb blocks along a quay. They sit on the yard where one meets the water.
@@ -135,7 +131,7 @@ export function buildApproach(block:Block,place:Place){
     place('lightPostModern',z,-134,3,Math.PI/2)
   }
   for(const [z,x,h] of [[385,-56,4],[396,-54,5],[411,-56,4],[421,-52,5],[440,-55,4],[448,-62,6],[451,-52,4]]){
-    place('treeLarge',z,x,h)
+    plantTree(place,z,x,h,false)
   }
   for(let i=0;i<13;i++){
     const angle=(i-6)*.11

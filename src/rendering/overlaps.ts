@@ -1,4 +1,5 @@
 import type {Lamp} from './industrialLights'
+import {treeSpacing} from './town'
 
 // Districts A and C both show the strip up to z 575, and districts B and C the one from z 900.
 // What stands loose there is listed once, so that both maps show the same. Each map's own rows stop at the strip.
@@ -57,4 +58,11 @@ const trees:readonly (readonly [number,number,number])[]=[
 ]
 export const sharedLamps=(strip:Strip):Lamp[]=>
   lamps.filter(([z])=>inStrip(strip,z)).map(([z,x,yaw,height])=>({z,x,yaw,height}))
-export const sharedTrees=(strip:Strip)=>trees.filter(([z])=>inStrip(strip,z))
+// The winding path of the harbour park, painted in sharedEdge.ts. Trees keep off it.
+export function onParkPath(z:number,y:number){
+  if(z<698||z>932)return false
+  const end=Math.max(720,Math.ceil(z/30)*30),t=Math.min(1,Math.max(0,1-(end-z)/30))
+  return Math.abs(y-271-(end%60?-12:12)*t*(1-t))<2.8
+}
+const spaced=treeSpacing(),standing=trees.filter(([z,y,size])=>!onParkPath(z,y)&&lamps.every(([a,x])=>Math.hypot(a-z,x+y)>3.2)&&spaced(z,y,size))
+export const sharedTrees=(strip:Strip)=>standing.filter(([z])=>inStrip(strip,z))

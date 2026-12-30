@@ -116,8 +116,9 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
   solids.push(new T.Box3(new T.Vector3(-51,0,1324.5),new T.Vector3(-38,8,1335.5)))
   const banyan=frame(1330,70,south)
   banyan.at(0x9b8f80,0,0,.4,6,.7,6)
-  banyan.at(0x7a5a3c,0,0,2.4,1.5,4.6,1.5)
-  for(const [a,o,up,s] of [[0,0,6.4,6.6],[-2.6,1,5.6,4.4],[2.5,-1,5.9,4.6],[.6,2.4,5.4,4]])banyan.at([0x4f8f4c,0x5d9a55,0x477f46][Math.round(up)%3],a,o,up,s,s*.55,s)
+  const crown=place('tree_oak',1330,-70,9)
+  crown.position.y=1.1
+  crown.scale.y*=.62 // Banyans grow wide rather than tall.
   for(const [z,y] of [[1322,62],[1338,64],[1323,74],[1337,76]]){
     block(plank,z,1.25,-y,1.7,.14,1.7)
     block(timber,z,.8,-y,.3,.8,.3)
@@ -278,8 +279,7 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
   }
   for(let i=0;i<16;i++){
     const turn=noise(i+50)*6.28,r=.35+.45*noise(i+70),z=pond.z+4+pond.long*.8*r*Math.cos(turn),y=pond.y+pond.deep*r*Math.sin(turn)
-    block(0x4f8f4c,z,.08,-y,1.3,.08,1.3,0,turn)
-    if(i%3===0)block(0xe89ab8,z,.28,-y,.5,.35,.5,0,turn)
+    place(i%3?'lily_small':'lily_large',z,-y,i%3?1.3:1.8,turn).position.y=.06
   }
   // Benches, lamps and flower beds follow the paths.
   for(const [n,path] of parkPaths.entries())for(let i=6;i<path.length-4;i+=n?9:8){
@@ -296,8 +296,8 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
       glow.block(0xffe1a0,z,3.7,-y,.55,.55,.55)
     }else{
       block(0x9b8f80,z,.2,-y,5,.4,2,0,yaw)
-      for(let k=0;k<10;k++)block([0xd8402f,0xf0c04a,0xe89ab8,0x8f6bb5,white][Math.floor(noise(i+k*3)*5)],
-        z+(k%5-2)*.9*Math.cos(yaw),.6,-y+(k%5-2)*.9*Math.sin(yaw)+(k<5?-.4:.4),.5,.5,.5)
+      for(let k=0;k<10;k++)place('flower_'+['red','yellow','purple'][Math.floor(noise(i+k*3)*3)]+'A',
+        z+(k%5-2)*.9*Math.cos(yaw),-y+(k%5-2)*.9*Math.sin(yaw)+(k<5?-.4:.4),.7,k).position.y=.4
     }
   }
   // Signs where the path leaves the freight road and where it enters the village yard.

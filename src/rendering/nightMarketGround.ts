@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {nightMarket} from '../game/nightMarket'
+import type {Line} from './industrialSurface'
 import {shapeGround} from './industrialTerrain'
 import {addYards,approachYards,paintYards} from './industrialYards'
 import {paintEastTown} from './eastTown'
@@ -141,30 +142,19 @@ function paint(c:CanvasRenderingContext2D){
   c.fillStyle='#42a3ad'
   for(let i=0;i<620;i++)c.fillRect(area.left+i*53.7%width,area.top+i*29.3%420,2+i%7,.48)
   c.restore()
-  // Car park with scooter stalls on the west quay.
+  // Car park on the west quay.
   c.fillStyle='#647582'
   c.beginPath()
   c.roundRect(588,92,122,40,2)
   c.fill()
-  c.strokeStyle='#f7ebc6'
-  c.lineWidth=.32
-  for(let i=0;i<=20;i++){
-    c.beginPath()
-    c.moveTo(594+i*5,94)
-    c.lineTo(594+i*5,103)
-    c.stroke()
-  }
-  for(let i=0;i<=20;i++){
-    c.beginPath()
-    c.moveTo(594+i*5,121)
-    c.lineTo(594+i*5,130)
-    c.stroke()
-  }
   c.fillStyle='#f7ebc6'
   c.font='bold 6px sans-serif'
   c.textAlign='center'
   c.fillText('P',702,116)
 }
+
+// Its two rows of bays.
+export const parkingLines=[94,121].flatMap(y=>Array.from({length:21},(_,i):Line=>[594+i*5,y,594+i*5,y+9,.3,0xf7ebc6]))
 
 export function buildGround(){
   const canvas=document.createElement('canvas')

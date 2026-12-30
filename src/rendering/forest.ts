@@ -5,6 +5,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {mesh,box,white} from './primitives.ts'
 import {carShell} from './carShell'
 import {buildPitProps} from './pitProps.ts'
+import {pines,repaint} from './greenery.ts'
 import {buildPlants} from './plants.ts'
 import {buildRaceOffice,controlGuard,garages,officeBack,officeEnd,officeFront} from './raceOffice.ts'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -35,12 +36,14 @@ export async function buildForest(scene:T.Scene,world:T.Group,track:Track){
 }
 
 // Only these models are bundled. The complete catalogue is available in kit.html.
-const sources=import.meta.glob<string>('../../assets/art/racing-kit/{treeLarge,grandStandCovered,tent,flagCheckers,lightPostModern}.glb',
+const sources=import.meta.glob<string>('../../assets/art/{racing-kit/{grandStandCovered,tent,flagCheckers,lightPostModern},nature/tree_{pine*,default,oak}}.glb',
   {eager:true,query:'?url',import:'default'})
+const forestTrees=[...pines,'tree_default','tree_oak']
 type Placement=[distance:number,offset:number,size:number,turn?:number]
 const loader=new GLTFLoader()
 async function place(sample:Track["sample"],scene:T.Scene,name:string,axis:'x'|'y'|'z',points:Placement[]){
-  const model=(await loader.loadAsync(sources['../../assets/art/racing-kit/'+name+'.glb'])).scene
+  const model=(await loader.loadAsync(sources['../../assets/art/'+(name.startsWith('tree_')?'nature/':'racing-kit/')+name+'.glb'])).scene
+  if(name.startsWith('tree_'))repaint(model)
   const bounds=new T.Box3().setFromObject(model,true),base=bounds.getCenter(new T.Vector3())
   base.y=bounds.min.y
   const unit=bounds.getSize(new T.Vector3())[axis]
@@ -296,12 +299,14 @@ async function decorateForest(scene:T.Scene,world:T.Group,rng:()=>number,pit:Pit
   const tents:Placement[]=[]
   for(let i=0;i<3;i++)tents.push([78+i*8,22,6])
   const jobs:[string,'x'|'y'|'z',Placement[]][]=[
-    ['treeLarge','y',trees],['tent','x',tents],
+    // Mostly pines, with a broadleaved tree here and there.
+    ...forestTrees.map((name,k):[string,'y',Placement[]]=>[name,'y',trees.filter((_,i)=>(i*5+Math.floor(i/6))%forestTrees.length===k)]),
+    ['tent','x',tents],
     ['flagCheckers','y',flags],['lightPostModern','y',lights]
   ]
   await Promise.all(jobs.map(([name,axis,points])=>place(sample,scene,name,axis,points).catch(error=>{
     console.warn('Forest prop unavailable',name,error)
-    if(name==='treeLarge')for(const [d,x,h] of points)block(d,x,h*.4,1.6,h*.8,1.6,0x288764)
+    if(name.startsWith('tree_'))for(const [d,x,h] of points)block(d,x,h*.4,1.6,h*.8,1.6,0x288764)
   })))
   // The wall between the track and the pit lane carries a fence too. The garage doors stay open for the cars.
   catchFence(track,scene,world,{from:inlet+2.5,to:outlet-2.5})
