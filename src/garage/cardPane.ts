@@ -35,7 +35,9 @@ export function cardCover(found:Found,picture?:string){
     cover.append(image)
   }else if(found.type==='caster'){
     cover.classList.add('speaks')
-    cover.append(make('i','',[...found.card.name][0]),make('span','',found.card.gags[0]?'「'+found.card.gags[0]+'」':found.card.persona||'還沒有台詞'))
+    const line=found.card.gags[0]
+    // Many lines come with their own quotation marks.
+    cover.append(make('i','',[...found.card.name][0]),make('span','',line?line.includes('「')?line:'「'+line+'」':found.card.persona||'還沒有台詞'))
   }else cover.append(make('i','',cardTypes[found.type][0]))
   return cover
 }
