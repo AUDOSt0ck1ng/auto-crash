@@ -1,8 +1,12 @@
 import * as T from 'three'
 import {random} from '../game/race'
 import {buildRoad,roadSegments,type Pit} from './road.ts'
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {mesh,box,white} from './primitives.ts'
 import {carShell} from './carShell'
+import {buildPitProps} from './pitProps.ts'
+import {buildPlants} from './plants.ts'
+import {buildRaceOffice,controlGuard,garages,officeBack,officeEnd,officeFront} from './raceOffice.ts'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type {currentTrack} from '../game/track'
 
@@ -55,6 +59,85 @@ async function place(sample:Track["sample"],scene:T.Scene,name:string,axis:'x'|'
   })
   scene.add(group)
 }
+// Three equal grandstands: one round the middle of each bend, one on the straight facing the pits.
+const standFront=12.4,standSize=9,standSections=9
+function standPlaces({straight,half,radius}:Track){
+  // On a bend a section takes less of the track centre than its own front.
+  const bent=standSize*radius/(radius+standFront)
+  return [{middle:(straight+half)/2,step:bent},{middle:half+straight/2,step:standSize},{middle:half+(straight+half)/2,step:bent}]
+    .map(({middle,step})=>({from:middle-standSections*step/2,to:middle+standSections*step/2,step}))
+}
+// Each section is the straight model, bent along the track so that neighbours meet exactly.
+async function grandstands(track:Track,scene:T.Scene){
+  const model=(await loader.loadAsync(sources['../../assets/art/racing-kit/grandStandCovered.glb'])).scene
+  const {min,max}=new T.Box3().setFromObject(model,true)
+  const unit=standSize/(max.x-min.x),v=new T.Vector3()
+  const sections=standPlaces(track).flatMap(({from,step})=>Array.from({length:standSections},(_,i)=>({start:from+i*step,step})))
+  model.traverse(m=>{
+    if(!(m instanceof T.Mesh))return
+    const source=m.geometry as T.BufferGeometry
+    const parts=sections.map(({start,step})=>{
+      const g=source.index?source.toNonIndexed():source.clone(),positions=g.attributes.position
+      for(let j=0;j<positions.count;j++){
+        v.fromBufferAttribute(positions,j).applyMatrix4(m.matrixWorld)
+        const p=track.sample(start+(v.x-min.x)/(max.x-min.x)*step,standFront+(max.z-v.z)*unit)
+        positions.setXYZ(j,p.x,(v.y-min.y)*unit-.045,p.z)
+      }
+      g.computeVertexNormals()
+      return g
+    })
+    scene.add(new T.Mesh(mergeGeometries(parts),m.material as T.Material))
+  })
+}
+// Catch fencing keeps wreckage out of the seats, the pits and race control: posts and cables, with wire mesh between them.
+function catchFence(track:Track,scene:T.Scene,world:T.Group,pitWall:{from:number,to:number}){
+  const foot=.3,top=4.4,overhang=.8,steel=0x8d9aa8
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=64
+  const ctx=canvas.getContext('2d')!
+  ctx.strokeStyle='#dfe7ee'
+  ctx.lineWidth=5
+  ctx.strokeRect(0,0,64,64)
+  const map=new T.CanvasTexture(canvas)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=8
+  const positions:number[]=[],uv:number[]=[],indices:number[]=[]
+  const up=new T.Vector3(0,1,0)
+  function bar(a:T.Vector3,b:T.Vector3,thick:number){
+    const along=b.clone().sub(a),length=along.length()
+    const m=mesh(world,new T.CylinderGeometry(thick,thick,length,5,1),steel,0,0,0)
+    m.position.copy(a).add(b).multiplyScalar(.5)
+    m.quaternion.setFromUnitVectors(up,along.normalize())
+  }
+  const wire=.5,spans=[...standPlaces(track).map(({from,to})=>({from,to,line:11.75,count:standSections*2})),{...controlGuard,line:-12,count:6},{...pitWall,line:9.5,count:14}]
+  for(const {from,to,line,count} of spans){
+    const at=(i:number,y:number,lean=0)=>{
+      const p=track.sample(from+(to-from)*i/count,line-Math.sign(line)*lean)
+      return new T.Vector3(p.x,y,p.z)
+    }
+    for(let i=0;i<=count;i++){
+      bar(at(i,0),at(i,top),.07)
+      // The top leans over the track, so nothing climbs across.
+      bar(at(i,top),at(i,top+.6,overhang),.06)
+      if(i===count)break
+      for(const y of [foot,(foot+top)/2,top])bar(at(i,y),at(i+1,y),.025)
+      bar(at(i,top+.6,overhang),at(i+1,top+.6,overhang),.025)
+      const n=positions.length/3,wide=standSize/2/wire
+      const rows:[number,number,number][]=[[foot,0,0],[top,0,(top-foot)/wire],[top+.6,overhang,(top-foot+1)/wire]]
+      for(const [y,lean,v] of rows)for(const s of [0,1]){
+        positions.push(...at(i+s,y,lean).toArray())
+        uv.push((i+s)*wide,v)
+      }
+      indices.push(n,n+1,n+3,n,n+3,n+2,n+2,n+3,n+5,n+2,n+5,n+4)
+    }
+  }
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geometry.setIndex(indices)
+  scene.add(new T.Mesh(geometry,new T.MeshBasicMaterial({map,transparent:true,opacity:.75,side:T.DoubleSide,depthWrite:false})))
+}
 function sign(text:string,color:string){
   const canvas=document.createElement('canvas')
   canvas.width=text.length===1?224:1024
@@ -86,28 +169,21 @@ async function decorateForest(scene:T.Scene,world:T.Group,rng:()=>number,pit:Pit
     world.add(m)
     return m
   }
+  const seating=standPlaces(track)
   const trees:Placement[]=[],lights:Placement[]=[],flags:Placement[]=[]
   for(let i=0;i<80;i++){
     const d=i*length/80
     const x=(d<132?33:24)+rng()*11
     for(let j=0;j<3;j++){
       const tree:Placement=[d+rng()*5,x+rng()*5,5+rng()*5,rng()*6]
+      // Trees along the pits stand behind the race office.
+      if(tree[0]<officeEnd)tree[1]+=officeBack-33
       trees.push(tree)
-    }
-    const inner=d<half-10 || d>half+80
-    for(const side of inner?[-1,1]:[1]){
-      if(side===1 && d<132)continue
-      const p=sample(d,side*(11.5+rng()*2))
-      const rock=i%5===0
-      const shrub=new T.Mesh(new T.IcosahedronGeometry(1),new T.MeshLambertMaterial({color:rock?0x879991:i%2?0x70ad47:0x409958}))
-      shrub.scale.set(1.2,.6+rng(),1.6)
-      shrub.position.set(p.x,.1,p.z)
-      world.add(shrub)
     }
   }
   for(const start of [0,half]){
     if(start===0){
-      for(const d of [36,65,94])lights.push([d,30.5,8,-Math.PI/2])
+      lights.push([94,30.5,8,-Math.PI/2])
     }else{
       for(let i=0;i<5;i++)lights.push([start+7+27*i,11,7,-Math.PI/2])
     }
@@ -150,6 +226,43 @@ async function decorateForest(scene:T.Scene,world:T.Group,rng:()=>number,pit:Pit
   ribbon(start,end,inner,outer,.05,0x59637a)
   ribbon(start+3,end-3,d=>outer(d)-.16,outer,.06,cream)
   ribbon(start+12,end-12,inner,d=>inner(d)+.16,.06,cream)
+  // Where the lanes part and meet: a dashed line across the opening, then a hatched wedge up to the barrier.
+  const trackEdge=7.5,line=.16
+  function hatch(d:number,slant:number){
+    const geometry=new T.PlaneGeometry(1,1),positions=geometry.attributes.position,thick=.45
+    // The far corners follow the wedge's edge, so each stripe ends on the line.
+    for(const [i,along] of [0,thick].entries()){
+      const far=d+along+slant
+      positions.setXYZ(2*i,trackEdge,.055,d+along-straight/2)
+      positions.setXYZ(2*i+1,inner(far),.055,far-straight/2)
+    }
+    geometry.computeVertexNormals()
+    world.add(new T.Mesh(geometry,new T.MeshLambertMaterial({color:cream})))
+  }
+  for(const [mouth,way,nose] of [[start,1,inlet],[end,-1,outlet]]){
+    const tip=mouth+way*12,from=Math.min(tip,nose),to=Math.max(tip,nose)
+    ribbon(from,to,()=>trackEdge,inner,.05,0x59637a)
+    ribbon(from,to,()=>trackEdge-line,()=>trackEdge,.06,cream)
+    for(let i=0;i<4;i++){
+      const a=mouth+way*(1.5+i*2.7),b=a+way*1.5
+      ribbon(Math.min(a,b),Math.max(a,b),()=>trackEdge-line,()=>trackEdge,.06,cream)
+    }
+    for(let i=0;i<6;i++)hatch(mouth+way*(16+i*1.5)-(way<0?.45:0),way*1.1)
+  }
+  // The outer barrier carries on round the pit lane's mouths, between the cars and the buildings.
+  for(const [from,to] of [[start,inlet-3.5],[outlet+1,end]]){
+    const count=Math.round((to-from)/2),step=(to-from)/count
+    for(let i=0;i<count;i++){
+      const d=from+i*step,x=outer(d)+2,drift=outer(d+step)+2-x
+      block(d+step/2,x+drift/2,.45,.5,1,Math.hypot(step,drift)+.12,i%10<5?0x294569:0x557394,Math.atan2(drift,step))
+      if(i%6===0)block(d,x,.7,.55,1.4,.55,0xfffbea)
+    }
+  }
+  // A tyre wall takes the first hit in front of race control.
+  for(let d=controlGuard.from,i=0;d<=controlGuard.to;d+=1.1,i++){
+    const p=sample(d,-10.4)
+    mesh(world,new T.CylinderGeometry(.55,.55,1.22,10),i%4<2?red:cream,p.x,.6,p.z)
+  }
   for(const d of [inlet+1,outlet-1]){
     block(d,9.45,.54,.83,1.04,2,red)
     block(d,9.45,.65,.86,.23,2.03,cream)
@@ -161,28 +274,14 @@ async function decorateForest(scene:T.Scene,world:T.Group,rng:()=>number,pit:Pit
   // The garage apron sits flush with the pit lane.
   const mid=(inlet+outlet)/2
   block(mid,22.75,0,13.5,.1,outlet-inlet,0x778697)
-  function bay(d:number,x:number,y:number,w:number,h:number,l:number,color:number,turn=0){return block(d,x+5,y+.055,w,h,l,color,turn)}
-  const bayCount=3,steel=0x778697,white=0xfffbea
+  block(20,28.7,-.01,21,.1,24,0xa9b3bd)
   const serviceCar=carShell('#294569','standard')
-  for(let i=0;i<bayCount;i++){
-    const d=40+i*13
-    bay(d,20,4.2,8,.36,11.8,navy).rotation.z=-.08
-    bay(d,20,4.42,8,.12,11.8,steel).rotation.z=-.08
-    bay(d,16,4.22,.22,.65,11.8,white)
-    bay(d,23.6,1.82,.18,3.75,11.5,navy)
-    bay(d,23.45,2.4,.16,.42,11.5,white)
-    for(const side of [-1,1]){
-      bay(d+side*5.5,16.4,2.13,.28,4.3,.28,navy)
-      bay(d+side*5.5,16.4,.65,.4,1.3,.4,steel)
-      bay(d+side*2.5,17,.005,9,.012,.1,cream)
-    }
-    bay(d+3.8,21,.75,1.1,1.5,2.2,steel)
-    for(let j=0;j<3;j++)bay(d+3.8,20.42,.5+j*.35,.08,.08,1.8,navy)
-    const car=serviceCar.clone()
-    car.position.set(21.7,.075,d-straight/2)
-    car.rotation.y=-Math.PI/2-.34
+  // A car noses out of one door of each garage but the first, which keeps the tyres.
+  for(const middle of garages.slice(1)){
+    const d=middle+2,car=serviceCar.clone()
+    car.position.set(officeFront-.2,.075,d-straight/2)
+    car.rotation.y=-Math.PI/2
     scene.add(car)
-    bay(d,16.7,.012,2.25,.014,3.65,0x394355,car.rotation.y)
     for(const s of [-1,1])for(const axle of [-1.03,1.03]){
       for(const [x,r,w,color] of [[1,.55,.46,0x182035],[1.24,.32,.055,cream],[1.28,.17,.045,navy]]){
         const wheel=new T.Mesh(new T.CylinderGeometry(r,r,w,16),new T.MeshLambertMaterial({color}))
@@ -193,20 +292,26 @@ async function decorateForest(scene:T.Scene,world:T.Group,rng:()=>number,pit:Pit
       }
     }
   }
-  const stands:Placement[]=[],tents:Placement[]=[]
-  for(let i=0;i<6;i++){
-    if(i<3)stands.push([148+i*9.4,17,9,-Math.PI/2])
-    stands.push([half+38+i*9.4,17,9,-Math.PI/2])
-  }
+  await buildRaceOffice(scene,world,straight).catch(error=>console.warn('Pit buildings unavailable',error))
+  const tents:Placement[]=[]
   for(let i=0;i<3;i++)tents.push([78+i*8,22,6])
   const jobs:[string,'x'|'y'|'z',Placement[]][]=[
-    ['treeLarge','y',trees],['grandStandCovered','x',stands],['tent','x',tents],
+    ['treeLarge','y',trees],['tent','x',tents],
     ['flagCheckers','y',flags],['lightPostModern','y',lights]
   ]
   await Promise.all(jobs.map(([name,axis,points])=>place(sample,scene,name,axis,points).catch(error=>{
     console.warn('Forest prop unavailable',name,error)
     if(name==='treeLarge')for(const [d,x,h] of points)block(d,x,h*.4,1.6,h*.8,1.6,0x288764)
   })))
+  // The wall between the track and the pit lane carries a fence too. The garage doors stay open for the cars.
+  catchFence(track,scene,world,{from:inlet+2.5,to:outlet-2.5})
+  // Beds keep clear of the grandstands, the pits and race control.
+  await buildPlants(scene,track,(d,side)=>side===1
+    ? d>straight+4 && !seating.some(({from,to})=>d>from-4 && d<to+4)
+    : d>controlGuard.to+4 && d<length+controlGuard.from-4
+  ).catch(error=>console.warn('Plants unavailable',error))
+  await grandstands(track,scene).catch(error=>console.warn('Grandstands unavailable',error))
+  await buildPitProps(scene,straight,garages).catch(error=>console.warn('Pit props unavailable',error))
   const brand=sign('AUTO CRASH','#e4ff62')
   for(const d of [81,half+16,half+112]){
     block(d,10.1,1.94,.2,1.5,12,navy)
