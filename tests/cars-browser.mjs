@@ -65,10 +65,10 @@ try{
   assert.ok(pictures.length<25)
   assert.ok(new Set(pictures).size>=Math.min(pictures.length,modelIds.length))
   assert.match(await page.locator('.carTile',{hasText:'失落的車'}).textContent(),/缺少造型/)
-  await page.click('[data-model=duck]')
+  await page.click('.carGallery [data-model=duck]')
   const ducks=cards.filter(({card})=>card.model==='duck')
   assert.deepEqual(await names(page),ducks.map(({card})=>card.name))
-  assert.equal(await page.textContent('[data-model=duck] b'),String(ducks.length))
+  assert.equal(await page.textContent('.carGallery [data-model=duck] b'),String(ducks.length))
   await page.selectOption('.carFilters select','with')
   assert.deepEqual(await names(page),ducks.filter(({card})=>card.rider).map(({card})=>card.name))
   // Nobody is a favourite yet. The way out clears everything.

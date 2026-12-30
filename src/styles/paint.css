@@ -52,7 +52,7 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 .fleet [aria-pressed=true]{background:color-mix(in srgb,var(--accent) 12%,var(--solid));box-shadow:inset 3px 0 var(--accent)}
 .views button,.views button[aria-pressed=true]{border:0;border-bottom:2px solid var(--line);border-radius:0;background:none}
 .views button[aria-pressed=true]{border-color:var(--accent)}
-.catalog p,.looks label{font-size:14px;line-height:1.8;overflow-wrap:anywhere;color:var(--muted)}
+.catalog p{font-size:14px;line-height:1.8;overflow-wrap:anywhere;color:var(--muted)}
 .specs dl{margin:18px 0 26px}
 .specs dl div{display:grid;align-items:center;grid-template-columns:64px 1fr 90px;gap:10px;padding:7px 0}
 .specs dt{font-size:14px}
@@ -62,14 +62,20 @@ main:has(#paintEditor[open])>:not(#paintEditor,.tour){visibility:hidden}
 .catalog .views{margin-bottom:14px}
 .communityBar #browseWorks{padding:6px 12px}
 .looks{margin:0 0 10px}
-.looks select{width:100%;margin:4px 0 12px}
 .looks p:empty,.catalog>[role=status]:empty{display:none}
 .looks p{margin:0 0 8px}
 .looks small,.catalog>[role=status]{display:block;line-height:1.6}
 .looks small{color:var(--muted)}
 .lookHeading,.lookMeta{display:flex;align-items:center}
 .lookHeading{flex-wrap:wrap;gap:6px}
-.lookHeading label{margin-right:auto}
+.lookHeading strong{font-size:14px;color:var(--muted)}
+.lookHeading .helpHint{margin-right:auto}
+#skinWall .carModels{margin:8px 0}
+.palette #skinWall .carModels button{padding:4px 9px;font-size:13px}
+/* It scrolls by itself, so the buttons below stay near. */
+.skinGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(130px,100%),1fr));align-content:start;gap:8px;max-height:min(400px,42dvh);margin-bottom:10px;padding:2px;overflow:auto;scrollbar-gutter:stable}
+.skinGrid .skinTile{height:auto}
+.palette .skinGrid .skinTile{padding:5px 6px 7px}
 .skinReview img{width:100%;border-radius:var(--radius-sm);margin-top:10px}
 .skinReview ul{padding-left:20px;line-height:1.6}
 .skinReview .paintRow{margin-top:16px}
@@ -131,11 +137,11 @@ dialog.carGallery{width:min(860px,95vw);max-width:none;color:var(--text)}
 /* The height stays while a filter leaves fewer of them. */
 .carGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));align-content:start;gap:10px;height:min(560px,56dvh);margin-top:8px;padding:2px 4px 2px 2px;overflow:auto;scrollbar-gutter:stable}
 .carTile{position:relative;min-width:0}
-.carPick{display:grid;align-content:start;gap:2px;width:100%;height:100%;padding:6px 8px 9px;text-align:left;line-height:1.4;overflow-wrap:anywhere;color:var(--text);background:var(--card);border:2px solid var(--line);border-radius:var(--radius-sm);box-shadow:none}
-.carPick:hover,.carPick:focus-visible{border-color:var(--accent)}
-.carPick[aria-pressed=true]{border-color:var(--selected-edge);background:var(--selected)}
-.carPick strong{font-size:15px}
-.carPick small{font-size:12px;color:var(--muted)}
+:is(.carPick,.skinTile){display:grid;align-content:start;gap:2px;width:100%;height:100%;padding:6px 8px 9px;text-align:left;line-height:1.4;overflow-wrap:anywhere;color:var(--text);background:var(--card);border:2px solid var(--line);border-radius:var(--radius-sm);box-shadow:none}
+:is(.carPick,.skinTile):is(:hover,:focus-visible){border-color:var(--accent)}
+:is(.carPick,.skinTile)[aria-pressed=true]{border-color:var(--selected-edge);background:var(--selected)}
+:is(.carPick,.skinTile) strong{font-size:15px}
+:is(.carPick,.skinTile) small{font-size:12px;color:var(--muted)}
 .carPick .carMissing{color:var(--warn)}
 .carPhoto{display:grid;place-items:center;aspect-ratio:8/5;margin-bottom:4px;overflow:hidden;font-size:26px;color:var(--muted);background:#121925;border-radius:calc(var(--radius-sm)*.6)}
 .carPhoto img{display:block;width:100%;height:100%;object-fit:cover}
@@ -187,6 +193,7 @@ dialog.carGallery{width:min(860px,95vw);max-width:none;color:var(--text)}
 .catalog:has(.collection:not([hidden]) form:not([hidden])) #equip{display:none}
 .catalog .helpHint::after{white-space:normal;width:16em;max-width:65vw;left:-36px;transform:none;line-height:1.5}
 .cardTools .helpHint::after{left:-69px}
+.lookHeading .helpHint::after{left:-42px}
 .missingLook{margin:12px 0;overflow-wrap:anywhere}
 
 .catalog .community,.exportSummary a{display:inline-block;color:var(--ink);padding:8px 0;font-size:14px}
@@ -275,7 +282,9 @@ dialog.carGallery{width:min(860px,95vw);max-width:none;color:var(--text)}
 
 .crew{margin:4px 0 14px;font-size:14px}
 .palette .seatEditor label{color:var(--muted)}
-#crewTitle{font-size:14px;line-height:1.8;color:var(--muted)}
+.palette #crewFold{margin:0 0 10px;color:var(--text)}
+#crewFold>summary{padding:8px 0;overflow-wrap:anywhere}
+#crewFold .crew{margin:4px 0 0}
 .palette .crewMember{margin:0 0 8px;border:var(--btn-edge);border-radius:var(--radius-sm);background:var(--card);color:var(--text)}
 .palette .crewMember[open]{border-color:var(--accent)}
 .crew :is(summary,.crewRow){display:flex;align-items:center;gap:8px;min-height:46px;padding:2px 6px 2px 12px;list-style:none;--thumb-size:40px}

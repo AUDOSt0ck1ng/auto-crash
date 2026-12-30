@@ -1,5 +1,7 @@
 import {reviewSkin} from './reviewSkin'
-import {withDriver} from './riders'
+import {ridersOf,withDriver} from './riders'
+import {hasRider,riderName} from './animalCard'
+import {skinWall} from './skinWall'
 import {crewEditor} from './crewEditor'
 import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
@@ -17,7 +19,7 @@ import {applyPaint,previewPaint} from '../rendering/scene'
 import {main,closeMenu} from '../ui/chrome'
 import {playTour,seen} from '../ui/tour'
 import {hangarTour} from './tours'
-import {formatLoss,modelCatalog,starterId,skinsFor,findSkin} from './looks'
+import {formatLoss,modelCatalog,starterId,findSkin} from './looks'
 import {defaultPaint,type Paint,type Model} from './paint'
 import {editPaint,playerLook,playerSkin,setPlayerSkin} from './paintEditor'
 import {rememberStory} from './carStory'
@@ -70,16 +72,13 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
         <section class="collection" hidden></section>
         <section class="specs"></section>
         <section class="looks">
-          <label for="lookModel">車款</label>
-          <select id="lookModel"></select>
           <div class="lookHeading">
-            <label for="lookChoice">造型</label>
+            <strong>造型</strong>
             <button id="inspectLook">檢查與優化</button>
             <button id="importLook">匯入檔案</button>
           </div>
-          <select id="lookChoice" aria-label="預覽造型"></select>
-          <div id="crewTitle">動物駕駛 · 僅影響外觀</div>
-          <div id="crew"></div>
+          <div id="skinWall"></div>
+          <details id="crewFold"><summary></summary><div id="crew"></div></details>
           <p></p>
           <a id="lookSource" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>
           <input id="inspectFile" type="file" accept=".json,application/json" hidden>
@@ -107,10 +106,16 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
   topbar.querySelector('.menu')!.before(leave)
   dialog.prepend(topbar)
   const area=el('.turntable'),catalog=el('.catalog'),workshop=el('.workshop')
-  const modelSelect=dialog.querySelector<HTMLSelectElement>('#lookModel')!
-  modelSelect.replaceChildren(...ids.map(id=>new Option(modelCatalog[id].spec.name,id)))
-  el('label[for=lookChoice]').after(helpHint('切換車款會清空造型選擇，顯示基礎版。選好造型後可存成車輛卡。'))
-  const select=dialog.querySelector<HTMLSelectElement>('#lookChoice')!
+  el('.lookHeading strong').after(helpHint('點縮圖就會換上。換車款會回到起始造型。選好後可存成車輛卡。'))
+  const wall=skinWall(el('#skinWall'),skin=>{
+    if(skin.model!==fleetModel){
+      previewCard=undefined
+      fleetModel=skin.model
+      base=baseLook(fleetModel)
+    }
+    draft=defaultPaint(skin.model,skin.id)
+    show()
+  })
   const [minus,reset,plus]=dialog.querySelectorAll<HTMLButtonElement>('.lens button')
   const spin=el('#spin')
   let spinning=false,lastFrame=0
@@ -189,7 +194,6 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     draft=undefined
     show()
   }
-  modelSelect.onchange=()=>selectModel(modelSelect.value as Model)
   const fleet=ids.map(id=>{
     const button=document.createElement('button')
     button.textContent=modelCatalog[id].spec.name
@@ -210,17 +214,24 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     tab=i
     show()
   })
+  const fold=dialog.querySelector<HTMLDetailsElement>('#crewFold')!
+  let folded=false
+  // From the first click on, the player decides whether it is open.
+  fold.querySelector('summary')!.onclick=()=>{folded=true}
+  function nameCrew(){
+    const riders=ridersOf(paint()),names=previewCard?.animalNames
+    fold.querySelector('summary')!.textContent='動物駕駛 · '+(riders.map(id=>riderName(id,names)).join('、')||'沒有')
+    if(!folded)fold.open=!riders.every(hasRider)
+  }
   // Who rides along belongs to this car. The skin keeps its own seat.
   function showCrew(){
     const look=paint()
     crewEditor(el('#crew'),look,findSkin(look.skin!)?.rider,driver=>{
       draft=withDriver(paint(),driver)
       applyPaint(0,draft)
+      nameCrew()
     },{uses:cards.animalUses,names:previewCard?.animalNames})
-  }
-  select.onchange=()=>{
-    draft=select.value?defaultPaint(fleetModel,select.value):undefined
-    show()
+    nameCrew()
   }
   const message=el('.catalog > [role=status]')
   // A card being edited must not be replaced by one that comes in.
@@ -254,7 +265,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     message.textContent=kept.type==='animal'?'已收進動物圖鑑。':'「'+kept.card.name+'」已加入主播名單。'
   }
   el('#removeLook').onclick=async()=>{
-    const skin=select.value,look=installed(skin)
+    const skin=paint().skin!,look=installed(skin)
     if(!look||!await confirmRemoval('移除造型',look.name,'將從本機收藏移除造型及配色。使用它的車輛卡會改用起始造型。'))return
     dialog.inert=true
     try{
@@ -289,10 +300,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     if(outcome)took(outcome)
   }
   const equip=dialog.querySelector<HTMLButtonElement>('#equip')!
-  function listLooks(){
-    select.replaceChildren(new Option('請選擇造型',''),...skinsFor(model).map(s=>new Option((s.shell?'模型':'塗裝')+' · '+s.name,s.id)))
-    select.value=draft?.skin??''
-  }
+  const listLooks=()=>wall.show({model:fleetModel,skin:draft?.skin??starterId(fleetModel),disabled:cards.editing()})
   function show(){
     model=tab===2?fleetModel:card?.model??fleetModel
     const skin=paint().skin!
@@ -319,8 +327,6 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     ]
     el('.specs').innerHTML=`<p>${note}</p><dl>${stats.map(([label,value,ratio])=>
       `<div><dt>${label}</dt><dd>${value}</dd><span style="--fill:${Number(ratio)*100}%"></span></div>`).join('')}</dl>`
-    modelSelect.value=fleetModel
-    modelSelect.disabled=cards.editing()
     listLooks()
     showCrew()
     const source=dialog.querySelector<HTMLAnchorElement>('#lookSource')!
@@ -356,7 +362,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
       }
       tab=2
       show()
-      select.focus()
+      wall.focus()
       return
     }
     el('#leaveHangar').hidden=true
@@ -397,6 +403,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     }
   }
   dialog.onclose=()=>{
+    wall.close()
     closeMenu()
     leave.remove()
     home.prepend(topbar)

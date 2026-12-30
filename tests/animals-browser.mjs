@@ -39,6 +39,7 @@ async function enter(page){
   await page.getByText('開始玩',{exact:true}).click()
   await page.click('#paint')
   await page.getByRole('button',{name:'外觀造型'}).click()
+  if(!await page.locator('#crewFold').evaluate(e=>e.open))await page.click('#crewFold > summary')
 }
 const crew=page=>page.locator('.crew:visible')
 const seats=page=>crew(page).locator('.crewName').allTextContents()
@@ -245,7 +246,7 @@ try{
     await gone(page)
     await crew(page).getByLabel('大小數值').locator('visible=true').fill('1.7')
     await crew(page).getByLabel('大小數值').locator('visible=true').press('Tab')
-    await page.selectOption('#lookChoice',{index:1})
+    await page.click('.skinGrid .skinTile')
     // Another skin starts without animals, so they are put in once more on the card.
     await page.click('#equip')
     await page.fill('[name=name]','短腿號')
