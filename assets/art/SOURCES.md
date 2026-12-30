@@ -10,15 +10,21 @@
 
 ## 三寶森林素材
 
-[Kenney Racing Kit 2.0](https://kenney.nl/assets/racing-kit) 由使用者提供 kenney_racing-kit.zip，原包標記日期 07-11-2018，採 [CC0](racing-kit/License.txt)。保留 Models/GLTF format 中 112 個同名 GLB。模型未改寫，按實際包圍盒置中、貼地、等比縮放。三寶森林使用下表五種。A 工業港與 C 港邊夜市另外使用 raceCarRed、raceCarOrange、raceCarGreen、raceCarWhite、pitsGarage、treeLarge 與 lightPostModern（[industrialA.ts](../../src/rendering/industrialA.ts)、[nightMarket.ts](../../src/rendering/nightMarket.ts) 第 19 行）。其他模型供 [開發預覽](http://localhost:5173/kit.html) 使用。既有 duck.blend、duck.glb 為專案原有素材，不屬於此包。
+[Kenney Racing Kit 2.0](https://kenney.nl/assets/racing-kit) 由使用者提供 kenney_racing-kit.zip，原包標記日期 07-11-2018，採 [CC0](racing-kit/License.txt)。保留 Models/GLTF format 中 112 個同名 GLB。模型未改寫，按實際包圍盒置中、貼地、等比縮放。三寶森林使用下表各種。A 工業港與 C 港邊夜市另外使用 raceCarRed、raceCarOrange、raceCarGreen、raceCarWhite、pitsGarage、treeLarge 與 lightPostModern（[industrialA.ts](../../src/rendering/industrialA.ts)、[nightMarket.ts](../../src/rendering/nightMarket.ts) 第 19 行）。其他模型供 [開發預覽](http://localhost:5173/kit.html) 使用。既有 duck.blend、duck.glb 為專案原有素材，不屬於此包。
 
 | GLB 原名 | 目標尺寸 |
 |---|---|
 | grandStandCovered.glb | 寬 9 m |
+| pitsGarage.glb、pitsGarageClosed.glb、pitsOffice.glb、pitsOfficeRoof.glb | 寬 9 m |
+| radarEquipment.glb | 放大 4 倍 |
 | tent.glb | 寬 6 m |
 | treeLarge.glb | 高 5–10 m |
 | flagCheckers.glb | 高 4 m |
 | lightPostModern.glb | 高 7 m |
+
+[car](car/) 使用 Kenney Car Kit 3.1 的輪胎、零件、紙箱、三角錐、救護車、拖吊車與廂型車，附共用貼圖及 [CC0 授權](car/License.txt)，用於點綴維修區，統一放大 1.7 倍。
+
+[nature](nature/) 使用 Kenney Nature Kit 2.1 的灌木、草叢、花與石頭，附 [CC0 授權](nature/License.txt)，用於賽道旁的花叢。草與石頭的顏色在程式中調整。
 
 ## 道路模組尺寸
 
@@ -31,7 +37,7 @@
 | roadCornerLarge | −1.5,1.5 | 1.5 | 3π/4 | 32.61 m |
 | roadCornerLarger | −2.5,2.5 | 2.5 | 5π/4 | 54.35 m |
 
-原場 132 m 直線、36 m 半徑、15 m 鋪面。按寬度放大約 21.74 倍無法同時對齊彎道。若未來使用原生 Large 模組搭建新圖，可考慮 24 倍，半徑 36 m、路寬約 16.56 m，需重新設計路緣和接縫。本圖保留程序生成道路、紅白路緣、格線、護欄與山景。維修區改用遊戲標準型車身、統一藍色的開放維修棚與工具櫃。自製品牌拱門、燈號、路牌、輪胎牆、灌木及石頭。沒有使用 Nature Kit 或 Starter Kit。
+原場 132 m 直線、36 m 半徑、15 m 鋪面。按寬度放大約 21.74 倍無法同時對齊彎道。若未來使用原生 Large 模組搭建新圖，可考慮 24 倍，半徑 36 m、路寬約 16.56 m，需重新設計路緣和接縫。本圖保留程序生成道路、紅白路緣、格線、護欄與山景。維修區由 pitsGarage、pitsGarageClosed、pitsOffice 與 pitsOfficeRoof 疊成，停放遊戲標準型車身。看台沿彎道變形相接。自製品牌拱門、燈號、路牌與輪胎牆。沒有使用 Starter Kit。
 
 ## 工業區街區預覽
 

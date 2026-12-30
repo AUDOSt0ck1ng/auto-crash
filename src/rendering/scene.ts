@@ -62,7 +62,7 @@ function overview(){
   const unit=Math.max((wide?long:short)/Math.max(1,w-left),(wide?short:long)/Math.max(1,bottom-top))
   overhead.up.set(wide?1:0,0,wide?0:-1)
   overhead.position.set(city?.x??-radius,city?180:60,city?.z??0)
-  overhead.near=city?1:45
+  overhead.near=city?1:41
   overhead.far=city?220:70
   overhead.lookAt(overhead.position.x,0,overhead.position.z)
   overhead.left=-(left+w)*unit/2
