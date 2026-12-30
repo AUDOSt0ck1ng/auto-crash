@@ -11,19 +11,12 @@ import {carSkin,hasCarSkin,missingAnimals,nameAnimals,parseCarCard,unpackCar,max
 import {starterId,findSkin} from './looks'
 import {models} from '../game/vehicles'
 import {carGallery} from './carGallery'
+import {dropCar,loadCars,replaceCars,storeCar} from './carStore'
 import type {CarEntry} from './carFilter'
 import {toggleFavorite} from './favoriteCars'
 import {refreshStory} from './carStory'
 
 type Entry=CarEntry
-const api='/api/car-cards'
-const key='auto-crash.carCards.v2'
-async function request(path:string,method:string,card?:CarCard){
-  const res=await fetch(api+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(card)})
-  if(!res.ok)throw Error('車輛卡操作失敗，請重新開啟格納庫')
-  return res.json()
-}
-
 export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:CarCard)=>void){
   panel.innerHTML=`
     <div class="cardTools">
@@ -68,7 +61,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     },{uses:animalUses,names:animalNames})
   }
   const status=el('[role=status]')
-  let entries:Entry[]=[],selected='',local=false,ready=false,busy=false
+  let entries:Entry[]=[],selected='',ready=false,busy=false
   const menu=panel.querySelector('details')!
   menu.onclick=e=>{if((e.target as Element).closest('button'))menu.open=false}
   menu.onkeydown=e=>{
@@ -141,18 +134,8 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     }
   }
   async function load(){
-    const res=await fetch(api,{cache:'no-store'})
-    local=res.status===404||(res.ok&&res.headers.get('content-type')?.includes('text/html')===true)
-    if(!local&&!res.ok)throw Error('無法讀取車輛卡')
-    const data:Entry[]=local?JSON.parse(localStorage.getItem(key)??'[]'):await res.json()
-    entries=[]
-    let skipped=0
-    for(const item of data){
-      try{
-        const card=parseCarCard(item.card)
-        entries.push({id:item.id,card})
-      }catch{skipped++}
-    }
+    const found=await loadCars(),{skipped}=found
+    entries=found.entries
     if(skipped)status.textContent=skipped+' 張卡片無法讀取，請檢查造型 ID 或版本'
     ready=true
     draw()
@@ -163,10 +146,8 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   }
   async function save(id:string,card=draft()){
     await savePreview()
-    const next:Entry=local?{id:id||crypto.randomUUID(),card}:await request(id?'/'+id:'',id?'PUT':'POST',card)
-    const list=[next,...entries.filter(item=>item.id!==id)]
-    if(local)localStorage.setItem(key,JSON.stringify(list))
-    entries=list
+    const next=await storeCar(card,id||undefined)
+    entries=[next,...entries.filter(item=>item.id!==next.id)]
     refreshStory(next.id,next.card)
     open(next.card,next.id)
     status.textContent='車輛卡已儲存'
@@ -196,10 +177,8 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   el('#removeCar').onclick=()=>run(async()=>{
     const entry=entries.find(item=>item.id===selected)
     if(!entry||!await confirmRemoval('刪除車輛卡',entry.card.name,'刪除後無法復原。這張卡使用的造型會保留在收藏中。'))return
-    const list=entries.filter(item=>item.id!==selected)
-    if(local)localStorage.setItem(key,JSON.stringify(list))
-    else await request('/'+selected,'DELETE')
-    entries=list
+    await dropCar(selected)
+    entries=entries.filter(item=>item.id!==selected)
     try{toggleFavorite(selected,false)}catch{/* A favourite without its card is never shown. */}
     open()
   })
@@ -259,14 +238,13 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
       if(!ready||busy||!form.hidden)throw Error('請先完成車輛卡操作')
       busy=true
       try{
-        for(const entry of entries){
-          if(entry.card.skin.id!==skin)continue
-          const card=withDriver(entry.card,{})
+        const changed=await replaceCars(old=>{
+          if(old.skin.id!==skin)return
+          const card=withDriver(old,{})
           card.skin={id:starterId(card.model)}
-          if(!local)await request('/'+entry.id,'PUT',card)
-          entry.card=card
-        }
-        if(local)localStorage.setItem(key,JSON.stringify(entries))
+          return card
+        })
+        for(const entry of entries)entry.card=changed.find(({id})=>id===entry.id)?.card??entry.card
         const active=entries.find(e=>e.id===selected)
         if(active)open(active.card,selected)
       }finally{busy=false}
