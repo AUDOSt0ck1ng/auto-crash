@@ -17,7 +17,7 @@ function expand(value:string){
 const clean=(value:string)=>value.replace(/[<>`\\[\]\r\n]/g,' ').replaceAll('@','＠')
 export function animalPost(card:AnimalCard,picture:string){
   const heading=['動物卡 · 第 '+card.revision+' 版','作者 · '+clean(card.author||'未署名'),clean(card.description),
-    '在「選擇動物 → 瀏覽社群」貼上本篇網址，即可預覽及收藏。'].filter(Boolean).join('\n\n')
+    '在遊戲的「☰ → 社群與匯入」貼上本篇網址即可預覽及收藏。'].filter(Boolean).join('\n\n')
   const block=(content:AnimalCard,language:string)=>heading+'\n\n<details><summary>動物卡資料</summary>\n\n```'+language+'\n'+
     JSON.stringify(content).replaceAll('`','\\u0060')+'\n```\n\n</details>'
   const preview=/^data:image\/webp;base64,[a-z0-9+/=]{1,40000}$/i.test(picture)?'\n\n<!-- auto-crash-preview '+picture+' -->':''
@@ -26,10 +26,12 @@ export function animalPost(card:AnimalCard,picture:string){
   return body.length+preview.length<=budget?body+preview:body
 }
 
-export function readAnimalPost(body:string){
+// The JSON inside a post of any kind, with a shortened animal back to normal.
+export function postJson(body:string):unknown{
   const match=/^```(json|auto-crash-animal)[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*\r?$/im.exec(body)
-  if(!match||match[2].length>maxAnimalBytes)throw Error('找不到可匯入的動物卡或超過 80 KB')
+  if(!match||match[2].length>maxAnimalBytes)throw Error('找不到可匯入的卡片或超過 80 KB')
   const raw=JSON.parse(match[2])
   if(match[1].toLowerCase()==='auto-crash-animal'&&typeof raw?.glb==='string')raw.glb=expand(raw.glb)
-  return parseAnimalCard(raw)
+  return raw
 }
+export const readAnimalPost=(body:string)=>parseAnimalCard(postJson(body))

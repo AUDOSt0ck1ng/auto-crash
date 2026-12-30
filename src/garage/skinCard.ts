@@ -141,31 +141,8 @@ export async function asLook(paint:Paint,name:string){
   return {...paint,skin:id}
 }
 // Preview an embedded skin without persisting it until the player saves the card.
-let staged:SkinCard|undefined
 export function installed(id:string){
-  return staged?.id===id?staged:library.find(s=>s.id===id)
-}
-export function stageSkin(skin:SkinCard){
-  const existing=findSkin(skin.id)
-  if(existing){
-    if(!sameSkin(existing,skin))throw Error('本機已有同 ID 的不同造型，未覆蓋原有收藏。')
-    return
-  }
-  staged=skin
-  skins.push(skin)
-}
-export function clearPreview(){
-  if(!staged)return
-  skins.splice(skins.indexOf(staged),1)
-  staged=undefined
-}
-export async function savePreview(){
-  if(!staged)return
-  const card=staged
-  await writeSkin(store=>store.add(card))
-  library.push(card)
-  if(staged===card)staged=undefined
-  else skins.push(card)
+  return library.find(s=>s.id===id)
 }
 export function sameSkin(a:Skin,b:Skin){
   const content=(skin:Skin)=>JSON.stringify({...skin,sourceUrl:undefined,downloadUrl:undefined})

@@ -160,7 +160,5 @@ main.adOn>:not(.casterWait){visibility:hidden}
 .casterSharing button,.casterSheet button{font-size:14px;padding:8px 10px;box-shadow:none}
 .casterSharing small{grid-column:1/-1;overflow-wrap:anywhere}
 .casterSharing small:empty{display:none}
-.casterSheet .profile,.casterSheet li{white-space:pre-wrap}
 .casterSheet .paintRow,.casterSheet .shareTools{margin-top:14px}
 .casterSheet textarea{margin-bottom:10px}
-.gallery form.casterSearch{grid-template-columns:1fr}

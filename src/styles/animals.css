@@ -1,7 +1,7 @@
-/* Animals: their pictures, the gallery and the preview of an import. */
+/* Animals: their pictures and the gallery. */
 .riderThumb{flex:none;display:block;width:var(--thumb-size,40px);height:var(--thumb-size,40px);background:no-repeat center/contain}
 .riderThumb.missing{display:grid;place-items:center;border:2px dashed var(--warn);border-radius:var(--radius-sm);color:var(--warn);font-size:19px}
-:is(.animalGallery,.animalPreview) [hidden]{display:none!important}
+.animalGallery [hidden]{display:none!important}
 .animalHead{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .animalHead strong{font:700 18px var(--ui)}
 .animalHead .close{padding:5px 12px;box-shadow:none}
@@ -31,17 +31,3 @@
 .animalMenu button{padding:8px 10px;font-size:14px;text-align:left;background:none;border:0;box-shadow:none}
 .animalMenu button:hover{background:var(--btn-hover)}
 .animalMenu .delete{color:var(--bad)}
-.notThis{margin:14px 0 0;padding:8px 12px;border:2px solid var(--warn);border-radius:var(--radius-sm);color:var(--warn);font-size:14px;line-height:1.5}
-.animalAbout{display:grid;grid-template-columns:170px minmax(0,1fr);gap:16px;margin:16px 0}
-.animalAbout canvas{position:static;width:170px;height:170px;background:var(--card);border:var(--edge);border-radius:var(--radius-sm);cursor:grab;touch-action:none}
-.animalAbout canvas:active{cursor:grabbing}
-.animalAbout h3{margin:4px 0;font:700 22px var(--ui);overflow-wrap:anywhere}
-.animalAbout p{margin:8px 0;font:500 15px/1.6 var(--ui);white-space:pre-line;overflow-wrap:anywhere}
-.animalActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:12px}
-.animalActions button{box-shadow:none}
-.animalActions .go{width:auto;padding:10px 24px;font-size:16px}
-@media(max-width:480px){
-.animalAbout{grid-template-columns:110px minmax(0,1fr);gap:12px}
-.animalAbout canvas{position:static;width:110px;height:110px}
-.animalActions button{flex:1 1 auto}
-}

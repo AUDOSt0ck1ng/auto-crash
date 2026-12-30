@@ -1,7 +1,7 @@
 import {riderSways,setRiderSway} from './riderSway'
 import {findAnimal,hasRider,riderName} from './animalCard'
 import {animalGallery} from './animalGallery'
-import {importAnimal} from './animalImport'
+import {importCard} from './importCard'
 import type {CarCard} from './carCard'
 import {riderThumb} from './riderThumb'
 import {isBuiltIn,maxCrew,type CustomRider,type Driver,type Rider,type Seat} from './riders'
@@ -60,10 +60,10 @@ export function crewEditor(host:HTMLElement,driver:Driver,own:Seat|undefined,cha
   async function fetchMissing(member:Member,error:HTMLElement){
     error.textContent=''
     try{
-      const result=await importAnimal({missing:{id:member.rider as CustomRider,name:riderName(member.rider,names)}})
+      const result=await importCard({seat:{missing:{id:member.rider as CustomRider,name:riderName(member.rider,names)}}})
       if(!result)return
-      if(result.ride){
-        member.rider=result.id
+      if(result.ride&&result.kept.type==='animal'){
+        member.rider=result.kept.id
         open=member
       }
       draw()

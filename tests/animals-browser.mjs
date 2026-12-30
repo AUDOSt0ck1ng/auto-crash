@@ -50,11 +50,11 @@ async function choose(page,button,card,name){
   await (await waiting).setFiles(file(card,name))
 }
 const importHere=(page,card,name)=>choose(page,page.locator('.animalAdd'),card,name)
-const gone=page=>page.waitForFunction(()=>!globalThis.document.querySelector('.animalGallery,.animalPreview'))
+const gone=page=>page.waitForFunction(()=>!globalThis.document.querySelector('.animalGallery,.cardImport,.gallery'))
 // Collects the animal on show without seating it.
 async function keep(page,total){
   await page.getByRole('button',{name:'只收藏'}).click()
-  await page.waitForFunction(()=>!globalThis.document.querySelector('.animalPreview'))
+  await page.waitForFunction(()=>!globalThis.document.querySelector('.cardImport'))
   if(total)await page.waitForFunction(total=>globalThis.document.querySelectorAll('.ownAnimal').length===total,total)
 }
 const snap=async(page,name)=>{if(shots)writeFileSync(`${shots}/${kind}-${name}.png`,await page.screenshot())}
@@ -67,7 +67,7 @@ async function step(name,run){
 // What sticks out of the window or its box.
 const fits=page=>page.evaluate(()=>{
   const {document,innerWidth,innerHeight}=globalThis,found=[]
-  for(const e of document.querySelectorAll('dialog.animalGallery,dialog.animalPreview,.palette,.crew,.crewRow,.animalMenu')){
+  for(const e of document.querySelectorAll('dialog.animalGallery,dialog.cardImport,.palette,.crew,.crewRow,.animalMenu')){
     if(!e.checkVisibility())continue
     const r=e.getBoundingClientRect()
     if(r.left<-1||r.right>innerWidth+1||(e.matches('dialog')&&(r.top<-1||r.bottom>innerHeight+1)))found.push(e.className+' off screen')
@@ -118,8 +118,7 @@ try{
     await page.locator('.ownAnimal').waitFor({state:'detached'})
     await page.click('.browseAnimals')
     await page.locator('.gallery input').fill('https://github.com/AUDOSt0ck1ng/auto-crash/discussions/123')
-    await page.click('.gallery form .go')
-    await page.getByRole('button',{name:'預覽動物卡'}).click()
+    await page.keyboard.press('Enter')
     await page.getByRole('button',{name:'加入並上車'}).click()
     await gone(page)
     assert.deepEqual(await seats(page),['柯基'])
@@ -137,7 +136,7 @@ try{
     await add(page)
     assert.ok(await page.locator('.animalHint').isVisible())
     await importHere(page,corgi)
-    assert.equal(await page.locator('.animalPreview h3').textContent(),'柯基')
+    assert.equal(await page.locator('.cardImport h3').textContent(),'柯基')
     await page.waitForTimeout(400)
     await snap(page,'preview')
     await page.getByRole('button',{name:'取消'}).click()
@@ -153,8 +152,8 @@ try{
     // What is already here is not kept twice.
     await add(page)
     await importHere(page,corgi)
-    await page.locator('.animalPreview').waitFor()
-    assert.equal(await page.locator('.keep').isVisible(),false)
+    await page.locator('.cardImport').waitFor()
+    assert.equal(await page.getByRole('button',{name:'只收藏'}).count(),0)
     await page.getByRole('button',{name:'上車',exact:true}).click()
     await gone(page)
     assert.deepEqual(await seats(page),['貓咪','柯基','柯基'])
@@ -195,32 +194,39 @@ try{
   })
 
   await step('a wrong file says why and the gallery stays',async()=>{
-    const page=await hangar(),error=page.locator('.animalGallery .animalError')
+    const page=await hangar(),error=page.locator('.cardImport [role=status].bad')
     await add(page)
     const other=await animal({},'cat'),wrong=[
-      [JSON.stringify({...corgi,description:'x'.repeat(81*1024)}),/80 KB/],['{',/JSON/],[{...corgi,glb:'AAAA'},/壓縮/],
-      [{version:2,name:'車',model:'duck',skin:{id:'starter-duck'}},/車輛卡/]
+      [JSON.stringify({...corgi,description:'x'.repeat(81*1024)}),/80 KB/],['{',/JSON/],[{version:2,name:'車',model:'nope',skin:{id:'starter-duck'}},/車輛卡/]
     ]
     for(const [card,why] of wrong){
       await importHere(page,card,'corgi.json')
-      await page.waitForFunction(()=>globalThis.document.querySelector('.animalGallery .animalError')?.textContent)
+      await error.waitFor()
       assert.match(await error.textContent(),/^無法匯入「corgi\.json」：/)
       assert.match(await error.textContent(),why)
+      await page.click('.cardImport .close')
+      assert.ok(await page.isVisible('.animalGallery'))
     }
     await importHere(page,corgi)
     await keep(page,1)
     await importHere(page,other,'other.json')
-    await page.waitForFunction(()=>globalThis.document.querySelector('.animalGallery .animalError')?.textContent)
-    assert.match(await error.textContent(),/^無法匯入「other\.json」：ID「corgi」.*請更換動物卡的 ID/)
+    const refused=async why=>{
+      await page.locator('.cardImport .paneError',{hasText:why}).waitFor()
+      // Nothing to press.
+      assert.ok(await page.locator('.paneActions').evaluate(e=>e.inert))
+      await page.click('.cardImport .close')
+    }
+    await refused(/ID「corgi」.*請更換動物卡的 ID/)
+    await importHere(page,{...corgi,id:'flat',glb:'AAAA'})
+    await refused(/壓縮/)
     // Fine by the rules, but nothing the game can open: it must not be collected as an animal nobody ever sees.
     const odd=await packAnimal(editGlb(petBytes(),j=>{j.meshes[0].primitives[0].material=99}),{id:'odd',revision:1,name:'怪',author:'',description:''})
     await importHere(page,odd,'odd.json')
-    await page.waitForFunction(()=>globalThis.document.querySelector('.animalGallery .animalError')?.textContent.includes('odd.json'))
-    assert.match(await error.textContent(),/無法開啟/)
-    assert.equal(await page.locator('.animalPreview').count(),0)
+    await refused(/無法開啟/)
+    assert.equal(await page.locator('.ownAnimal').count(),1)
     // A name is text, whatever is in it.
     await importHere(page,marked)
-    assert.equal(await page.locator('.animalPreview h3').textContent(),'<b>壞</b>')
+    assert.equal(await page.locator('.cardImport h3').textContent(),'<b>壞</b>')
     await page.getByRole('button',{name:'加入並上車'}).click()
     await gone(page)
     assert.deepEqual(await seats(page),['<b>壞</b>'])
@@ -276,14 +282,15 @@ try{
     // Another animal is recognised as such.
     const get=crew(page).locator('.crewImport')
     await choose(page,get,bee)
-    assert.equal(await page.locator('.notThis').textContent(),'這不是缺少的「柯基」')
+    assert.equal(await page.locator('.cardPane .paneNote.warn').textContent(),'這不是缺少的「柯基」')
     await keep(page)
     assert.equal(await get.count(),1)
     await choose(page,get,'{','x.json')
-    await page.waitForFunction(()=>[...globalThis.document.querySelectorAll('.crewMissing .animalError')].some(e=>e.textContent.startsWith('無法匯入')))
+    await page.locator('.cardImport .bad',{hasText:'無法匯入「x.json」'}).waitFor()
+    await page.click('.cardImport .close')
     await choose(page,get,corgi)
-    await page.locator('.animalPreview').waitFor()
-    assert.equal(await page.locator('.notThis').isVisible(),false)
+    await page.locator('.cardImport').waitFor()
+    assert.equal(await page.locator('.cardPane .paneNote.warn').isVisible(),false)
     await page.getByRole('button',{name:'加入並上車'}).click()
     await gone(page)
     assert.deepEqual(await seats(page),['狐狸','柯基'])

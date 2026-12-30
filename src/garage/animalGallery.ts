@@ -1,7 +1,8 @@
-import {browseAnimals} from './community'
+import {openCommunity} from './community'
 import {shareAnimal} from './share'
 import {animals,animalThumbOf,damagedAnimals,findAnimal,riderName,riderOf,uninstallAnimal} from './animalCard'
-import {importAnimal,importCommunityAnimal} from './animalImport'
+import type {Outcome} from './cardPane'
+import {importCard} from './importCard'
 import {confirmRemoval} from './confirmRemoval'
 import {riderThumb} from './riderThumb'
 import {riders,type CustomRider,type Rider} from './riders'
@@ -129,22 +130,22 @@ export function animalGallery({current,uses,removed}:Options):Promise<Rider|unde
   const add=document.createElement('button')
   add.type='button'
   add.className='animalTile animalAdd'
-  add.innerHTML='<span aria-hidden="true">＋</span>匯入動物'
-  add.onclick=()=>void receive(importAnimal())
-  el('.browseAnimals').onclick=()=>browseAnimals(card=>void receive(importCommunityAnimal(card)))
-  async function receive(pending:ReturnType<typeof importAnimal>){
-    error.textContent=''
-    try{
-      const result=await pending
-      if(!result||!dialog.open)return
-      if(result.ride){
-        picked=result.id
-        dialog.close()
-      }else{
-        search.value=''
-        draw()
-      }
-    }catch(problem){error.textContent=problem instanceof Error?problem.message:String(problem)}
+  add.innerHTML='<span aria-hidden="true">＋</span>匯入檔案'
+  add.onclick=async()=>{
+    const outcome=await importCard({seat:{}})
+    if(outcome&&dialog.open)took(outcome)
+  }
+  el('.browseAnimals').onclick=()=>openCommunity({type:'animal',seat:{},done:took})
+  // Returns whether the animal takes the seat, which ends the choosing.
+  function took({kept,ride}:Outcome){
+    if(kept.type==='animal'&&ride){
+      picked=kept.id
+      dialog.close()
+      return true
+    }
+    search.value=''
+    draw()
+    return false
   }
   function draw(){
     closeMenu()

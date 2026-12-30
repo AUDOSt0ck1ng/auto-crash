@@ -5,33 +5,27 @@ import {crewEditor} from './crewEditor'
 import {helpHint} from '../ui/helpHint'
 import {confirmRemoval} from './confirmRemoval'
 import {exportCar} from './share'
-import {stageSkin,clearPreview,savePreview} from './skinCard'
+import {importCard} from './importCard'
+import type {Outcome} from './cardPane'
 import type {Paint} from './paint'
-import {carSkin,hasCarSkin,missingAnimals,nameAnimals,parseCarCard,unpackCar,maxCarBytes,type CarCard} from './carCard'
+import {carSkin,hasCarSkin,missingAnimals,nameAnimals,parseCarCard,type CarCard} from './carCard'
 import {starterId,findSkin} from './looks'
 import {models} from '../game/vehicles'
 import {carGallery} from './carGallery'
+import {dropCar,loadCars,replaceCars,storeCar} from './carStore'
 import type {CarEntry} from './carFilter'
 import {toggleFavorite} from './favoriteCars'
 import {refreshStory} from './carStory'
 
 type Entry=CarEntry
-const api='/api/car-cards'
-const key='auto-crash.carCards.v2'
-async function request(path:string,method:string,card?:CarCard){
-  const res=await fetch(api+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(card)})
-  if(!res.ok)throw Error('車輛卡操作失敗，請重新開啟格納庫')
-  return res.json()
-}
-
-export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:CarCard)=>void){
+export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:CarCard)=>void,took:(outcome:Outcome)=>void){
   panel.innerHTML=`
     <div class="cardTools">
       <strong>我的收藏</strong>
       <button id="editCar" hidden>編輯</button>
       <details><summary aria-label="更多車輛卡操作"><svg width="18" height="4" viewBox="0 0 18 4" fill="currentColor" aria-hidden="true"><circle cx="3" cy="2" r="1.7"/><circle cx="9" cy="2" r="1.7"/><circle cx="15" cy="2" r="1.7"/></svg></summary>
         <div class="cardActions">
-          <button id="importCar">匯入車輛卡</button>
+          <button id="importCar">匯入檔案</button>
           <button id="copyCar" hidden>另存新卡</button>
           <button id="exportCar" hidden>匯出／分享車輛卡</button>
           <button id="removeCar" hidden>刪除卡片</button>
@@ -41,7 +35,6 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     <div class="carNow"></div>
     <div class="carBrowse"><button type="button" id="openCars" hidden>開啟圖鑑<b></b></button></div>
     <div class="cardInfo" hidden><p></p></div>
-    <input type="file" accept=".json,application/json" hidden>
     <div class="missingLook" hidden>
       <p></p>
       <button type="button" id="baseOnly">使用起始造型</button>
@@ -57,8 +50,8 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     </form>
     <small role="status"></small>`
   const el=(selector:string)=>panel.querySelector<HTMLElement>(selector)!
-  el('.cardTools strong').append(helpHint('可從「⋯」匯入車輛卡，或到「外觀造型」選好造型後，按「存成車輛卡」。'))
-  const form=panel.querySelector('form')!,file=panel.querySelector<HTMLInputElement>('[type=file]')!
+  el('.cardTools strong').append(helpHint('可從「⋯」匯入檔案，或到「外觀造型」選好造型後，按「存成車輛卡」。'))
+  const form=panel.querySelector('form')!
   let crew:Driver={},animalNames:CarCard['animalNames']
   function showCrew(){
     if(form.hidden)return
@@ -68,7 +61,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     },{uses:animalUses,names:animalNames})
   }
   const status=el('[role=status]')
-  let entries:Entry[]=[],selected='',local=false,ready=false,busy=false
+  let entries:Entry[]=[],selected='',ready=false,busy=false
   const menu=panel.querySelector('details')!
   menu.onclick=e=>{if((e.target as Element).closest('button'))menu.open=false}
   menu.onkeydown=e=>{
@@ -82,7 +75,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     if(!menu.contains(e.relatedTarget as Node|null))menu.open=false
   })
   let previous:Entry|undefined
-  let pending:{card:CarCard,id?:string}|undefined
+  let pending:{card:CarCard,id:string}|undefined
   function clearMissing(){
     pending=undefined
     el('.missingLook').hidden=true
@@ -95,6 +88,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     el('#editCar').hidden=!selected
     el('.cardInfo').hidden=active||!selected
     el('form strong').textContent=selected?'編輯卡片':'新增車輛卡'
+    panel.dispatchEvent(new Event('cardediting'))
   }
   function draw(){
     const now=el('.carNow'),entry=entries.find(({id})=>id===selected)
@@ -141,18 +135,8 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     }
   }
   async function load(){
-    const res=await fetch(api,{cache:'no-store'})
-    local=res.status===404||(res.ok&&res.headers.get('content-type')?.includes('text/html')===true)
-    if(!local&&!res.ok)throw Error('無法讀取車輛卡')
-    const data:Entry[]=local?JSON.parse(localStorage.getItem(key)??'[]'):await res.json()
-    entries=[]
-    let skipped=0
-    for(const item of data){
-      try{
-        const card=parseCarCard(item.card)
-        entries.push({id:item.id,card})
-      }catch{skipped++}
-    }
+    const found=await loadCars(),{skipped}=found
+    entries=found.entries
     if(skipped)status.textContent=skipped+' 張卡片無法讀取，請檢查造型 ID 或版本'
     ready=true
     draw()
@@ -162,11 +146,8 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     return nameAnimals(parseCarCard({...Object.fromEntries(new FormData(form)),version:2,...crew,animalNames,model,skin:carSkin(model,skin!)}))
   }
   async function save(id:string,card=draft()){
-    await savePreview()
-    const next:Entry=local?{id:id||crypto.randomUUID(),card}:await request(id?'/'+id:'',id?'PUT':'POST',card)
-    const list=[next,...entries.filter(item=>item.id!==id)]
-    if(local)localStorage.setItem(key,JSON.stringify(list))
-    entries=list
+    const next=await storeCar(card,id||undefined)
+    entries=[next,...entries.filter(item=>item.id!==next.id)]
     refreshStory(next.id,next.card)
     open(next.card,next.id)
     status.textContent='車輛卡已儲存'
@@ -188,7 +169,7 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
     status.textContent=''
     el('[name=name]').focus()
   }
-  el('#cancelCar').onclick=()=>{clearPreview();open(previous?.card,previous?.id)}
+  el('#cancelCar').onclick=()=>open(previous?.card,previous?.id)
   el('#copyCar').onclick=()=>{
     begin(draft())
     panel.querySelector<HTMLInputElement>('[name=name]')!.select()
@@ -196,45 +177,25 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   el('#removeCar').onclick=()=>run(async()=>{
     const entry=entries.find(item=>item.id===selected)
     if(!entry||!await confirmRemoval('刪除車輛卡',entry.card.name,'刪除後無法復原。這張卡使用的造型會保留在收藏中。'))return
-    const list=entries.filter(item=>item.id!==selected)
-    if(local)localStorage.setItem(key,JSON.stringify(list))
-    else await request('/'+selected,'DELETE')
-    entries=list
+    await dropCar(selected)
+    entries=entries.filter(item=>item.id!==selected)
     try{toggleFavorite(selected,false)}catch{/* A favourite without its card is never shown. */}
     open()
   })
   el('#exportCar').onclick=()=>run(async()=>exportCar(draft(),selected))
-  function imported(card:CarCard,id?:string){
-    if(id){open(card,id);return}
-    begin(card)
-    status.textContent='已載入預覽，按「儲存新卡」加入收藏。'
-  }
   el('#cancelLook').onclick=()=>{clearMissing();status.textContent=''}
   el('#baseOnly').onclick=()=>run(async()=>{
     if(!pending)return
     const {card,id}=pending
     const fallback={...card,rider:undefined,seat:undefined,passengers:undefined,skin:{id:starterId(card.model)}}
-    if(id)await save(id,fallback)
-    else imported(fallback)
+    await save(id,fallback)
   })
-  el('#importCar').onclick=()=>file.click()
-  file.onchange=()=>run(async()=>{
-    const input=file.files?.[0]
-    file.value=''
-    if(!input)return
-    if(input.size>maxCarBytes)throw Error('車輛卡上限為 56 KiB')
-    accept(JSON.parse(await input.text()))
-  })
-  function accept(raw:unknown,id?:string){
+  el('#importCar').onclick=async()=>{
+    const outcome=await importCard()
+    if(outcome)took(outcome)
+  }
+  function accept(card:CarCard,id:string){
     clearMissing()
-    if(!id){
-      const {card,skin}=unpackCar(raw)
-      if(skin)stageSkin(skin)
-      imported(card)
-      if(skin)status.textContent='儲存新卡時會一併收藏造型「'+skin.name+'」。'
-      return
-    }
-    const card=parseCarCard(raw)
     if(hasCarSkin(card)){open(card,id);return}
     pending={card,id}
     el('.missingLook').hidden=false
@@ -250,23 +211,31 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   const ensureLoaded=()=>loading??=run(load).finally(()=>{loading=undefined})
   return {
     animalUses,
-    clearPreview,
-    receive:async(data:CarCard)=>{
+    // A card that was stored elsewhere joins the list. One that is not read yet will have it anyway.
+    add:async(entry:Entry)=>{
+      if(loading)await loading
+      if(!ready)return
+      entries=[entry,...entries.filter(({id})=>id!==entry.id)]
+      draw()
+    },
+    // Puts a card that was just kept on the turntable.
+    show:async(entry:Entry)=>{
       if(!ready)await ensureLoaded()
-      if(ready)await run(async()=>accept(data))
+      entries=[entry,...entries.filter(({id})=>id!==entry.id)]
+      open(entry.card,entry.id)
+      status.textContent='已收進車輛圖鑑。'
     },
     detachSkin:async(skin:string)=>{
       if(!ready||busy||!form.hidden)throw Error('請先完成車輛卡操作')
       busy=true
       try{
-        for(const entry of entries){
-          if(entry.card.skin.id!==skin)continue
-          const card=withDriver(entry.card,{})
+        const changed=await replaceCars(old=>{
+          if(old.skin.id!==skin)return
+          const card=withDriver(old,{})
           card.skin={id:starterId(card.model)}
-          if(!local)await request('/'+entry.id,'PUT',card)
-          entry.card=card
-        }
-        if(local)localStorage.setItem(key,JSON.stringify(entries))
+          return card
+        })
+        for(const entry of entries)entry.card=changed.find(({id})=>id===entry.id)?.card??entry.card
         const active=entries.find(e=>e.id===selected)
         if(active)open(active.card,selected)
       }finally{busy=false}

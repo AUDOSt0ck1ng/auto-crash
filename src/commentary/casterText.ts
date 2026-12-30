@@ -24,7 +24,7 @@ export function casterPost(card:CasterText){
   const title='【主播卡】'+clean(card.name)
   const body=['**人設**',clean(card.persona)||'未設定','**招牌台詞**',
     card.gags.map(g=>'- '+clean(g)).join('\n')||'未設定',
-    '在「實況轉播設定 → 瀏覽社群」貼上本篇網址預覽，或將下方 JSON 存成檔案。',
+    '在遊戲的「☰ → 社群與匯入」貼上本篇網址即可預覽及收藏，也可將下方 JSON 存成檔案。',
     '```json\n'+casterJson(card)+'\n```'].join('\n\n')
   return {title,body}
 }

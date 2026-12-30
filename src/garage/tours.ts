@@ -36,7 +36,7 @@ export function hangarTour(open:(tab:number)=>void):readonly Step[]{
     {target:'#editPaint',title:'自己改色',text:'挑現成配色，或每個部位自己上色，再存成你的新造型。',before:()=>open(2)},
     {target:'#equip',title:'存成車輛卡',text:'喜歡這個樣子就存成一張卡，連同車款、造型和駕駛一起收藏。',before:()=>open(2)},
     {target:'.views,.collection',title:'你的車輛卡',text:'收藏都在「開啟圖鑑」裡，可以搜尋、依車款過濾，常用的加 ★，點一張就換上。右邊的「⋯」可以匯入、匯出或分享給別人。',before:()=>open(1)},
-    {target:'.communityBar',title:'瀏覽社群',text:'看看大家分享的車輛卡，喜歡就帶回來。',before:()=>open(1)},
+    {target:'.communityBar',title:'瀏覽社群',text:'看看大家分享的車輛、動物和主播，喜歡就帶回來。在大廳按 ☰ 也能打開。',before:()=>open(1)},
     {target:'#equip',title:'開它上場',text:'選好後按「設為出賽車輛」，就會帶著這台車回到車庫。',before:()=>open(0)}
   ]
 }

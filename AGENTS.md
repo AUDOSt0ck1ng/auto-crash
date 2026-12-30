@@ -10,9 +10,9 @@
 
 製作或修改 cube 動物駕駛時，先讀取 [create-pet Skill](skills/create-pet/SKILL.md)。
 
-**現有車款的新造型**一律透過遊戲的「匯入造型」加入本機，公開分享時先存成車輛卡，再上傳至 GitHub，不加入內建造型清單。完成後將造型 JSON 放在專案根目錄的 `./example/<model>/<id>/<id>.json`，預覽圖與 JSON 放在同一資料夾。此資料夾不納入 Git 版本管理，測試也不可依賴其中的檔案。
+**現有車款的新造型**一律透過遊戲的「匯入檔案」加入本機，公開分享時先存成車輛卡，再上傳至 GitHub，不加入內建造型清單。完成後將造型 JSON 放在專案根目錄的 `./example/<model>/<id>/<id>.json`，預覽圖與 JSON 放在同一資料夾。此資料夾不納入 Git 版本管理，測試也不可依賴其中的檔案。
 
-**新的動物駕駛**一律做成動物卡，由玩家在遊戲的動物圖鑑「匯入動物」，不加入內建清單。GLB、動物卡 JSON 和預覽圖放在 `./example/animals/<id>/`，同樣不納入 Git。
+**新的動物駕駛**一律做成動物卡，由玩家在遊戲的動物圖鑑「匯入檔案」，不加入內建清單。GLB、動物卡 JSON 和預覽圖放在 `./example/animals/<id>/`，同樣不納入 Git。
 
 當使用者要求跑模擬、比較車款或零件勝率、驗證平衡性時，先讀取 [race-balance Skill](skills/race-balance/SKILL.md)，使用 `npm run balance` 執行共用的無畫面模擬器。
 

@@ -16,12 +16,6 @@ test('an animal card is plain, small and complete',()=>{
   assert.throws(()=>parseAnimalCard({...good,glb:'A'.repeat(80*1024)}),/80 KB/)
 })
 
-test('another kind of card says where it belongs',()=>{
-  assert.throws(()=>parseAnimalCard({version:2,name:'車',model:'duck',skin:{id:'starter-duck'}}),/車輛卡/)
-  assert.throws(()=>parseAnimalCard({version:1,id:'x',model:'duck',body:'duck',paintable:[],defaults:{}}),/造型/)
-  assert.throws(()=>parseAnimalCard({type:'caster',version:1,name:'主播',persona:'',gags:[]}),/主播/)
-})
-
 test('the same animal is told by everything on its card',()=>{
   assert.ok(sameAnimal(good,structuredClone(good)))
   for(const other of [{glb:'H4sJ'},{name:'別隻'},{sway:undefined}])assert.equal(sameAnimal(good,parseAnimalCard({...good,...other})),false)

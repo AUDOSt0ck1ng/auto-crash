@@ -24,6 +24,7 @@
     "test:players": "node tests/players-browser.mjs",
     "test:animals": "node tests/animals-browser.mjs",
     "test:cars": "node tests/cars-browser.mjs",
+    "test:community": "node tests/community-browser.mjs",
     "test:tour": "node tests/tour-browser.mjs",
     "test:room": "node tests/room-server.mjs",
     "test:rooms": "node tests/rooms-browser.mjs",
