@@ -3,7 +3,7 @@ import type {blockBatch} from './feeder'
 import type {signBoards} from './signBoards'
 
 // City blocks shared by the districts: shop terraces, their yards and the trees around them.
-const palettes=import.meta.glob<string>('../../assets/art/commercial/Textures/variation-*.png',{eager:true,import:'default',query:'?url'})
+const palettes=import.meta.glob<string>('../../assets/art/{commercial,suburban}/Textures/variation-*.png',{eager:true,import:'default',query:'?url'})
 
 // Compass bearings a front can face. A model's front looks along +Z, which is east.
 export const east=0,south=-Math.PI/2,north=Math.PI/2
@@ -12,7 +12,7 @@ export const unit=14 // metres per City Kit unit, matching district A's factorie
 // The shop kits reuse names from the industrial kit, so theirs keep the folder.
 export function modelName(path:string){
   const [folder,file]=path.split('/').slice(-2),name=file.slice(0,-4)
-  return folder==='commercial'||folder==='shop'?folder+'/'+name:name
+  return folder==='commercial'||folder==='shop'||folder==='suburban'?folder+'/'+name:name
 }
 // Repeatable scatter. The scene never draws from the race's random numbers.
 export function noise(i:number){
@@ -21,13 +21,15 @@ export function noise(i:number){
 }
 
 export async function addPalettes(models:Map<string,T.Group>){
-  // The kit ships two warmer palettes. Each variant needs its own geometry to be batched apart.
+  // The city kits ship further palettes. Each variant needs its own geometry to be batched apart.
   await Promise.all(Object.entries(palettes).map(async ([path,url])=>{
+    const folder=path.split('/').at(-3)!
+    if(![...models.keys()].some(name=>name.startsWith(folder+'/')))return
     const palette=await new T.TextureLoader().loadAsync(url),suffix=path.slice(-6,-4)
     palette.flipY=false
     palette.colorSpace=T.SRGBColorSpace
     for(const [name,model] of [...models]){
-      if(!/^commercial\/building-[a-z]+(-[a-e])?$/.test(name))continue
+      if(!name.startsWith(folder+'/')||!/\/building-(type-)?[a-z]+(-[a-e])?$/.test(name))continue
       const copy=model.clone()
       copy.traverse(node=>{
         if(!(node instanceof T.Mesh))return

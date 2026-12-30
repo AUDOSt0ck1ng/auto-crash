@@ -11,7 +11,8 @@ const rampFoot=13
 const left=dockLane-rampHalf,right=dockLane+rampHalf
 const ramp=[[left,rampFoot],[right,rampFoot],[right,27],[left,27]]
 export const freightY=81
-const westRamp=[[-33,freightY-6.5],[-11,freightY-6.5],[-11,freightY+6.5],[-33,freightY+6.5]]
+const westFoot=-28
+const westRamp=[[westFoot,freightY-6.5],[-11,freightY-6.5],[-11,freightY+6.5],[westFoot,freightY+6.5]]
 const lots=[
   [-13,-85,144,-29],[144,-156,373,-108],[373,-108,527,-46],
   // The dock yard ends flush with the truck lane's kerb.
@@ -49,7 +50,7 @@ const factory=[...factoryCurve.map(p=>[p.x,p.y]),[55,330],[-57,330]]
 const outlines=[wharf,factory,ramp,westRamp,...lots.map(([a,b,c,d])=>[[a,b],[c,b],[c,d],[a,d]])]
 
 export function yardLevel(z:number,x:number){
-  if(z>=-33&&z<=-11&&Math.abs(-x-freightY)<=6.5)return yardHeight*(z+33)/22
+  if(z>=westFoot&&z<=-11&&Math.abs(-x-freightY)<=6.5)return yardHeight*(z-westFoot)/(-11-westFoot)
   if(z>=left&&z<=right&&-x>=rampFoot&&-x<=27)return yardHeight*(-x-rampFoot)/(27-rampFoot)
   for(const polygon of outlines){
     let inside=false
@@ -102,7 +103,7 @@ export function addYards(terrain:T.BufferGeometry,shapes:Outline[]=outlines,area
     function vertex(i:number,h:number,shade:number){
       const [z,y]=corners[i%corners.length]
       if(corners===ramp&&y===rampFoot)h=0
-      if(corners===westRamp&&z===-33)h=0
+      if(corners===westRamp&&z===westFoot)h=0
       positions.push(z-(area.left+area.right)/2,(area.top+area.bottom)/2-y,h)
       colors.push(shade,shade,shade)
       uv.push((z-area.left)/width,1-(y-area.top)/depth)

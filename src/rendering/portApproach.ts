@@ -71,19 +71,8 @@ export function paintApproach(c:CanvasRenderingContext2D){
   c.restore()
 }
 
-// Bay lines go on top of the paved court.
-export function paintBays(c:CanvasRenderingContext2D){
-  c.save()
-  c.strokeStyle='#f2cd70'
-  c.lineWidth=.4
-  c.beginPath()
-  for(const y of bays)for(const edge of [y-5,y+5]){
-    c.moveTo(523,edge)
-    c.lineTo(540,edge)
-  }
-  c.stroke()
-  c.restore()
-}
+// Lines between the loading bays, painted on the court.
+export const bayLines=bays.flatMap(y=>[y-5,y+5].map((edge):[number,number,number,number]=>[523,540,-edge,.4]))
 
 // One plot of the factory row north of the main road.
 export const types='adgjmps'

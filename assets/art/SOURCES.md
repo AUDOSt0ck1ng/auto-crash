@@ -51,7 +51,9 @@
 
 [train](train/) 使用 Kenney Train Kit 1.1 的柴油機車、貨櫃與油罐車廂及鐵軌，附共用貼圖及 [CC0 授權](train/License.txt)，用於 A 工業港的調度軌道。
 
-[watercraft](watercraft/) 使用 Kenney Watercraft Kit 2.1 的貨船、拖船、漁船與浮標，附共用貼圖及 [CC0 授權](watercraft/License.txt)，用於 A 工業港、B 海岸公路與 C 港邊夜市的水面。
+[watercraft](watercraft/) 使用 Kenney Watercraft Kit 2.1 的貨船、渡輪、拖船、漁船與浮標，附共用貼圖及 [CC0 授權](watercraft/License.txt)，用於 A 工業港、B 海岸公路與 C 港邊夜市的水面。
+
+[suburban](suburban/) 使用 Kenney City Kit Suburban 2.0 的八種住宅與四組配色，附 [CC0 授權](suburban/License.txt)，用於 B 海岸公路的漁村與民宿街。
 
 ## 動物駕駛
 

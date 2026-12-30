@@ -6,7 +6,7 @@ import {batchClosedBridge,buildBridge} from './bascule'
 import {instanceFixtures,loadModels} from './cityKit'
 import {blockBatch,buildFeeder,type Place} from './feeder'
 import {staffCar,townTruck} from './freight'
-import {decalSheet,finishLine,forkPatch,jumpArrows,paveRoads} from './industrialSurface'
+import {decalSheet,finishLine,forkPatch,jumpArrows,paveRoads,paveYardRoads} from './industrialSurface'
 import {lampsAlong} from './industrialLights'
 import {plateauHeight} from './industrialTerrain'
 import {area,buildGround,inWater,shore} from './nightMarketGround'
@@ -14,7 +14,7 @@ import {yardHeight,yardLevel} from './industrialYards'
 import {coneRow,coneSize} from './cones'
 import {inStrip,sharedLamps,sharedTrees} from './overlaps'
 import {buildBuoys,ferryStop,fishingBoat,fishingHarbour,picnics,pitBays,seaBoats,startBlock} from './sharedEdge'
-import {buildApproach,dockAccess,factoryPlot,quayKerb} from './portApproach'
+import {buildApproach,dockAccess,factoryPlot,freightRoads,quayKerb,truckCourt} from './portApproach'
 import {boulders,breakwater,lighthouse} from './coastline'
 import {rockField} from './rocks'
 import {buildViaduct} from './viaduct'
@@ -23,7 +23,7 @@ import {signBoards} from './signBoards'
 import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees} from './town'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,watercraft/{ship-cargo-a,buoy,boat-fishing-small,boat-tug-*,boat-tow-b}.glb,shop/{clothing-rack,display-*,freezer,gacha-machine,shelf-boxes}.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,watercraft/{ship-cargo-a,ship-ocean-liner-small,buoy,boat-fishing-small,boat-tug-*,boat-tow-b}.glb,shop/{clothing-rack,display-*,freezer,gacha-machine,shelf-boxes}.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
 const navy=0x243d54,steel=0x435869,white=0xf6f4df,yellow=0xffac18,red=0xc74432
 const {roads,closed}=map
@@ -52,6 +52,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     roads:allRoads.filter(road=>!bridges.some(bridge=>bridge===road)),
     service:road=>road===roads.pit||road===closed.serviceA,wide:road=>road===closed.serviceA||road===closed.bridgeA||road===closed.fromA
   })
+  paveYardRoads(world,[freightRoads[0],dockAccess,truckCourt],{west:area.left})
   paintDecals(world)
   const models=await loadModels(assets,modelName),rocks=await rockField()
   await addPalettes(models)
@@ -221,7 +222,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   }
   // Fishing boats and a timber jetty along the park.
   [704,720,737,812,829,846,863].forEach((z,i)=>fishingBoat(place,i%3,z,251.6,i%2?0:Math.PI))
-  ;[846,866].forEach((z,i)=>fishingBoat(place,1-i,z,132.6,i%2?Math.PI:0))
+  ;[838,856].forEach((z,i)=>fishingBoat(place,1-i,z,132.6,i%2?Math.PI:0))
   seaBoats(place)
   for(let i=0;i<12;i++)block(i%2?0x9a7450:0x8a6644,780,.9,-254+i*1.6,3.4,.3,1.5)
   // Fishing harbour, with an ice house.
@@ -277,16 +278,9 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     if(i%7===3)for(const side of [-1.5,1.5])block(steel,isle.z+side,up/2-.2,-y,.6,up,.6)
   }
 
-  // Harbour ferry on the north quay, a tug by the park and buoys marking the track.
-  const ferry={z:899,y:135}
-  block(0x1f5f8a,ferry.z,1.3,-ferry.y,30,2.6,9)
-  block(white,ferry.z,2.8,-ferry.y,31,.5,9.6)
-  block(white,ferry.z-1,4.6,-ferry.y,23,3.2,7.6)
-  for(let i=0;i<7;i++)block(0x315472,ferry.z-10+i*3,4.9,-ferry.y,2,1.3,7.8)
-  block(0xe0a030,ferry.z-1,6.4,-ferry.y,24,.4,8.4)
-  block(white,ferry.z+6,8,-ferry.y,6,3,6)
-  block(0x315472,ferry.z+6.4,8.4,-ferry.y,5.6,1.1,6.2)
-  block(red,ferry.z-5,8.2,-ferry.y,2.4,3.4,2.4)
+  // Harbour ferry just west of its stop, clear of the ground shared with district B. A tug by the park and
+  // buoys marking the track.
+  place('ship-ocean-liner-small',883,-134.5,32).position.y=-1.2
   place('boat-tow-b',790,-247,15.5).position.y=-.55
   for(const [z,y,color,light] of [[708,216,0x27a36f,0x8dffc8],[742,232,0x27a36f,0x8dffc8],[806,148,0xe5402e,0xff8a6b],[812,196,0xe5402e,0xff8a6b]]){
     block(color,z,.9,-y,2.4,1.8,2.4)

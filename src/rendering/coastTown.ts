@@ -12,8 +12,8 @@ import {east,inks,noise,north,south,type createTown} from './town'
 // the bathing beach, the hotel and the guesthouses. Coordinates are [z, y] metres with y pointing south.
 const west=Math.PI
 const navy=0x243d54,steel=0x435869,white=0xf6f4df,red=0xc7462f,blue=0x3d83a8,timber=0x8a6644,plank=0x9a7450,glass=0x4f7f98,concrete=0xb9b4aa
-const walls=[0xf4ead2,0xe9c9a0,0xd9e4e0,0xf0d5c4,0xc9dbe6,0xf2e3a9,0xe4b7a0],roofs=[0xb5523b,0x9c4433,0x3f6f8a,0xc06a42,0x4f7d6c]
-const hulls=[0x2f6da8,0xc7462f,0x2c8f77,0xe0a030]
+// The kit's houses, the ones with a flat front that suit a shop, and its four palettes.
+const houseTypes='acehiklr',shopTypes='hke',paints=['','-a','-b','-c']
 const shops=['海產店','柑仔店','魚丸湯','釣具行','冰果室','小卷米粉','理髮廳','咖啡','漁網行','早餐店','海味乾貨','剉冰']
 
 type Batch=ReturnType<typeof blockBatch>
@@ -22,10 +22,11 @@ type Site={
   lot:Town['lot'],terrace:Town['terrace'],block:Batch['block'],parts:Batch['parts'],glow:{block:Batch['block']}
   boards:ReturnType<typeof signBoards>,solids:T.Box3[]
   rock:Rock
+  extent:(name:string)=>T.Vector3
   sized:(name:string,z:number,y:number,size:number,yaw?:number)=>T.Group
   offRoad:(z:number,y:number,margin:number)=>boolean
 }
-export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized,offRoad,rock}:Site){
+export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized,extent,offRoad,rock}:Site){
   // Places blocks around a building: along its front, out from it and up.
   function frame(z:number,y:number,face:number,floor=.4){
     const s=Math.sin(face),c=Math.cos(face)
@@ -47,63 +48,27 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
     g.setAttribute('color',new T.BufferAttribute(data,3))
     parts.push(g)
   }
+  // Houses side by side along a front that runs from a to b. Some are shops, with an awning and a sign.
   let houses=0
-  // z, y is the middle of the front wall.
-  function house(z:number,y:number,w:number,d:number,storeys:number,face:number,shop=false){
-    const n=houses++,{at,spot}=frame(z,y,face),tall=3.3*storeys+.4,wall=walls[Math.floor(noise(n+5)*walls.length)]
-    const roof=roofs[Math.floor(noise(n+71)*roofs.length)]
-    at(wall,0,-d/2,tall/2,w,tall,d)
-    at(0x9b8f80,0,-d/2,.35,w+.2,.7,d+.2)
-    for(let level=0;level<storeys;level++){
-      const up=3.3*level
-      if(!level){
-        at(shop?0x2b3440:timber,shop?0:-w*.22,.06,1.5,shop?w*.72:1.5,shop?2.6:2.5,.2)
-        if(shop)at(0xffe1a0,0,.14,2.5,w*.68,.35,.12,glow.block)
-        else at(glass,w*.2,.06,1.9,w*.32,1.3,.2)
-        continue
-      }
-      for(const side of [-1,1]){
-        at(white,side*w*.24,.04,up+2,w*.3,1.7,.2)
-        at(glass,side*w*.24,.1,up+2,w*.24,1.35,.2)
-        at(glass,side*w*.24,-d-.1,up+2,w*.24,1.35,.2)
-      }
-      if(n%3===0){
-        at(white,0,.6,up+.35,w*.86,.2,1.3)
-        at(steel,0,1.2,up+.95,w*.86,.9,.1)
-      }
-    }
-    if(n%4===3){
-      // Flat roof with a parapet, a stair head and a steel water tank.
-      at(wall,0,-d/2,tall+.1,w+.3,.5,d+.3)
-      at(0xa9a294,0,-d/2,tall+.37,w-.6,.1,d-.6)
-      at(wall,w*.2,-d*.72,tall+1.4,w*.36,2.4,d*.34)
-      at(0xc3ccd0,-w*.25,-d*.6,tall+1.5,1.6,2,1.6)
-    }else{
-      const p=spot(0,-d/2),front=n%5===2
-      if(front)gable(p.z,p.x,.4+tall,d+1,w*.36,w+1.1,face,roof,wall)
-      else gable(p.z,p.x,.4+tall,w+.5,d*.32,d+1.5,face+Math.PI/2,roof,wall)
-    }
-    if(shop){
-      at([red,blue,0x2f9e79,0xe0a030][n%4],0,1.1,3.05,w*.92,.18,2.2)
-      at(white,0,2.2,2.9,w*.92,.35,.12)
-      const p=spot(0,.3)
-      boards.sign(shops[n%shops.length],inks[n%inks.length],p.x,4.35,p.z,1.15,face)
-    }
-    // Pots by the door, crates or a scooter.
-    const side=w*.4
-    if(n%3===1)for(const k of [0,.9]){at(0xa8583c,side-k,.7,.3,.6,.6,.6);at(0x4f8f4c,side-k,.7,.95,.8,.8,.8)}
-    if(n%3===2){at(hulls[n%4],-side,1.1,.75,.5,.7,1.5);at(navy,-side,1.1,.35,.3,.6,1.9);at(steel,-side,1.7,1.25,.9,.12,.12)}
-    const a=spot(-w/2,0),b=spot(w/2,-d)
-    solids.push(new T.Box3(new T.Vector3(Math.min(a.x,b.x),0,Math.min(a.z,b.z)),new T.Vector3(Math.max(a.x,b.x),tall,Math.max(a.z,b.z))))
-  }
-  // Houses side by side along a front that runs from a to b.
   function row(a:number,b:number,front:number,face:number,count:number,shopShare=0){
-    const step=(b-a)/count
+    const step=(b-a)/count,along=face===north||face===south
     for(let i=0;i<count;i++){
-      const mid=a+(i+.5)*step,w=step-.5-1.2*noise(houses+17),d=9+2*noise(houses+31),storeys=1+Math.floor(noise(houses+3)*2.6)
-      const shop=noise(houses+44)<shopShare
-      if(face===north||face===south)house(mid,front,w,d,storeys,face,shop)
-      else house(front,mid,w,d,storeys,face,shop)
+      const n=houses++,mid=a+(i+.5)*step,z=along?mid:front,y=along?front:mid
+      const shop=noise(n+44)<shopShare,kinds=shop?shopTypes:houseTypes,type=kinds[(n*3+Math.floor(n/kinds.length))%kinds.length]
+      // Two palettes to a type keep the number of batches down.
+      const name='suburban/building-type-'+type+paints[('acehiklr'.indexOf(type)+n%2)%4]
+      const size=extent(name),scale=Math.min(8.4,(step-.5)/size.x),{at,spot}=frame(z,y,face)
+      const wide=size.x*scale,deep=size.z*scale,middle=spot(0,-deep/2)
+      sized(name,middle.z,-middle.x,Math.max(wide,deep),face)
+      if(shop){
+        at([red,blue,0x2f9e79,0xe0a030][n%4],0,.5,3.05,wide*.86,.18,2.4)
+        at(white,0,1.7,2.9,wide*.86,.35,.12)
+        at(0xffe1a0,0,.05,2.7,wide*.7,.3,.12,glow.block)
+        const p=spot(0,.3)
+        boards.sign(shops[n%shops.length],inks[n%inks.length],p.x,4.35,p.z,1.15,face)
+      }
+      const c=spot(-wide/2,0),d=spot(wide/2,-deep)
+      solids.push(new T.Box3(new T.Vector3(Math.min(c.x,d.x),0,Math.min(c.z,d.z)),new T.Vector3(Math.max(c.x,d.x),size.y*scale,Math.max(c.z,d.z))))
     }
   }
   const place:Place=(name,z,x,size,yaw)=>sized(name,z,-x,size,yaw)
@@ -288,10 +253,10 @@ export function buildCoastTown({lot,terrace,block,parts,glow,boards,solids,sized
 
   // Guesthouse street, facing the beach road.
   lot(1092,250,1200,294,.4,concrete)
-  row(1093,1140,292.5,south,4,.2)
-  row(1152,1199,292.5,south,4,.2)
+  row(1093,1140,292.5,south,4)
+  row(1152,1199,292.5,south,4)
   row(1094,1198,252,north,8)
-  for(const [z,name] of [[1116.5,'聽海民宿'],[1175.5,'浪花民宿']] as const)boards.sign(name,'#2b5fa8',-293.6,9.6,z,1.7,south)
+  for(const [z,name] of [[1122.4,'聽海民宿'],[1181.4,'浪花民宿']] as const)boards.sign(name,'#2b5fa8',-292.9,4.5,z,1.5,south)
   for(let i=0;i<8;i++)car(i*3,1100+i*12+(i>3?4:0),273,i%2?north:south)
 
   // Seaside park between the freight road and the ridge.

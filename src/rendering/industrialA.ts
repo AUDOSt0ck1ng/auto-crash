@@ -1,11 +1,11 @@
-import {buildRaceSurface,previewPoint} from './industrialSurface'
+import {buildRaceSurface,paveYardRoads,previewPoint} from './industrialSurface'
 import * as T from 'three'
 import {industrialLoop as map} from '../game/industrialLoop'
 import {section} from '../game/cityRoad'
 import type {Road} from './road'
 import {shapeGround,plateauHeight} from './industrialTerrain'
 import {buildHarbor,feederBerth,paintHarbor,quayRoad,parkingEntry} from './harbor'
-import {dockAccess,factoryPlot,freightRoads,paintBays,truckCourt,types} from './portApproach'
+import {dockAccess,factoryPlot,freightRoads,truckCourt,types} from './portApproach'
 import {addYards,paintYards,yardLevel,freightY} from './industrialYards'
 import {batchClosedBridge,buildBridge} from './bascule'
 import {instanceFixtures,loadModels} from './cityKit'
@@ -30,6 +30,11 @@ const factoryStreet=section([65,-269],[
 
 // The tank farm street runs on into the quay road. Painted as one, no seam shows and the dashes carry on.
 const [tankStreet,tankLink]=freightRoads
+// The same link from its other end, to round the corners there.
+const tankLinkBack:Road={...tankLink,sample:(d,x)=>{
+  const p=tankLink.sample(tankLink.length-d,-(x??0))
+  return {...p,yaw:p.yaw+Math.PI}
+}}
 const terminalStreet:Road={...tankStreet,length:tankStreet.length+quayRoad.length,
   sample:(d,x)=>d<tankStreet.length?tankStreet.sample(d,x):quayRoad.sample(d-tankStreet.length,x)}
 
@@ -39,6 +44,7 @@ const links=[...joins,nightMarket.roads.pit]
 const edge=strips.ac[1]
 
 export {previewPoint}
+const serviceRoads=[terminalStreet,tankLink,factoryStreet,parkingEntry,dockAccess,truckCourt,southDrive,startDrive]
 function pavement(){
   const canvas=document.createElement('canvas')
   canvas.width=4096
@@ -57,7 +63,6 @@ function pavement(){
   ctx.strokeStyle='#efcf83'
   ctx.lineWidth=.45
   for(const z of [189,237,285])ctx.strokeRect(z,47,43,25)
-  const serviceRoads=[terminalStreet,tankLink,factoryStreet,parkingEntry,dockAccess,truckCourt,southDrive,startDrive]
   const roads=[...serviceRoads,...links,...Object.values(map.closed),...Object.values(map.roads)].filter(road=>road!==map.roads.bridge)
   function line(road:Road,width:number,color:string,offset=0){
     ctx.beginPath()
@@ -71,30 +76,9 @@ function pavement(){
     ctx.strokeStyle=color
     ctx.stroke()
   }
-  const unmarkedRoads=new Set<Road>([parkingEntry,dockAccess,truckCourt])
-  for(const [w,color] of [[5,'#778895'],[4,'#d3d4c8'],[1,'#f9f5db'],[0,'#38495b']] as const){
-    for(const road of roads)line(road,road.width+w,color)
-    // Round both corners of the dock entrance in each pavement layer.
-    const center=dockAccess.sample(0).z
-    const edge=(map.closed.departureB.width+w)/2
-    const half=(dockAccess.width+w)/2
-    ctx.fillStyle=color
-    for(const side of [-1,1]){
-      const z=center+side*half
-      ctx.beginPath()
-      ctx.moveTo(z+side*4,edge)
-      ctx.quadraticCurveTo(z,edge,z,edge+4)
-      ctx.lineTo(center,edge+4)
-      ctx.lineTo(center,edge-1)
-      ctx.fill()
-    }
-  }
-  paintBays(ctx)
-  ctx.setLineDash([3,4])
-  for(const road of serviceRoads){
-    if(unmarkedRoads.has(road))continue
-    line(road,.23,'#ffca50')
-  }
+  // An undercoat for the paving laid on top, narrower so that its soft edges stay hidden.
+  for(const [w,color] of [[5,'#778895'],[4,'#d3d4c8'],[1,'#f9f5db'],[0,'#38495b']] as const)
+    for(const road of roads)line(road,road.width+w-.6,color)
   const tex=new T.CanvasTexture(canvas)
   tex.colorSpace=T.SRGBColorSpace
   tex.anisotropy=8
@@ -113,6 +97,7 @@ export async function buildIndustrialA(scene:T.Scene,mode: 'tour'|'race'='tour')
   scene.add(world)
   world.add(pavement())
   buildRaceSurface(world,[factoryStreet,freightRoads[0],dockAccess,southDrive,startDrive],links)
+  paveYardRoads(world,serviceRoads,{east:575,connections:[tankLink,tankLinkBack],main:[...Object.values(map.closed),...Object.values(map.roads)]})
   const models=await loadModels(assets,modelName)
   await addPalettes(models)
   const fixtures:T.Group[]=[]

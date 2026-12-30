@@ -20,7 +20,7 @@ import {addPalettes,createTown,modelName,noise,scatter} from './town'
 import {buildViaduct} from './viaduct'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,industrial/{building-{d,g,m},shipping-container-*}.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern,pitsGarage}.glb,shop/freezer.glb,watercraft/{boat-fishing-small,boat-tug-*}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,suburban/*.glb,industrial/{building-{d,g,m},shipping-container-*}.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,lightPostModern,pitsGarage}.glb,shop/freezer.glb,watercraft/{boat-fishing-small,boat-tug-*}.glb}',{eager:true,import:'default',query:'?url'})
 
 const {roads,closed}=map
 const decks:readonly Road[]=bridges
@@ -80,7 +80,7 @@ export async function buildCoast(scene:T.Scene,mode:'tour'|'race'='tour'){
   // District C names twenty shops before it reaches this side of the viaduct.
   const {lot,terrace,yardLane}=createTown({extent,put,block,boards,floors,solids,floorAt,shops:20})
   buildEastTown({lot,terrace,yardLane,block,glow,boards,solids,pools,sized:(name,z,y,size,yaw)=>sized(name,z,y,size,yaw,floorAt(z,y))})
-  buildCoastTown({lot,terrace,block,parts,glow,boards,solids,offRoad,sized:(name,z,y,size,yaw)=>sized(name,z,y,size,yaw,floorAt(z,y)),rock:rocks.rock})
+  buildCoastTown({lot,terrace,extent,block,parts,glow,boards,solids,offRoad,sized:(name,z,y,size,yaw)=>sized(name,z,y,size,yaw,floorAt(z,y)),rock:rocks.rock})
   // The basin's east quay, as in district C.
   basin.slice(1).forEach(([c,d],i)=>{
     const [a,b]=basin[i]

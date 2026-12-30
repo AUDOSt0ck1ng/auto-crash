@@ -3,6 +3,9 @@ import type {Road} from './road'
 import {nightMarket} from '../game/nightMarket'
 import {industrialLoop as map} from '../game/industrialLoop'
 import {plateauHeight} from './industrialTerrain'
+import {yardLevel} from './industrialYards'
+import {bayLines,dockAccess,truckCourt} from './portApproach'
+import {parkingEntry} from './harbor'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 
 export function previewPoint(road:Road,d:number,offset=0){
@@ -34,6 +37,9 @@ type Paving={
   patches?:[number,number,number][] // Slivers of verge to pave over: z, x and radius.
   west?:number // Roads that run off the map stop at these z.
   east?:number
+  unmarked?:Road[] // Roads without a centre line.
+  main?:Road[] // Roads paved elsewhere. Lane lines stop where they run onto these.
+  lines?:[number,number,number,number][] // Painted bay lines along z: from z, to z, x and width.
 }
 // Side streets start inside the road they leave, and their corners are rounded into it.
 const cornerRadius=4
@@ -68,7 +74,7 @@ function mouth(road:Road,mains:{x:number,z:number,half:number}[]){
   }
   return {from,to,at,flare}
 }
-export function paveRoads(world:T.Group,{roads,connections,height,point,service,wide,closed=()=>false,patches=[],west=-Infinity,east=Infinity}:Paving){
+export function paveRoads(world:T.Group,{roads,connections,height,point,service,wide,closed=()=>false,patches=[],west=-Infinity,east=Infinity,unmarked=[],lines=[],main=[]}:Paving){
   const points:number[]=[],colors:number[]=[],indices:number[]=[]
   function vertex(z:number,x:number,rgb:T.Color){
     z=T.MathUtils.clamp(z,west,east)
@@ -145,12 +151,19 @@ export function paveRoads(world:T.Group,{roads,connections,height,point,service,
     return {x,z,half:road.width/2}
   }))
   const race=samples(roads.filter(road=>!closed(road))),through=samples(roads.filter(road=>!connections.includes(road)))
+  const elsewhere=samples(main)
   // Closed roads give way to the race road, and side streets to every road they leave.
   const givesWay=(road:Road,d:number,offset:number)=>{
     const p=road.sample(d,offset)
-    return (connections.includes(road)?through:race).some(({x,z,half})=>Math.hypot(x-p.x,z-p.z)<half)
+    return [...connections.includes(road)?through:race,...elsewhere].some(({x,z,half})=>Math.hypot(x-p.x,z-p.z)<half)
+  }
+  for(const [z0,z1,x,width] of lines){
+    const rgb=new T.Color(0xf2cd70),j=points.length/3
+    for(const z of [z0,z1])for(const side of [-1,1])vertex(z,x+side*width/2,rgb)
+    indices.push(j,j+2,j+1,j+1,j+2,j+3)
   }
   for(const road of roads){
+    if(unmarked.includes(road))continue
     const pit=service(road)
     for(let start=0;start<road.length;start+=7){
       const end=Math.min(start+3,road.length)
@@ -161,6 +174,15 @@ export function paveRoads(world:T.Group,{roads,connections,height,point,service,
     }
   }
   flush(++layer)
+}
+
+// Streets on the raised yards. Drawn layer by layer with the race roads, so their junctions join up.
+export function paveYardRoads(world:T.Group,roads:Road[],rest:Partial<Paving>){
+  // A kerb along the very edge of a ramp or yard still belongs to it.
+  const reach=[[0,0],[.06,0],[-.06,0],[0,.06],[0,-.06]]
+  paveRoads(world,{roads,connections:[],point:(road,d)=>previewPoint(road,d),
+    height:(z,x)=>Math.max(plateauHeight(z,x),...reach.map(([a,b])=>yardLevel(z+a,x+b))),
+    service:()=>false,wide:()=>false,unmarked:[dockAccess,truckCourt,parkingEntry],lines:bayLines,closed:()=>true,...rest})
 }
 
 export function buildRaceSurface(world:T.Group,connections:Road[],links:Road[]){

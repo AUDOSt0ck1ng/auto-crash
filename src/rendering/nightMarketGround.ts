@@ -4,7 +4,7 @@ import {shapeGround} from './industrialTerrain'
 import {addYards,approachYards,paintYards} from './industrialYards'
 import {paintEastTown} from './eastTown'
 import {paintHarbourQuay,paintPark} from './sharedEdge'
-import {dockAccess,freightRoads,paintApproach,paintBays,truckCourt} from './portApproach'
+import {dockAccess,freightRoads,paintApproach,truckCourt} from './portApproach'
 
 // Painted ground and water. Coordinates are [z, y] metres with y pointing south, as on the plan.
 export const area={left:373,right:1085,top:-175,bottom:490}
@@ -71,11 +71,11 @@ function paint(c:CanvasRenderingContext2D){
       const p=road.sample(d)
       c.lineTo(p.z,-p.x)
     }
-    c.lineWidth=road.width+extra
+    // Under the paving, and narrower so that its soft edges stay hidden.
+    c.lineWidth=road.width+extra-.6
     c.strokeStyle=color
     c.stroke()
   }
-  paintBays(c)
   c.restore()
   paintPark(c)
   // The old quarter is paved between the two branches and out to the park.
