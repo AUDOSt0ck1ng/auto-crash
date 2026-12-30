@@ -125,11 +125,11 @@ export function openCommunity({type,seat,done}:Options={}){
     if(!shown.length){
       const none=document.createElement('p')
       none.className='noWorks'
-      none.textContent='沒有符合的作品'
+      none.textContent=more.disabled?'載入中…':'沒有符合的作品'
       list.append(none)
     }
     if(cursor)list.append(more)
-    status.textContent=shown.length+' 件'
+    status.textContent=more.disabled?'載入中…':shown.length+' 件'
     return shown
   }
   // The preview follows the list, unless it shows something that is still there.

@@ -264,6 +264,9 @@ try{
     const page=await open({answer:async asked=>{if(asked==='first')await held}})
     await page.click('#menuButton')
     await page.click('#community')
+    // Nothing is known yet, which is not the same as nothing found.
+    await page.getByRole('button',{name:'動物',exact:true}).click()
+    assert.equal(await page.textContent('.noWorks'),'載入中…')
     await page.fill('.gallery input',site+'8')
     await page.keyboard.press('Enter')
     await page.locator('.workTile').waitFor()
