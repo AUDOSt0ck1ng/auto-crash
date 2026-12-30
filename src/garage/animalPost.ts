@@ -26,10 +26,12 @@ export function animalPost(card:AnimalCard,picture:string){
   return body.length+preview.length<=budget?body+preview:body
 }
 
-export function readAnimalPost(body:string){
+// The JSON inside a post of any kind, with a shortened animal back to normal.
+export function postJson(body:string):unknown{
   const match=/^```(json|auto-crash-animal)[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*\r?$/im.exec(body)
-  if(!match||match[2].length>maxAnimalBytes)throw Error('找不到可匯入的動物卡或超過 80 KB')
+  if(!match||match[2].length>maxAnimalBytes)throw Error('找不到可匯入的卡片或超過 80 KB')
   const raw=JSON.parse(match[2])
   if(match[1].toLowerCase()==='auto-crash-animal'&&typeof raw?.glb==='string')raw.glb=expand(raw.glb)
-  return parseAnimalCard(raw)
+  return raw
 }
+export const readAnimalPost=(body:string)=>parseAnimalCard(postJson(body))
