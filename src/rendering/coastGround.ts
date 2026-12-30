@@ -3,6 +3,7 @@ import {coastLoop} from '../game/coast'
 import {shore as harbourShore} from './nightMarketGround'
 import {noise} from './town'
 import {paintEastTown} from './eastTown'
+import {paintPark} from './sharedEdge'
 
 // Painted ground, water and hills. Coordinates are [z, y] metres with y pointing south, as on the plan.
 export const area={left:900,right:1700,top:-190,bottom:620}
@@ -207,6 +208,9 @@ function paint(c:CanvasRenderingContext2D){
   c.fillRect(1357,40,27,72)
   c.fillRect(1318,-14,22,29)
   paintEastTown(c)
+  paintPark(c)
+  c.fillStyle='#c9c0ab'
+  c.fillRect(690,256,220,5)
   c.fillStyle='#c9c0ab'
   c.fillRect(1262,-87,122,9)
   c.fillRect(1306,-87,28,45)

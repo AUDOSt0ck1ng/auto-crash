@@ -1,7 +1,11 @@
 import * as T from 'three'
 import type {Road} from './road'
+import {nightMarket} from '../game/nightMarket'
 import {industrialLoop as map} from '../game/industrialLoop'
 import {plateauHeight} from './industrialTerrain'
+import {yardLevel} from './industrialYards'
+import {dockAccess,truckCourt} from './portApproach'
+import {parkingEntry} from './harbor'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 
 export function previewPoint(road:Road,d:number,offset=0){
@@ -11,38 +15,114 @@ export function previewPoint(road:Road,d:number,offset=0){
   return p
 }
 
+// Two paired roads side by side are a little narrower than the full road they leave and rejoin.
+// Each widens towards its ends so that the outer kerbs meet the full road's.
+const fullWidth=15
+function widening(road:Road,d:number){
+  if(road.lanes.length!==2)return 0
+  return (fullWidth-road.width-2*pairOffset)/2*(1-T.MathUtils.smoothstep(Math.min(d,road.length-d),0,20))
+}
+// Paving reaches this far past a road's ends, so no kerb shows through the seam with the next road.
+const seam=.3
+
 // One batch per paint layer keeps junctions open where multiple roads meet.
 // Offsets use the tangent of the sampled centreline to avoid faceted bends.
+// Three roads meet around a scrap of verge too small to keep, south of the A–C bridge.
+export const forkPatch:[number,number,number][]=[[480.3,-328.2,2]]
+// A painted line on the ground from [z, y] to [z, y], with its width and colour. y is -x, as on the plans.
+export type Line=[number,number,number,number,number,number]
+export function frame(z:number,y:number,w:number,h:number,width:number,color:number):Line[]{
+  return [[z,y,z+w,y,width,color],[z,y+h,z+w,y+h,width,color],[z,y,z,y+h,width,color],[z+w,y,z+w,y+h,width,color]]
+}
 type Paving={
   roads:Road[],connections:Road[],height:(z:number,x:number)=>number
   point:(road:Road,d:number)=>{x:number,z:number}
   service:(road:Road)=>boolean,wide:(road:Road)=>boolean
-  west?:number // Roads that run off the map stop at this z.
+  closed?:(road:Road)=>boolean // Their lane lines stop where they run onto the race road.
+  patches?:[number,number,number][] // Slivers of verge to pave over: z, x and radius.
+  west?:number // Roads that run off the map stop at these z.
+  east?:number
+  unmarked?:Road[] // Roads without a centre line.
+  main?:Road[] // Roads paved elsewhere. Lane lines stop where they run onto these.
+  lines?:Line[]
 }
-export function paveRoads(world:T.Group,{roads,connections,height,point,service,wide,west=-Infinity}:Paving){
+// Side streets start inside the road they leave, and their corners are rounded into it.
+const cornerRadius=4
+function mouth(road:Road,mains:{x:number,z:number,half:number}[]){
+  const start=road.sample(0,0),near=mains.filter(p=>Math.hypot(p.x-start.x,p.z-start.z)<45)
+  // Metres from the paved edge of the nearest through road. Negative on the road itself.
+  const beyond=(x:number,z:number)=>near.reduce((least,p)=>Math.min(least,Math.hypot(p.x-x,p.z-z)-p.half),Infinity)
+  function at(d:number){
+    if(d>=0)return road.sample(d,0)
+    return {...start,x:start.x+d*Math.sin(start.yaw),z:start.z+d*Math.cos(start.yaw)}
+  }
+  let from=0,to=7
+  // Reach in until both rounded corners lie on the through road, also where it is met at an angle.
+  const reachesIn=(d:number)=>[-1,1].every(side=>{
+    const p=at(d),edge=side*(road.width/2+cornerRadius)
+    return beyond(p.x+edge*Math.cos(p.yaw),p.z-edge*Math.sin(p.yaw))<-.3
+  })
+  while(from>-16&&!reachesIn(from))from-=.5
+  while(to<14&&beyond(at(to).x,at(to).z)<cornerRadius+1)to+=.5
+  // How far the edge on one side swings out to meet the through road's edge. extra is the width of the kerb layer.
+  // A point is paved on either road, or in the corner between them where its distances a and b to the two edges
+  // satisfy the circle below. It touches both edges at any angle between the roads.
+  function flare(d:number,side:number,extra:number){
+    const p=at(d),radius=cornerRadius-extra/2
+    let a=0
+    for(;a<radius;a+=.1){
+      const edge=side*((road.width+extra)/2+a+.1)
+      const b=beyond(p.x+edge*Math.cos(p.yaw),p.z-edge*Math.sin(p.yaw))-extra/2
+      if(b>0&&(b>=radius||(radius-a-.1)**2+(radius-b)**2<radius*radius))break
+    }
+    return a
+  }
+  return {from,to,at,flare}
+}
+export function paveRoads(world:T.Group,{roads,connections,height,point,service,wide,closed=()=>false,patches=[],west=-Infinity,east=Infinity,unmarked=[],lines=[],main=[]}:Paving){
   const points:number[]=[],colors:number[]=[],indices:number[]=[]
   function vertex(z:number,x:number,rgb:T.Color){
+    z=T.MathUtils.clamp(z,west,east)
     points.push(x,height(z,x)+(layer===4?.043:.028),z)
     colors.push(rgb.r,rgb.g,rgb.b)
   }
   function ribbon(road:Road,start:number,end:number,offset:number,width:number,color:number){
     const rgb=new T.Color(color)
     const count=Math.ceil((end-start)*2)
-    const across=width>1&&wide(road)?10:1
+    const paving=width>=road.width
+    const across=paving&&wide(road)?10:1
     for(let i=0;i<=count;i++){
       const d=T.MathUtils.lerp(start,end,i/count)
       const p=point(road,d)
       const a=road.sample(d-.45,0),b=road.sample(d+.45,0)
       const yaw=Math.atan2(b.x-a.x,b.z-a.z)
       const j=points.length/3
+      const past=paving?i===0?-seam:i===count?seam:0:0
+      const full=paving?width+2*widening(road,d):width
       for(let k=0;k<=across;k++){
-        const edge=offset+width*(k/across-.5)
-        vertex(Math.max(west,p.z-edge*Math.sin(yaw)),p.x+edge*Math.cos(yaw),rgb)
+        const edge=offset+full*(k/across-.5)
+        vertex(p.z-edge*Math.sin(yaw)+past*Math.cos(yaw),p.x+edge*Math.cos(yaw)+past*Math.sin(yaw),rgb)
       }
       if(i)for(let k=0;k<across;k++){
         const prev=j+k-across-1
         indices.push(prev,j+k,prev+1,prev+1,j+k,j+k+1)
       }
+    }
+  }
+  const mains=roads.filter(road=>!connections.includes(road)).flatMap(road=>Array.from({length:Math.ceil(road.length)+1},(_,i)=>{
+    const {x,z}=point(road,Math.min(i,road.length))
+    return {x,z,half:road.width/2}
+  }))
+  const mouths=connections.map(road=>({road,...mouth(road,mains)}))
+  function opening({road,from,to,at,flare}:typeof mouths[number],extra:number,color:number){
+    const rgb=new T.Color(color),count=Math.ceil((to-from)*5)
+    for(let i=0;i<=count;i++){
+      const d=T.MathUtils.lerp(from,to,i/count),p=at(d),j=points.length/3
+      for(const side of [-1,1]){
+        const edge=side*((road.width+extra)/2+flare(d,side,extra))
+        vertex(p.z-edge*Math.sin(p.yaw),p.x+edge*Math.cos(p.yaw),rgb)
+      }
+      if(i)indices.push(j-2,j,j-1,j-1,j,j+1)
     }
   }
   function flush(layer:number){
@@ -62,25 +142,60 @@ export function paveRoads(world:T.Group,{roads,connections,height,point,service,
   let layer=0
   for(const [extra,color] of [[5,0x778895],[4,0xd3d4c8],[1,0xf9f5db],[0,0x38495b]]){
     for(const road of roads)ribbon(road,0,road.length,0,road.width+extra,color)
-    for(const road of connections)ribbon(road,0,7,0,road.width+extra,color)
+    for(const street of mouths)opening(street,extra,color)
+    if(!extra)for(const [z,x,r] of patches){
+      const rgb=new T.Color(color),centre=points.length/3
+      vertex(z,x,rgb)
+      for(let i=0;i<=12;i++)vertex(z+r*Math.cos(i*Math.PI/6),x+r*Math.sin(i*Math.PI/6),rgb)
+      for(let i=1;i<=12;i++)indices.push(centre,centre+i,centre+i+1)
+    }
     flush(++layer)
   }
+  const samples=(roads:Road[])=>roads.flatMap(road=>Array.from({length:Math.ceil(road.length)+1},(_,i)=>{
+    const {x,z}=point(road,Math.min(i,road.length))
+    return {x,z,half:road.width/2}
+  }))
+  const race=samples(roads.filter(road=>!closed(road))),through=samples(roads.filter(road=>!connections.includes(road)))
+  const elsewhere=samples(main)
+  // Closed roads give way to the race road, and side streets to every road they leave.
+  const givesWay=(road:Road,d:number,offset:number)=>{
+    const p=road.sample(d,offset)
+    return [...connections.includes(road)?through:race,...elsewhere].some(({x,z,half})=>Math.hypot(x-p.x,z-p.z)<half)
+  }
+  for(const [z0,y0,z1,y1,width,color] of lines){
+    // Half a width longer at both ends, so that corners close.
+    const rgb=new T.Color(color),j=points.length/3,k=width/2/Math.hypot(z1-z0,y1-y0),dz=(z1-z0)*k,dy=(y1-y0)*k
+    for(const [z,y] of [[z0-dz,y0-dy],[z1+dz,y1+dy]])for(const side of [-1,1])vertex(z-side*dy,-y-side*dz,rgb)
+    indices.push(j,j+2,j+1,j+1,j+2,j+3)
+  }
   for(const road of roads){
+    if(unmarked.includes(road))continue
     const pit=service(road)
     for(let start=0;start<road.length;start+=7){
       const end=Math.min(start+3,road.length)
       for(const offset of road.width<15?[0]:[-3.2,0,3.2]){
-        ribbon(road,start,end,offset,pit?1:.23,pit?0x46efc8:offset?0xe2e4df:0xffca50)
+        if(closed(road)&&(givesWay(road,start,offset)||givesWay(road,end,offset)))continue
+        ribbon(road,start,end,offset,pit?1:.23,pit?0x46efc8:offset||road.lanes.length===2?0xe2e4df:0xffca50)
       }
     }
   }
   flush(++layer)
 }
 
+// Streets on the raised yards. Drawn layer by layer with the race roads, so their junctions join up.
+export function paveYardRoads(world:T.Group,roads:Road[],rest:Partial<Paving>){
+  // A kerb along the very edge of a ramp or yard still belongs to it.
+  const reach=[[0,0],[.06,0],[-.06,0],[0,.06],[0,-.06]]
+  paveRoads(world,{roads,connections:[],point:(road,d)=>previewPoint(road,d),
+    height:(z,x)=>Math.max(plateauHeight(z,x),...reach.map(([a,b])=>yardLevel(z+a,x+b))),
+    service:()=>false,wide:()=>false,unmarked:[dockAccess,truckCourt,parkingEntry],closed:()=>true,...rest})
+}
+
 export function buildRaceSurface(world:T.Group,connections:Road[],links:Road[]){
-  paveRoads(world,{connections,height:plateauHeight,point:previewPoint,
+  const raced=new Set<Road>(Object.values(map.roads))
+  paveRoads(world,{connections,patches:forkPatch,east:575,height:plateauHeight,point:previewPoint,closed:road=>!raced.has(road),
     roads:[...links,...Object.values(map.closed),...Object.values(map.roads)].filter(road=>road!==map.roads.bridge),
-    service:road=>road===map.roads.pit||road===map.closed.serviceB,
+    service:road=>road===map.roads.pit||road===map.closed.serviceB||road===nightMarket.roads.pit,
     wide:road=>road===map.roads.turn||road===map.closed.serviceB
   })
   addDecals(world)

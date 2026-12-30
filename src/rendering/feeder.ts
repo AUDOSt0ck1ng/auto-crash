@@ -1,5 +1,4 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 export type Place=(name:string,z:number,x:number,size:number,yaw?:number)=>T.Group
 
@@ -29,31 +28,36 @@ export function stackContainers(place:Place,z:number,x:number,count:number,base=
   })
 }
 
-// Bow toward +Z, amidships near z 230 and x -202, where district A moors it.
-export function buildFeeder(place:Place){
-  const navy=0x243d54,steel=0x435869,white=0xf6f4df,red=0xc74432
-  const {parts,block}=blockBatch()
-  const vessel=new T.Group()
-  const cargo:T.Group[]=[]
-  const ship=-202
-  block(red,230,1,ship,112,2,21)
-  block(navy,230,3.4,ship,112,2.8,21)
-  block(steel,230,4.9,ship,112,.4,20)
-  for(let i=0;i<9;i++){
-    block(red,287+i*2,1,ship,2,2,20-i*2)
-    block(navy,287+i*2,3.4,ship,2,2.8,20-i*2)
+// The kit's cargo ship, enlarged without the oversized containers it comes with. Its keel sits below the water.
+const shipSize=65,draught=1.5,deckHeight=1.104*shipSize/10.55-draught
+// Hull colours, as steps across the kit's palette from the ship's own orange.
+const hulls={blue:.375,red:.25,green:-.125}
+const painted=new Map<T.BufferGeometry,Map<number,T.BufferGeometry>>()
+function repaint(geometry:T.BufferGeometry,step:number){
+  const known=painted.get(geometry)??new Map<number,T.BufferGeometry>()
+  painted.set(geometry,known)
+  let copy=known.get(step)
+  if(!copy){
+    copy=geometry.clone()
+    const uv=copy.attributes.uv
+    for(let i=0;i<uv.count;i++)if(uv.getX(i)>.375&&uv.getX(i)<.5&&uv.getY(i)>.5&&uv.getY(i)<.75)uv.setX(i,uv.getX(i)+step)
+    known.set(step,copy)
   }
-  for(let i=0;i<7;i++)for(let j=0;j<4;j++)
-    cargo.push(...stackContainers(place,203+i*12,ship-7.5+j*5,1+(i+j)%2,5.1,10.8))
-  block(white,189,10,ship,11,10,15)
-  block(navy,189,15,ship,13,2,19)
-  block(white,189,16.4,ship,13.5,.8,20)
-  block(red,180,11,ship,4,12,5)
-  block(navy,180,17,ship,4,2,5)
-  block(white,189,20,ship,.5,8,.5)
-  block(white,189,22,ship,.5,.5,6)
-  const hull=new T.Mesh(mergeGeometries(parts),new T.MeshLambertMaterial({vertexColors:true}))
-  hull.castShadow=hull.receiveShadow=true
-  vessel.add(hull)
+  return copy
+}
+export function cargoShip(place:Place,color:keyof typeof hulls,z:number,x:number,yaw=0){
+  const group=place('ship-cargo-a',z,x,shipSize,yaw)
+  for(const load of ['a','b','c'])group.getObjectByName('cargo-'+load)?.removeFromParent()
+  group.traverse(node=>{if(node instanceof T.Mesh)node.geometry=repaint(node.geometry as T.BufferGeometry,hulls[color])})
+  group.position.y=-draught
+  return group
+}
+// The container feeder that sails through the bridges: amidships at the origin, bow toward +Z.
+// Containers of the quay's size stand three abreast on its deck, highest amidships.
+const tiers=[[1,2,1],[2,3,2],[3,2,3]]
+export function buildFeeder(place:Place){
+  const vessel=new T.Group(),cargo=[cargoShip(place,'blue',0,0)]
+  tiers.forEach((row,i)=>row.forEach((count,j)=>cargo.push(...stackContainers(place,-24.6+i*12,(j-1)*5.3,count,deckHeight))))
+  vessel.add(...cargo)
   return {vessel,cargo}
 }

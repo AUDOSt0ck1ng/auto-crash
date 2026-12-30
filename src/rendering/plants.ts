@@ -1,10 +1,9 @@
 import * as T from 'three'
 import {random} from '../game/race'
 import {instanceFixtures,loadModels} from './cityKit.ts'
+import {repaint} from './greenery.ts'
 
-const assets=import.meta.glob<string>('../../assets/art/nature/*.glb',{eager:true,query:'?url',import:'default'})
-// The kit's grass is turquoise. These match the circuit's own ground. Keys are the kit's material names.
-const paint:Record<string,number>={grass:0x5aa552,stone:0xb4bcbe}
+const assets=import.meta.glob<string>('../../assets/art/nature/{plant_*,flower_*,grass_leafsLarge,stone_smallE}.glb',{eager:true,query:'?url',import:'default'})
 const flowers=['flower_redA','flower_yellowA','flower_purpleA']
 type Track={length:number,decorationSeed:number,sample:(d:number,x:number)=>{x:number,z:number}}
 
@@ -12,14 +11,7 @@ type Track={length:number,decorationSeed:number,sample:(d:number,x:number)=>{x:n
 export async function buildPlants(scene:T.Scene,track:Track,free:(d:number,side:number)=>boolean){
   const models=await loadModels(assets),fixtures:T.Group[]=[],rng=random(track.decorationSeed+1)
   for(const model of models.values()){
-    model.traverse(m=>{
-      if(!(m instanceof T.Mesh))return
-      const material=m.material as T.MeshStandardMaterial,color=paint[material.name]
-      if(color!==undefined)material.color.set(color)
-      // The kit leaves its materials fully metallic, which turns black without reflections.
-      material.metalness=0
-      material.side=T.DoubleSide
-    })
+    repaint(model)
     // Stand every model on its own middle.
     const box=new T.Box3().setFromObject(model,true),centre=box.getCenter(new T.Vector3())
     model.position.sub(new T.Vector3(centre.x,box.min.y,centre.z))

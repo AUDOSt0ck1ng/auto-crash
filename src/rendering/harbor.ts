@@ -2,8 +2,11 @@ import {yardHeight,freightY} from './industrialYards'
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {section} from '../game/cityRoad'
-import {buildApproach,paintApproach,quayKerb,truck} from './portApproach'
-import {blockBatch,buildFeeder,stackContainers,type Place} from './feeder'
+import {buildApproach,paintApproach,quayKerb} from './portApproach'
+import {frame,type Line} from './industrialSurface'
+import {boxTruck,containerTruck,freightTrain} from './freight'
+import {buildBuoys,paintHarbourQuay} from './sharedEdge'
+import {blockBatch,buildFeeder,cargoShip,stackContainers,type Place} from './feeder'
 
 export const quayRoad=section([352,-125],[
   [[260,-125],[160,-125],[81,-125]],
@@ -13,6 +16,9 @@ export const quayRoad=section([352,-125],[
   [[150,-229],[225,-229],[295,-229]]
 ],8)
 
+// Amidships of the moored feeder.
+export const feederBerth={z:290,x:-202.8}
+
 export const parkingEntry=section([85,-freightY],[[[85,-84],[85,-86],[85,-88]]],8)
 
 function paintParking(c:CanvasRenderingContext2D){
@@ -21,20 +27,6 @@ function paintParking(c:CanvasRenderingContext2D){
   c.beginPath()
   c.roundRect(57,88,121,29,2)
   c.fill()
-  // Two opposing rows share a nine-metre aisle. Leave the north entrance open.
-  c.strokeStyle='#f7ebc6'
-  c.lineWidth=.32
-  for(const [start,y,count] of [[60,89,4],[90,89,17],[60,107,23]]){
-    c.beginPath()
-    const back=y===89?y:y+9
-    c.moveTo(start,back)
-    c.lineTo(start+count*5,back)
-    for(let i=0;i<=count;i++){
-      c.moveTo(start+i*5,y)
-      c.lineTo(start+i*5,y+9)
-    }
-    c.stroke()
-  }
   c.fillStyle='#315e87'
   c.fillRect(59,99,7,7)
   c.fillStyle='white'
@@ -50,21 +42,29 @@ export function paintHarbor(c:CanvasRenderingContext2D){
   c.fillStyle='#277e95'
   c.fillRect(105,161,470,55)
   c.fillRect(373,141,202,83)
+  paintHarbourQuay(c)
+  c.fillStyle='#277e95'
+  c.fillRect(560,232,15,56)
   c.fillStyle='#42a3ad'
   for(let i=0;i<164;i++)c.fillRect(108+i*53%459,164+i*29%49,2+i%7,.48)
-  c.strokeStyle='#f5d38d'
-  c.lineWidth=.35
-  for(const [z,x,w,h] of [[105,143,259,14],[81,133,16,86],[250,237,103,12],[111,219,52,6]]){
-    c.strokeRect(z,x,w,h)
-    for(let i=13;i<w;i+=13)c.strokeRect(z+i,x,.1,h)
-  }
-  c.fillStyle='#efc76b'
-  c.font='bold 5px sans-serif'
-  c.fillText('TERMINAL   01',108,138)
-  c.fillText('YARD   02',266,138)
   c.restore()
   paintApproach(c)
 }
+
+// Parking bays and the container plots. The strip by the south quay stops at the kerb of the quay road.
+export const harborLines=():Line[]=>[
+  // Two opposing rows share a nine-metre aisle. Leave the north entrance open.
+  ...[[60,89,4],[90,89,17],[60,107,23]].flatMap(([start,y,count])=>{
+    const back=y===89?y:y+9
+    return [[start,back,start+count*5,back,.3,0xf7ebc6] as Line,
+      ...Array.from({length:count+1},(_,i):Line=>[start+i*5,y,start+i*5,y+9,.3,0xf7ebc6])]
+  }),
+  ...[[105,143,259,14],[81,133,16,86],[250,237,103,12],[111,219,52,3.2]].flatMap(([z,y,w,h])=>[
+    ...frame(z,y,w,h,.35,0xf5d38d),
+    ...Array.from({length:Math.ceil(w/13)-1},(_,i):Line=>[z+13*(i+1),y,z+13*(i+1),y+h,.35,0xf5d38d])
+  ]),
+  ...[189,237,285].flatMap(z=>frame(z,47,43,25,.45,0xefcf83))
+]
 
 export function buildHarbor(world:T.Group,place:Place){
   const navy=0x243d54,steel=0x435869,white=0xf6f4df,yellow=0xffac18,red=0xc74432
@@ -94,8 +94,13 @@ export function buildHarbor(world:T.Group,place:Place){
     }
   }
   block(steel,104,.6,-188,2,1.2,57)
-  // Container feeder moored alongside the south quay.
+  // The feeder lies ready under the eastern crane, with an empty ship waiting for cargo under the other.
   const {vessel,cargo}=buildFeeder(place)
+  cargoShip(place,'red',feederBerth.z-71,feederBerth.x)
+  // Harbour tugs, and buoys along the way to the bridge.
+  for(const [name,z,x,yaw] of [['boat-tug-a',131,-168,.2],['boat-tug-b',150,-166,-.1],['boat-tug-a',352,-166,Math.PI+.15]] as const)
+    place(name,z,x,13,yaw).position.y=-.8
+  buildBuoys(place)
   world.add(vessel)
   // Rail-mounted ship-to-shore gantries.
   for(const x of [-219,-235])block(steel,271,.15,x,76,.3,.6)
@@ -131,9 +136,19 @@ export function buildHarbor(world:T.Group,place:Place){
     place('building-d',z,-106,19,Math.PI/2)
     if(z===211||z===310)place('chimney-large',z+12,-108,4)
   }
-  floor=yardHeight+.13
-  for(const z of [126,164,310,342])truck(block,z,-125)
-  floor=yardHeight
+  // Traffic keeps right on the quay road.
+  const road=yardHeight+.13
+  containerTruck(place,164,-127,0,road,'a')
+  containerTruck(place,310,-127,0,road,'c')
+  boxTruck(place,126,-127,0,road)
+  containerTruck(place,232,-123,Math.PI,road)
+  containerTruck(place,342,-123,Math.PI,road,'b')
+  const siding=freightTrain(place,yardHeight)
+  // Buffer stops close both ends of the siding.
+  for(const z of [siding.from,siding.end]){
+    block(navy,z,.7,siding.x,1,1.4,3.6)
+    block(yellow,z,1.7,siding.x,1.4,.7,4.2)
+  }
   // Storage groups share a pipe rack on the inland side of the service lane.
   for(const z of [200,221,248,269,296,317]){
     place('detail-tank-large',z,-59,18)
