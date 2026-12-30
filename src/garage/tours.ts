@@ -32,7 +32,7 @@ export function hangarTour(open:(tab:number)=>void):readonly Step[]{
   return [
     {target:'.turntable',title:'展示台',text:'左右拖曳轉車，滾輪縮放。按「行駛展示」可以看它跑起來的樣子。',before:()=>open(0)},
     {target:'.fleet',title:'換一台看看',text:'所有車款都停在這裡，點一下就換上展示台。',before:()=>open(0)},
-    {target:'.views,.looks',title:'外觀造型',text:'替這台車選造型、安排動物駕駛，也能匯入別人做的造型。只改外觀，不影響速度。',before:()=>open(2)},
+    {target:'.views,.looks',title:'外觀造型',text:'點縮圖就換上造型，也能匯入別人做的。動物駕駛收在縮圖下面。只改外觀，不影響速度。',before:()=>open(2)},
     {target:'#editPaint',title:'自己改色',text:'挑現成配色，或每個部位自己上色，再存成你的新造型。',before:()=>open(2)},
     {target:'#equip',title:'存成車輛卡',text:'喜歡這個樣子就存成一張卡，連同車款、造型和駕駛一起收藏。',before:()=>open(2)},
     {target:'.views,.collection',title:'你的車輛卡',text:'收藏都在「開啟圖鑑」裡，可以搜尋、依車款過濾，常用的加 ★，點一張就換上。右邊的「⋯」可以匯入、匯出或分享給別人。',before:()=>open(1)},

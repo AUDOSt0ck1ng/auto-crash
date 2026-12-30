@@ -65,6 +65,7 @@ try{
   await page.click('#paint')
   await page.locator('.fleet button',{hasText:'微型'}).click()
   await page.getByRole('button',{name:'外觀造型'}).click()
+  await page.click('#crewFold > summary')
   await page.click('.crewAdd:visible')
   if(Object.hasOwn(riders,ids[0]))await page.click(`[data-rider=${ids[0]}]`)
   else{

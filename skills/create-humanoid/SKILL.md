@@ -26,4 +26,4 @@ npm run humanoid -- my-driver --name 暖暖 --face skills/create-humanoid/face.s
 
 預設用 Chrome 在空白瀏覽器匯入實際 JSON。找不到 Chrome 時設定 CHROMIUM_PATH 指向可執行檔。檢視同資料夾的 <id>.png 及 <id>-seat.png，確認眼尾、下巴、瀏海沒有被裁掉，坐進車裡仍能辨認表情。--no-preview 只做打包。若只需重跑預覽，在 PowerShell 設定 $env:PET_CARD 指向該 JSON，執行 node tools/pets/preview.mjs <id>，把 .cache/pets/ 的兩張圖複製到角色目錄。
 
-交付時提供 JSON 和預覽圖，說明從「格納庫 → 外觀造型 → 新增動物 → 匯入檔案」選 JSON。需要支援內嵌 PNG 的遊戲版本。
+交付時提供 JSON 和預覽圖，說明從「格納庫 → 外觀造型 → 動物駕駛 → 新增動物 → 匯入檔案」選 JSON。需要支援內嵌 PNG 的遊戲版本。

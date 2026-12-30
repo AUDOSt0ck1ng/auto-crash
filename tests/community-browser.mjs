@@ -248,6 +248,7 @@ try{
     assert.equal(await page.isDisabled('#browseWorks'),false)
     // Choosing for a seat starts with the animals.
     await page.getByRole('button',{name:'外觀造型',exact:true}).click()
+    await page.click('#crewFold > summary')
     await page.locator('.crew:visible .crewAdd').click()
     await page.click('.browseAnimals')
     await page.locator('.workTile').waitFor()
@@ -292,9 +293,104 @@ try{
     // It joins the list without taking the turntable.
     assert.equal(await page.textContent('.bayLabel strong'),shown)
     await page.getByRole('button',{name:'外觀造型',exact:true}).click()
-    await page.selectOption('#lookModel','duck')
-    assert.match((await page.locator('.looks option').allTextContents()).join(),/湯碗/)
+    await page.click('#skinWall [data-model=duck]')
+    assert.match((await page.locator('.skinGrid').textContent()),/湯碗/)
     await page.done()
+  })
+
+  await step('skins are picked from their pictures',async()=>{
+    const page=await open(),fleet=()=>page.textContent('.fleet [aria-pressed=true]')
+    const shown=()=>page.locator('.skinGrid .skinTile').evaluateAll(tiles=>tiles.map(t=>t.dataset.skin))
+    const worn=()=>page.locator('.skinGrid [aria-pressed=true]').evaluateAll(tiles=>tiles.map(t=>t.dataset.skin))
+    const filter=()=>page.getAttribute('#skinWall [data-model][aria-pressed=true]','data-model')
+    await hangar(page,'外觀造型')
+    assert.deepEqual([await filter(),await shown(),await worn()],['standard',['starter-standard'],['starter-standard']])
+    for(let i=0;i<8;i++){
+      await choose(page,'#importLook',{...cards.skin,id:'s'+i,name:'造型 '+i})
+      await page.getByRole('button',{name:'收進造型圖鑑'}).click()
+      await page.waitForSelector('.cardImport',{state:'detached'})
+      assert.deepEqual(await worn(),['s'+i])
+    }
+    // What came in last is in view, with its picture.
+    await page.waitForFunction(()=>globalThis.document.querySelector('[data-skin=s7] img')?.naturalWidth>0)
+    assert.ok(await page.evaluate(()=>{
+      const box=s=>globalThis.document.querySelector(s).getBoundingClientRect()
+      return box('[data-skin=s7]').bottom<=box('.skinGrid').bottom+1
+    }))
+    await snap(page,'skins')
+    assert.deepEqual([await filter(),(await shown())[0]],['duck','starter-duck'])
+    // Everything: a skin of another model takes the car along, and the filter stays.
+    await page.click('#skinWall [data-model=""]')
+    assert.equal((await shown()).length,14)
+    await page.click('[data-skin=starter-jeep]')
+    assert.deepEqual([await fleet(),await filter(),await worn()],['越野吉普','',['starter-jeep']])
+    assert.match(await page.textContent('.bayLabel small'),/森林綠/)
+    await page.locator('.fleet button',{hasText:'橡皮鴨'}).click()
+    assert.deepEqual([await filter(),await worn()],['',['starter-duck']])
+    // One model: the filter follows the car.
+    await page.click('#skinWall [data-model=duck]')
+    await page.locator('.fleet button',{hasText:'微型'}).click()
+    assert.equal((await shown()).length,1)
+    await page.locator('.fleet button',{hasText:'橡皮鴨'}).click()
+    // The keyboard keeps its place, and the list does not jump.
+    await page.focus('[data-skin=s3]')
+    await page.keyboard.press('Enter')
+    assert.deepEqual(await worn(),['s3'])
+    assert.equal(await page.evaluate(()=>globalThis.document.activeElement.dataset.skin),'s3')
+    await page.click('#removeLook')
+    await page.click('.garageRemoval [value=remove]')
+    await page.locator('[data-skin=s3]').waitFor({state:'detached'})
+    assert.deepEqual(await worn(),['starter-duck'])
+    // Who drives is on the fold, open or not.
+    assert.equal(await page.textContent('#crewFold > summary'),'動物駕駛 · 沒有')
+    assert.equal(await page.isVisible('.crewAdd'),false)
+    await page.click('#crewFold > summary')
+    await page.click('.crewAdd')
+    await page.click('[data-rider=fox]')
+    await page.waitForSelector('.animalGallery',{state:'detached'})
+    assert.equal(await page.textContent('#crewFold > summary'),'動物駕駛 · 狐狸')
+    await page.click('#equip')
+    // Being edited, the card must not lose its skin.
+    assert.ok(await page.locator('.skinGrid .skinTile').evaluateAll(tiles=>tiles.every(t=>t.disabled)))
+    await page.click('#cancelCar')
+    await page.done()
+  })
+
+  await step('pictures wait until they are scrolled to, and a missing animal opens the fold',async()=>{
+    const page=await open()
+    await page.evaluate(card=>localStorage.setItem('auto-crash.carCards.v2',JSON.stringify([{id:'a',card}])),
+      {version:2,name:'沒有柯基',model:'duck',skin:{id:'starter-duck'},rider:'pet:gone@1',seat:{position:[0,1.5,0],scale:1,pose:'seated'},animalNames:{'pet:gone@1':'柯基'}})
+    await hangar(page,'車輛卡')
+    await page.click('#openCars')
+    await page.click('.carPick')
+    await page.click('#editPaint')
+    assert.equal(await page.textContent('#crewFold > summary'),'動物駕駛 · 柯基')
+    assert.ok(await page.isVisible('.crewImport'))
+    await page.click('#crewFold > summary')
+    await page.click('[data-skin=starter-duck]')
+    assert.equal(await page.isVisible('.crewAdd'),false)
+    await page.setViewportSize({width:1000,height:420})
+    await page.click('#skinWall [data-model=""]')
+    await page.waitForFunction(()=>globalThis.document.querySelector('[data-skin=starter-standard] img'))
+    await page.waitForTimeout(400)
+    const last=page.locator('.skinGrid .skinTile').last()
+    assert.equal(await last.locator('img').count(),0)
+    await last.scrollIntoViewIfNeeded()
+    await last.locator('img').waitFor()
+    await page.done()
+  })
+
+  await step('the pictures fit every theme and a phone',async()=>{
+    for(const theme of ['pitwall','paddock','toybox'])for(const [name,size] of [['wide',{width:1280,height:800}],['phone',{width:390,height:760}],['narrow',{width:560,height:420}]]){
+      const page=await open({theme,size})
+      await hangar(page,'外觀造型')
+      await page.click('#skinWall [data-model=""]')
+      await page.locator('.skinGrid img').first().waitFor()
+      await page.waitForTimeout(300)
+      assert.deepEqual(await page.evaluate(()=>[...globalThis.document.querySelectorAll('.palette,.skinGrid,#skinWall .carModels,.skinTile,html')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className||e.tagName)),[],theme+' '+name)
+      await snap(page,'wall-'+theme+'-'+name)
+      await page.done()
+    }
   })
 
   await step('late answers do not replace newer ones',async()=>{
