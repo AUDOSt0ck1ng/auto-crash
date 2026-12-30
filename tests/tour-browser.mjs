@@ -95,14 +95,14 @@ async function play([theme,size]){
   // The hangar has a tour of its own and ends on the tab it started from.
   await page.click('#paint')
   assert.equal((await walk(page,name+'-hangar',small)).length,8)
-  assert.equal(await page.getAttribute('.views button:first-child','aria-pressed'),'true')
-  await page.click('.views button:nth-child(2)')
+  assert.equal(await page.getAttribute('.views button:last-child','aria-pressed'),'true')
+  await page.click('.views button:first-child')
   await page.click('#menuButton')
   await page.click('#tour')
   assert.equal(await title(page),'展示台')
   await page.click('.tourCard .skip')
   await page.waitForSelector('dialog.tour',{state:'detached'})
-  assert.equal(await page.getAttribute('.views button:nth-child(2)','aria-pressed'),'true')
+  assert.equal(await page.getAttribute('.views button:first-child','aria-pressed'),'true')
   await page.click('#leaveHangar')
   // The first race says how to look around, and carries on meanwhile.
   await page.locator('.cards button').first().click()

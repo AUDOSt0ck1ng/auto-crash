@@ -248,7 +248,7 @@ try{
     await crew(page).getByLabel('大小數值').locator('visible=true').press('Tab')
     await page.click('.skinGrid .skinTile')
     // Another skin starts without animals, so they are put in once more on the card.
-    await page.click('#equip')
+    await page.click('#toCard')
     await page.fill('[name=name]','短腿號')
     for(const name of ['狐狸','柯基']){
       await add(page)
@@ -320,7 +320,7 @@ try{
     await importHere(page,corgi)
     await page.getByRole('button',{name:'加入並上車'}).click()
     await gone(page)
-    await page.click('#equip')
+    await page.click('#toCard')
     await page.fill('[name=name]','短腿號')
     await page.click('#storeCar')
     await page.getByText('車輛卡已儲存').waitFor()
@@ -343,7 +343,7 @@ try{
     assert.match(await page.locator('.carTile').textContent(),/柯基.*缺少動物/)
     await page.locator('.carPick').click()
     await page.click('#editPaint')
-    await page.click('#equip')
+    await page.click('#toCard')
     assert.deepEqual(await seats(page),['柯基這台電腦沒有這隻動物'])
     await page.done()
   })

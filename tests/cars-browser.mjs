@@ -41,9 +41,9 @@ async function open(theme,size){
 async function enter(page){
   await page.getByText('開始玩',{exact:true}).click()
   await page.click('#paint')
-  await page.click('.views button:nth-child(2)')
+  await page.click('.views button:first-child')
   await page.click('#openCars')
-  await page.locator('.carPhoto img').first().waitFor()
+  await page.locator('.carGallery .carPhoto img').first().waitFor()
 }
 const names=page=>page.locator('.carTile strong').allTextContents()
 try{
@@ -61,7 +61,7 @@ try{
   const {page,done}=await open('pitwall',{width:1280,height:800})
   assert.equal((await names(page)).length,25)
   // Only what is seen gets drawn, and no two models look the same.
-  const pictures=await page.locator('.carPhoto img').evaluateAll(images=>images.map(i=>i.src))
+  const pictures=await page.locator('.carGallery .carPhoto img').evaluateAll(images=>images.map(i=>i.src))
   assert.ok(pictures.length<25)
   assert.ok(new Set(pictures).size>=Math.min(pictures.length,modelIds.length))
   assert.match(await page.locator('.carTile',{hasText:'失落的車'}).textContent(),/缺少造型/)
