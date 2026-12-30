@@ -349,11 +349,83 @@ try{
     await page.click('[data-rider=fox]')
     await page.waitForSelector('.animalGallery',{state:'detached'})
     assert.equal(await page.textContent('#crewFold > summary'),'動物駕駛 · 狐狸')
-    await page.click('#equip')
+    await page.click('#toCard')
     // Being edited, the card must not lose its skin.
     assert.ok(await page.locator('.skinGrid .skinTile').evaluateAll(tiles=>tiles.every(t=>t.disabled)))
     await page.click('#cancelCar')
     await page.done()
+  })
+
+  await step('the numbers fold out under the name',async()=>{
+    const page=await open(),toggle='#numbersToggle'
+    const numbers=()=>page.locator('.specs dd').allTextContents()
+    await hangar(page)
+    // Skins come first, and there is no tab for the numbers.
+    assert.deepEqual(await page.locator('.views button').allTextContents(),['車輛卡','外觀造型'])
+    assert.ok(await page.isVisible('.skinGrid'))
+    assert.equal(await page.isVisible('.specs'),false)
+    await page.click(toggle)
+    assert.deepEqual(await numbers(),['140.4 km/h','79.2 km/h','12','1','2%','4%'])
+    assert.equal(await page.locator('.specs .against').count(),0)
+    await page.locator('.fleet button',{hasText:'微型'}).click()
+    assert.deepEqual(await numbers(),['133.2 km/h−7.2','82.8 km/h+3.6','8.9−3.1','0.7−0.3','1.4%−0.6','7.5%+3.5'])
+    // Losses are better when they are low, weight is neither.
+    assert.deepEqual(await page.locator('.specs dd small').evaluateAll(all=>all.map(e=>e.className)),['worse','better','worse','','better','worse'])
+    assert.match(await page.textContent('.specs'),/標準型/)
+    await snap(page,'numbers')
+    // Raced right from the skins, and nothing is kept as a card.
+    await choose(page,'#importLook',cards.skin)
+    await page.getByRole('button',{name:'收進造型圖鑑'}).click()
+    await page.waitForSelector('.cardImport',{state:'detached'})
+    await page.click('#equip')
+    await page.waitForSelector('#paintEditor',{state:'detached'})
+    assert.equal(await page.textContent('#modelName strong'),'橡皮鴨')
+    assert.equal((await stored(page)).cars,0)
+    // Open again next time, against the new car. Its skin is still on, also after a look at another model.
+    await page.click('#paint')
+    const worn=()=>page.getAttribute('.skinGrid [aria-pressed=true]','data-skin')
+    assert.ok(await page.isVisible('.specs'))
+    assert.match(await page.textContent('.specs'),/這款就是目前的出賽車輛/)
+    assert.equal(await worn(),'ginger')
+    await page.locator('.fleet button',{hasText:'越野吉普'}).click()
+    assert.equal(await worn(),'starter-jeep')
+    await page.locator('.fleet button',{hasText:'橡皮鴨'}).click()
+    assert.equal(await worn(),'ginger')
+    // Taken away, it leaves the starter behind.
+    await page.click('#removeLook')
+    await page.click('.garageRemoval [value=remove]')
+    await page.locator('[data-skin=ginger]').waitFor({state:'detached'})
+    assert.equal(await worn(),'starter-duck')
+    await page.click(toggle)
+    assert.equal(await page.isVisible('.specs'),false)
+    await page.done()
+  })
+
+  await step('the numbers fit every theme and leave the car in view',async()=>{
+    for(const theme of ['pitwall','paddock','toybox'])for(const [name,size] of [['wide',{width:1280,height:800}],['tall',{width:1080,height:1920}],['phone',{width:390,height:760}],['low',{width:800,height:360}]]){
+      const page=await open({theme,size}),over=size.width<1010
+      await hangar(page)
+      await page.locator('.fleet button',{hasText:'微型'}).click()
+      await page.click('#numbersToggle')
+      await page.waitForTimeout(700)
+      const found=await page.evaluate(()=>{
+        const box=s=>globalThis.document.querySelector(s).getBoundingClientRect(),stage=box('.turntable'),numbers=box('.specs'),toggle=box('#numbersToggle'),out=[]
+        for(const [what,b] of [['numbers',numbers],['toggle',toggle]])if(b.left<stage.left-1||b.right>stage.right+1||b.top<stage.top-1||b.bottom>stage.bottom+1)out.push(what+' outside')
+        const e=globalThis.document.querySelector('.specs')
+        if(e.scrollWidth>e.clientWidth+1)out.push('sideways')
+        if(!globalThis.document.elementFromPoint(toggle.x+toggle.width/2,toggle.y+toggle.height/2)?.closest('#numbersToggle'))out.push('toggle covered')
+        return out
+      })
+      assert.deepEqual(found,[],theme+' '+name)
+      await snap(page,'numbers-'+theme+'-'+name)
+      if(over){
+        // Escape uncovers the car first, and the next visit starts without them.
+        await page.keyboard.press('Escape')
+        assert.equal(await page.isVisible('.specs'),false)
+        assert.ok(await page.isVisible('#paintEditor'))
+      }
+      await page.done()
+    }
   })
 
   await step('pictures wait until they are scrolled to, and a missing animal opens the fold',async()=>{

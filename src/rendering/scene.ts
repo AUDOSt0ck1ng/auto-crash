@@ -482,10 +482,11 @@ let flipSide=1
 const flipBounds=new T.Box3()
 const flipSize=new T.Vector3()
 const studioCamera=new T.PerspectiveCamera(36,1,.1,150)
-export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number,zoom:number,time=0,dt=0,referenceYaw?:number){
-  renderStudio(template(kind,skin).body,area.getBoundingClientRect(),yaw,zoom,.88,time,dt,referenceYaw,swayTime())
+// room is how many pixels at the left something else covers. The car stands in the middle of the rest.
+export function previewPaint({model:kind,skin}:Paint,area:HTMLElement,yaw:number,zoom:number,time=0,dt=0,referenceYaw?:number,room=0){
+  renderStudio(template(kind,skin).body,area.getBoundingClientRect(),yaw,zoom,.88,time,dt,referenceYaw,swayTime(),cars[0],room)
 }
-function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom:number,aim:number,time=0,dt=0,referenceYaw?:number,sway?:number,car=cars[0]){
+function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom:number,aim:number,time=0,dt=0,referenceYaw?:number,sway?:number,car=cars[0],room=0){
   if(!width||!height)return
   if(car===cars[0])cars.forEach(({root},i)=>root.visible=i===0)
   const {root,body}=car
@@ -547,10 +548,13 @@ function renderStudio(model:Body,{left,top,width,height}:DOMRect,yaw:number,zoom
   if(dt)root.translateX(-.42*Math.cos(phase)*Math.min(time,1))
   turntable.rotation.y=yaw+.7
   studioCamera.aspect=width/height
+  const free=(width-room)/height
   // Fit narrow viewports optically so the car stays in front of the studio fog.
-  const fit=comparing?(long ? .70 : 1)*Math.min(1,studioCamera.aspect/2.05)
-    :(long?.52:1)*Math.min(1,studioCamera.aspect/1.18)*(1-.07*dash)
+  const fit=comparing?(long ? .70 : 1)*Math.min(1,free/2.05)
+    :(long?.52:1)*Math.min(1,free/1.18)*(1-.07*dash)
   studioCamera.zoom=zoom*fit*(1-.22*Math.sin(Math.PI*flip))
+  if(room)studioCamera.setViewOffset(width,height,-room/2,0,width,height)
+  else studioCamera.clearViewOffset()
   studioCamera.updateProjectionMatrix()
   if(comparing){
     studioCamera.position.set(0,4.8,10)
