@@ -3,6 +3,7 @@ import {nightMarket} from '../game/nightMarket'
 import {shapeGround} from './industrialTerrain'
 import {addYards,approachYards,paintYards} from './industrialYards'
 import {paintEastTown} from './eastTown'
+import {paintHarbourQuay,paintPark} from './sharedEdge'
 import {dockAccess,freightRoads,paintApproach,paintBays,truckCourt} from './portApproach'
 
 // Painted ground and water. Coordinates are [z, y] metres with y pointing south, as on the plan.
@@ -76,15 +77,7 @@ function paint(c:CanvasRenderingContext2D){
   }
   paintBays(c)
   c.restore()
-  // Harbour park with a winding path.
-  c.fillStyle='#7fae6c'
-  c.fillRect(696,258,236,28)
-  c.strokeStyle='#dccfa9'
-  c.lineWidth=3
-  c.beginPath()
-  c.moveTo(700,271)
-  for(let z=720;z<=930;z+=30)c.quadraticCurveTo(z-15,z%60?265:277,z,271)
-  c.stroke()
+  paintPark(c)
   // The old quarter is paved between the two branches and out to the park.
   c.fillStyle='#c8b196'
   c.beginPath()
@@ -119,9 +112,7 @@ function paint(c:CanvasRenderingContext2D){
   c.fillStyle='#c9c0ab'
   c.fillRect(690,256,220,5)
   paintEastTown(c)
-  c.fillRect(552,288,144,12)
-  c.fillRect(552,224,8,70)
-  c.fillRect(560,224,92,8)
+  paintHarbourQuay(c)
   c.fillRect(800,118,122,10)
   c.fillStyle='#b5b1a8'
   c.beginPath()
@@ -137,6 +128,16 @@ function paint(c:CanvasRenderingContext2D){
   c.strokeStyle='#3c97a6'
   c.lineWidth=5
   c.stroke(water)
+  // The open coast shelves off, as in district B. The breakwater hides where this begins.
+  c.lineCap=c.lineJoin='round'
+  const coast=shore.filter(([z,y])=>z>=880&&y<-20&&y>area.top)
+  for(const [w,color] of [[26,'#3c99a8'],[14,'#5cb3b6'],[6,'#d5efe8']] as const){
+    c.beginPath()
+    coast.forEach(([z,y])=>c.lineTo(z,y))
+    c.lineWidth=w
+    c.strokeStyle=color
+    c.stroke()
+  }
   c.fillStyle='#42a3ad'
   for(let i=0;i<620;i++)c.fillRect(area.left+i*53.7%width,area.top+i*29.3%420,2+i%7,.48)
   c.restore()
@@ -153,10 +154,10 @@ function paint(c:CanvasRenderingContext2D){
     c.lineTo(594+i*5,103)
     c.stroke()
   }
-  for(let i=0;i<=44;i++){
+  for(let i=0;i<=20;i++){
     c.beginPath()
-    c.moveTo(594+i*2.4,122)
-    c.lineTo(594+i*2.4,126)
+    c.moveTo(594+i*5,121)
+    c.lineTo(594+i*5,130)
     c.stroke()
   }
   c.fillStyle='#f7ebc6'

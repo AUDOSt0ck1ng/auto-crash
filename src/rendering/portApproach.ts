@@ -96,10 +96,11 @@ export function factoryPlot(place:Place,side:number,i:number){
 }
 
 // Black and yellow kerb blocks along a quay. They sit on the yard where one meets the water.
-export function quayKerb(block:Block,z0:number,y0:number,z1:number,y1:number){
+export function quayKerb(block:Block,z0:number,y0:number,z1:number,y1:number,until=Infinity){
   const length=Math.hypot(z1-z0,y1-y0),n=Math.max(1,Math.round(length/4)),yaw=Math.atan2(-(y1-y0),z1-z0)
   for(let k=0;k<n;k++){
     const t=(k+.5)/n,z=z0+(z1-z0)*t,y=y0+(y1-y0)*t
+    if(z>until)continue
     const base=Math.max(...[-1,1].flatMap(d=>[yardLevel(z+d,-y),yardLevel(z,-y+d)]))
     block((Math.round(z/4)+Math.round(y/4))%2?yellow:navy,z,base+.45,-y,length/n+.2,.9,1.5,0,yaw)
   }

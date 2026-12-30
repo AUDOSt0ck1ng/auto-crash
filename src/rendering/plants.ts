@@ -2,7 +2,7 @@ import * as T from 'three'
 import {random} from '../game/race'
 import {instanceFixtures,loadModels} from './cityKit.ts'
 
-const assets=import.meta.glob<string>('../../assets/art/nature/*.glb',{eager:true,query:'?url',import:'default'})
+const assets=import.meta.glob<string>(['../../assets/art/nature/*.glb','!../../assets/art/nature/stone_large*.glb'],{eager:true,query:'?url',import:'default'})
 // The kit's grass is turquoise. These match the circuit's own ground. Keys are the kit's material names.
 const paint:Record<string,number>={grass:0x5aa552,stone:0xb4bcbe}
 const flowers=['flower_redA','flower_yellowA','flower_purpleA']

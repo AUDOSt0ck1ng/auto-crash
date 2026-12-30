@@ -16,6 +16,13 @@ export function containerTruck(place:Place,z:number,x:number,yaw:number,ground:n
     .position.y=ground+bed.height*scale
 }
 
+// A town's parked trucks: boxes and containers in turn.
+export function townTruck(place:Place,i:number,z:number,x:number,yaw:number,ground:number){
+  const load=([undefined,'a','b','c'] as const)[i%4]
+  if(load)containerTruck(place,z,x,yaw,ground,load)
+  else boxTruck(place,z,x,yaw,ground)
+}
+
 const staffCars=['sedan','suv','hatchback-sports','van','taxi']
 export const staffCar=(place:Place,i:number,z:number,x:number,yaw:number)=>place(staffCars[i%staffCars.length],z,x,4.7,yaw)
 

@@ -1,8 +1,9 @@
 import * as T from 'three'
 import {eastBlocks} from '../game/nightMarket'
-import type {blockBatch} from './feeder'
+import type {blockBatch,Place} from './feeder'
+import {townTruck} from './freight'
 import type {signBoards} from './signBoards'
-import {east,north,south,truck,type createTown} from './town'
+import {east,north,south,type createTown} from './town'
 
 // The town around the B–C viaduct, which districts B and C both show: the basin's east quay, the truck park
 // under the deck, the city blocks and the warehouses on the freight road.
@@ -41,8 +42,9 @@ export const eastTrees=[
 ] as const
 export function buildEastTown({lot,terrace,yardLane,block,glow,boards,solids,pools,sized}:Site){
   for(const y of [65,281,387])yardLane(985.8,1075,y)
-  for(const [z,y,yaw,color] of [[1040,67,east,0xe07b4a],[1022,279,Math.PI,white],[1050,389,east,0x2c8f77]] as const)
-    truck(block,z,y,yaw,color,.45)
+  const place:Place=(name,z,x,size,yaw)=>sized(name,z,-x,size,yaw)
+  for(const [i,[z,y,yaw]] of ([[1040,67,east],[1022,279,Math.PI],[1050,389,east]] as const).entries())
+    townTruck(place,i,z,-y,yaw,.45)
   lot(...eastBlocks.shops)
   terrace(987,1077,24,north,['l','k','e'])
   terrace(987,1077,106,south,['j','g','i'])
@@ -57,7 +59,7 @@ export function buildEastTown({lot,terrace,yardLane,block,glow,boards,solids,poo
     block(0x6f8794,z,2.7,-160.1,4.6,4.2,.4)
     block(yellow,z,5.1,-161.2,5.6,.3,2.6,.12)
     for(const dz of [-2.6,2.6])block(navy,z+dz,1.1,-160.6,.5,1.4,.9)
-    if(i%3!==1)truck(block,z,166.4,south,[0x3d83a8,0xe07b4a,white,0x2c8f77][i%4],.4)
+    if(i%3!==1)townTruck(place,i,z,-166.4,south,.4)
     glow.block(0xffe1a0,z,5.9,-160.5,1.2,.4,.4)
     if(i%2===0)pools.push([-166,z+5,13,.4])
   }
@@ -79,7 +81,7 @@ export function buildEastTown({lot,terrace,yardLane,block,glow,boards,solids,poo
   terrace(987,1077,358,north,['i','j','c','g'])
   terrace(987,1077,422,south,['n','l','m'],false)
   // Fish trucks wait under the viaduct, between the piers.
-  for(const [i,y] of [148,163,205,222].entries())truck(block,960.5,y,i%2?east:Math.PI,[0x3d83a8,0xe07b4a,0x2c8f77,white][i])
+  for(const [i,y] of [148,163,205,222].entries())townTruck(place,i,960.5,-y,i%2?east:Math.PI,0)
   for(const z of [955,965])glow.block(0xffe1a0,z,6.3,-184,2.4,.3,.6)
   pools.push([-184,960,15,0],[-155,945,14,0],[-184,1000,14,0],[-184,1050,14,0])
 }

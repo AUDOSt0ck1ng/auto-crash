@@ -5,7 +5,6 @@ import type {signBoards} from './signBoards'
 // City blocks shared by the districts: shop terraces, their yards and the trees around them.
 const palettes=import.meta.glob<string>('../../assets/art/commercial/Textures/variation-*.png',{eager:true,import:'default',query:'?url'})
 
-const navy=0x243d54,white=0xf6f4df
 // Compass bearings a front can face. A model's front looks along +Z, which is east.
 export const east=0,south=-Math.PI/2,north=Math.PI/2
 export const unit=14 // metres per City Kit unit, matching district A's factories
@@ -42,17 +41,6 @@ export async function addPalettes(models:Map<string,T.Group>){
 }
 
 type Block=ReturnType<typeof blockBatch>['block']
-// A refrigerated fish truck, nose toward yaw.
-export function truck(block:Block,z:number,y:number,yaw:number,color:number,floor=0){
-  const at=(along:number,up:number,l:number,h:number,w:number,c:number)=>
-    block(c,z+along*Math.cos(yaw),floor+up,-y+along*Math.sin(yaw),l,h,w,0,yaw)
-  at(0,1,10,1.2,3.2,navy)
-  at(4,2.4,2.6,3,3.3,white)
-  at(4.4,3,2.2,1.1,3.4,0x315472)
-  at(-1.6,3,7.6,3.2,3.5,color)
-  for(const wheel of [-3.4,3.4])at(wheel,.65,1.3,1.3,3.9,0x22272e)
-}
-
 type Kit={
   extent:(name:string)=>T.Vector3
   put:(name:string,z:number,y:number,scale:number,yaw:number)=>T.Group
@@ -71,13 +59,14 @@ export function createTown({extent,put,block,boards,floors,solids,floorAt,shops=
   }
   let shopCount=shops
   // A row of shops shoulder to shoulder, fronts aligned on y.
-  function terrace(from:number,to:number,front:number,face:number,kinds:string[],signed=true,warm=false){
+  function terrace(from:number,to:number,front:number,face:number,kinds:string[],signed=true,warm=false,until=Infinity){
     const sizes=kinds.map(kind=>extent('commercial/building-'+kind).multiplyScalar(unit))
     const gap=(to-from-sizes.reduce((sum,s)=>sum+s.x,0))/kinds.length
     let z=from+gap/2
     kinds.forEach((kind,i)=>{
       const {x:w,z:deep}=sizes[i],away=face===south?-1:1
       const centre=z+w/2,y=front+away*deep/2
+      if(centre>until)return
       const pick=Math.floor(noise(centre+front)*(warm?2:4))
       const group=put('commercial/building-'+kind+(['-a','-b'][pick]??''),centre,y,unit,face)
       group.updateMatrixWorld(true)

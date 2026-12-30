@@ -1,32 +1,34 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type {blockBatch} from './feeder'
+import type {Rock} from './rocks'
 import {noise} from './town'
 
 // Rocks, breakwaters and lights on the open coast, shared by districts B and C.
 type Block=ReturnType<typeof blockBatch>['block']
 const navy=0x243d54
 
-// Boulders along one stretch of shore. The seed keeps neighbouring stretches different.
-export function boulders(block:Block,a:number,b:number,c:number,d:number,i:number,scale=1){
-  const n=Math.max(1,Math.round(Math.hypot(c-a,d-b)/4))
+// Boulders along one stretch of shore, the same whichever end it is drawn from.
+export function boulders(rock:Rock,a:number,b:number,c:number,d:number,scale=1.15){
+  if(a>c||(a===c&&b>d))[a,b,c,d]=[c,d,a,b]
+  const n=Math.max(1,Math.round(Math.hypot(c-a,d-b)/3.6))
   for(let k=0;k<n;k++){
-    const t=(k+.5)/n,z=a+(c-a)*t,y=b+(d-b)*t
+    const t=(k+.5)/n,z=a+(c-a)*t,y=b+(d-b)*t,seed=Math.round(z*10)+Math.round(y*10)*.61
     for(let j=0;j<2;j++){
-      const s=scale*(1.6+2*noise(i*31+k*7+j)),q=noise(i*17+k*3+j*5)
-      block([0x8d9696,0xa7aca5,0x747f82][(i+k+j)%3],z+4*q-2,s*.3,-y+4*noise(i+k*9+j)-2,s*1.4,s,s*1.2,0,q*3)
+      const s=scale*(1.6+2*noise(seed+j*5))
+      rock(z+4*noise(seed+j*5+1)-2,s*.2,-y+4*noise(seed+j*5+2)-2,s*1.9,s*1.1)
     }
   }
 }
 
-export function breakwater(block:Block,z0:number,y0:number,z1:number,y1:number){
+export function breakwater(block:Block,rock:Rock,z0:number,y0:number,z1:number,y1:number){
   const n=Math.round(Math.hypot(z1-z0,y1-y0)/3.4)
   for(let i=0;i<=n;i++){
     const z=z0+(z1-z0)*i/n,y=y0+(y1-y0)*i/n,yaw=Math.atan2(-(y1-y0),z1-z0)
     block(0xc9c4b4,z,1.2,-y,3.8,2.4,5,0,yaw)
     for(const side of [-1,1]){
       const s=2+1.4*noise(i*5+side+z0)
-      block(0x8d9696,z,s*.3,-y+side*4.2,s*1.3,s,s,0,noise(i+z0)*3)
+      rock(z-side*3.9*Math.sin(yaw),s*.3,-y+side*3.9*Math.cos(yaw),s*1.9,s*1.15)
     }
   }
 }

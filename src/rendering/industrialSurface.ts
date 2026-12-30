@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type {Road} from './road'
+import {nightMarket} from '../game/nightMarket'
 import {industrialLoop as map} from '../game/industrialLoop'
 import {plateauHeight} from './industrialTerrain'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
@@ -31,7 +32,8 @@ type Paving={
   service:(road:Road)=>boolean,wide:(road:Road)=>boolean
   closed?:(road:Road)=>boolean // Their lane lines stop where they run onto the race road.
   patches?:[number,number,number][] // Slivers of verge to pave over: z, x and radius.
-  west?:number // Roads that run off the map stop at this z.
+  west?:number // Roads that run off the map stop at these z.
+  east?:number
 }
 // Side streets start inside the road they leave, and their corners are rounded into it.
 const cornerRadius=4
@@ -66,9 +68,10 @@ function mouth(road:Road,mains:{x:number,z:number,half:number}[]){
   }
   return {from,to,at,flare}
 }
-export function paveRoads(world:T.Group,{roads,connections,height,point,service,wide,closed=()=>false,patches=[],west=-Infinity}:Paving){
+export function paveRoads(world:T.Group,{roads,connections,height,point,service,wide,closed=()=>false,patches=[],west=-Infinity,east=Infinity}:Paving){
   const points:number[]=[],colors:number[]=[],indices:number[]=[]
   function vertex(z:number,x:number,rgb:T.Color){
+    z=T.MathUtils.clamp(z,west,east)
     points.push(x,height(z,x)+(layer===4?.043:.028),z)
     colors.push(rgb.r,rgb.g,rgb.b)
   }
@@ -87,7 +90,7 @@ export function paveRoads(world:T.Group,{roads,connections,height,point,service,
       const full=paving?width+2*widening(road,d):width
       for(let k=0;k<=across;k++){
         const edge=offset+full*(k/across-.5)
-        vertex(Math.max(west,p.z-edge*Math.sin(yaw)+past*Math.cos(yaw)),p.x+edge*Math.cos(yaw)+past*Math.sin(yaw),rgb)
+        vertex(p.z-edge*Math.sin(yaw)+past*Math.cos(yaw),p.x+edge*Math.cos(yaw)+past*Math.sin(yaw),rgb)
       }
       if(i)for(let k=0;k<across;k++){
         const prev=j+k-across-1
@@ -106,7 +109,7 @@ export function paveRoads(world:T.Group,{roads,connections,height,point,service,
       const d=T.MathUtils.lerp(from,to,i/count),p=at(d),j=points.length/3
       for(const side of [-1,1]){
         const edge=side*((road.width+extra)/2+flare(d,side,extra))
-        vertex(Math.max(west,p.z-edge*Math.sin(p.yaw)),p.x+edge*Math.cos(p.yaw),rgb)
+        vertex(p.z-edge*Math.sin(p.yaw),p.x+edge*Math.cos(p.yaw),rgb)
       }
       if(i)indices.push(j-2,j,j-1,j-1,j,j+1)
     }
@@ -162,9 +165,9 @@ export function paveRoads(world:T.Group,{roads,connections,height,point,service,
 
 export function buildRaceSurface(world:T.Group,connections:Road[],links:Road[]){
   const raced=new Set<Road>(Object.values(map.roads))
-  paveRoads(world,{connections,patches:forkPatch,height:plateauHeight,point:previewPoint,closed:road=>!raced.has(road),
+  paveRoads(world,{connections,patches:forkPatch,east:575,height:plateauHeight,point:previewPoint,closed:road=>!raced.has(road),
     roads:[...links,...Object.values(map.closed),...Object.values(map.roads)].filter(road=>road!==map.roads.bridge),
-    service:road=>road===map.roads.pit||road===map.closed.serviceB,
+    service:road=>road===map.roads.pit||road===map.closed.serviceB||road===nightMarket.roads.pit,
     wide:road=>road===map.roads.turn||road===map.closed.serviceB
   })
   addDecals(world)

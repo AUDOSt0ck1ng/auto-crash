@@ -28,17 +28,36 @@ export function stackContainers(place:Place,z:number,x:number,count:number,base=
   })
 }
 
-// The kit's ships, sized so that their containers match the ones on the quay. Their keels sit below the water.
-const shipSize=48.5
-export const draught=1.15
-export const ship=(place:Place,name:'ship-cargo-a'|'ship-cargo-c',z:number,x:number,yaw=0)=>{
-  const group=place(name,z,x,shipSize,yaw)
+// The kit's cargo ship, enlarged without the oversized containers it comes with. Its keel sits below the water.
+const shipSize=65,draught=1.5,deckHeight=1.104*shipSize/10.55-draught
+// Hull colours, as steps across the kit's palette from the ship's own orange.
+const hulls={blue:.375,red:.25,green:-.125}
+const painted=new Map<T.BufferGeometry,Map<number,T.BufferGeometry>>()
+function repaint(geometry:T.BufferGeometry,step:number){
+  const known=painted.get(geometry)??new Map<number,T.BufferGeometry>()
+  painted.set(geometry,known)
+  let copy=known.get(step)
+  if(!copy){
+    copy=geometry.clone()
+    const uv=copy.attributes.uv
+    for(let i=0;i<uv.count;i++)if(uv.getX(i)>.375&&uv.getX(i)<.5&&uv.getY(i)>.5&&uv.getY(i)<.75)uv.setX(i,uv.getX(i)+step)
+    known.set(step,copy)
+  }
+  return copy
+}
+export function cargoShip(place:Place,color:keyof typeof hulls,z:number,x:number,yaw=0){
+  const group=place('ship-cargo-a',z,x,shipSize,yaw)
+  for(const load of ['a','b','c'])group.getObjectByName('cargo-'+load)?.removeFromParent()
+  group.traverse(node=>{if(node instanceof T.Mesh)node.geometry=repaint(node.geometry as T.BufferGeometry,hulls[color])})
   group.position.y=-draught
   return group
 }
 // The container feeder that sails through the bridges: amidships at the origin, bow toward +Z.
+// Containers of the quay's size stand three abreast on its deck, highest amidships.
+const tiers=[[1,2,1],[2,3,2],[3,2,3]]
 export function buildFeeder(place:Place){
-  const vessel=new T.Group(),cargo=[ship(place,'ship-cargo-a',0,0)]
+  const vessel=new T.Group(),cargo=[cargoShip(place,'blue',0,0)]
+  tiers.forEach((row,i)=>row.forEach((count,j)=>cargo.push(...stackContainers(place,-24.6+i*12,(j-1)*5.3,count,deckHeight))))
   vessel.add(...cargo)
   return {vessel,cargo}
 }

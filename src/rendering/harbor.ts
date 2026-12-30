@@ -4,7 +4,8 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {section} from '../game/cityRoad'
 import {buildApproach,paintApproach,quayKerb} from './portApproach'
 import {boxTruck,containerTruck,freightTrain} from './freight'
-import {blockBatch,buildFeeder,ship,stackContainers,type Place} from './feeder'
+import {buildBuoys,paintHarbourQuay} from './sharedEdge'
+import {blockBatch,buildFeeder,cargoShip,stackContainers,type Place} from './feeder'
 
 export const quayRoad=section([352,-125],[
   [[260,-125],[160,-125],[81,-125]],
@@ -15,7 +16,7 @@ export const quayRoad=section([352,-125],[
 ],8)
 
 // Amidships of the moored feeder.
-export const feederBerth={z:290,x:-205.5}
+export const feederBerth={z:290,x:-202.8}
 
 export const parkingEntry=section([85,-freightY],[[[85,-84],[85,-86],[85,-88]]],8)
 
@@ -54,6 +55,9 @@ export function paintHarbor(c:CanvasRenderingContext2D){
   c.fillStyle='#277e95'
   c.fillRect(105,161,470,55)
   c.fillRect(373,141,202,83)
+  paintHarbourQuay(c)
+  c.fillStyle='#277e95'
+  c.fillRect(560,232,15,56)
   c.fillStyle='#42a3ad'
   for(let i=0;i<164;i++)c.fillRect(108+i*53%459,164+i*29%49,2+i%7,.48)
   c.strokeStyle='#f5d38d'
@@ -96,11 +100,11 @@ export function buildHarbor(world:T.Group,place:Place){
   block(steel,104,.6,-188,2,1.2,57)
   // The feeder lies ready under the eastern crane, with an empty ship waiting for cargo under the other.
   const {vessel,cargo}=buildFeeder(place)
-  ship(place,'ship-cargo-c',feederBerth.z-57,feederBerth.x,Math.PI)
+  cargoShip(place,'red',feederBerth.z-71,feederBerth.x)
   // Harbour tugs, and buoys along the way to the bridge.
-  for(const [name,z,x,yaw] of [['boat-tug-a',131,-168,.2],['boat-tug-b',150,-166,-.1],['boat-tug-a',352,-168,Math.PI+.15]] as const)
+  for(const [name,z,x,yaw] of [['boat-tug-a',131,-168,.2],['boat-tug-b',150,-166,-.1],['boat-tug-a',352,-166,Math.PI+.15]] as const)
     place(name,z,x,13,yaw).position.y=-.8
-  for(const z of [392,425,482,530])for(const x of [-153,-213])place('buoy',z,x,2.6).position.y=-.6
+  buildBuoys(place)
   world.add(vessel)
   // Rail-mounted ship-to-shore gantries.
   for(const x of [-219,-235])block(steel,271,.15,x,76,.3,.6)

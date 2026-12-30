@@ -4,22 +4,26 @@ import {nightMarket as map,bridges,fairway,freightLane,freightTurn} from '../gam
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 import {batchClosedBridge,buildBridge} from './bascule'
 import {instanceFixtures,loadModels} from './cityKit'
-import {blockBatch,buildFeeder} from './feeder'
+import {blockBatch,buildFeeder,type Place} from './feeder'
+import {staffCar,townTruck} from './freight'
 import {decalSheet,finishLine,forkPatch,jumpArrows,paveRoads} from './industrialSurface'
 import {lampsAlong} from './industrialLights'
 import {plateauHeight} from './industrialTerrain'
 import {area,buildGround,inWater,shore} from './nightMarketGround'
 import {yardHeight,yardLevel} from './industrialYards'
 import {coneRow,coneSize} from './cones'
+import {inStrip,sharedLamps,sharedTrees} from './overlaps'
+import {buildBuoys,ferryStop,fishingBoat,fishingHarbour,picnics,pitBays,seaBoats,startBlock} from './sharedEdge'
 import {buildApproach,dockAccess,factoryPlot,quayKerb} from './portApproach'
 import {boulders,breakwater,lighthouse} from './coastline'
+import {rockField} from './rocks'
 import {buildViaduct} from './viaduct'
 import {buildEastTown,eastTrees} from './eastTown'
 import {signBoards} from './signBoards'
-import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees,truck} from './town'
+import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees} from './town'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,car/{delivery,delivery-flat}.glb,watercraft/ship-cargo-a.glb,shop/{clothing-rack,display-*,freezer,gacha-machine,shelf-boxes}.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,watercraft/{ship-cargo-a,buoy,boat-fishing-small,boat-tug-*,boat-tow-b}.glb,shop/{clothing-rack,display-*,freezer,gacha-machine,shelf-boxes}.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
 const navy=0x243d54,steel=0x435869,white=0xf6f4df,yellow=0xffac18,red=0xc74432
 const {roads,closed}=map
@@ -49,7 +53,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     service:road=>road===roads.pit||road===closed.serviceA,wide:road=>road===closed.serviceA||road===closed.bridgeA||road===closed.fromA
   })
   paintDecals(world)
-  const models=await loadModels(assets,modelName)
+  const models=await loadModels(assets,modelName),rocks=await rockField()
   await addPalettes(models)
   const windows=lightWindows(models)
   const fixtures:T.Group[]=[],solids:T.Box3[]=[]
@@ -84,15 +88,13 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
 
   const {lot,terrace,yardLane}=createTown({extent,put,block,boards,floors,solids,floorAt})
   southBlock({lot,terrace,yardLane,put})
-  yardLane(545.8,637,-44)
   yardLane(660,895,452.5,7,false)
   block(0x38495b,781.5,.42,-437.8,8,.1,22.4)
   block(0x38495b,781.5,.205,-425.4,8,.1,2.83,-.152)
-  for(const [z,y,yaw,color] of [[600,-46,east,0x3d83a8],[845,454.2,east,0xe07b4a]] as const)truck(block,z,y,yaw,color,.45)
+  const place:Place=(name,z,x,size,yaw=0)=>sized(name,z,-x,size,yaw)
+  for(const [i,[z,y]] of [[600,-46],[845,454.2]].entries())townTruck(place,i,z,-y,east,.45)
   // Start-line shops, the harbour street and the blocks beyond the closed links.
-  lot(545,-78,641,-19)
-  terrace(547,639,-22,south,['e','a','g','k'])
-  terrace(547,639,-52,south,['j','h','l','c'],false)
+  startBlock({lot,terrace,yardLane})
   lot(588,19,710,84)
   terrace(590,708,22,north,['b','e','c','k','a'])
   terrace(590,708,82,south,['i','h','j','f','e'])
@@ -179,18 +181,13 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   // Ice, crates and delivery trucks on the landing quay.
   for(let i=0;i<34;i++)for(let j=0;j<1+i%3;j++)
     block([0x5aa9c4,white,0xe07b4a,0xf0c04a][(i+j)%4],820+(i%12)*3.4,.6+j*1.05,-108-Math.floor(i/12)*3.4,2.6,1,1.8)
-  for(const [z,color] of [[828,0x3d83a8],[846,white],[864,0xe07b4a],[882,0x3d83a8]])truck(block,z,98,east,color)
-  // Ferry stop where the freight road meets the quay.
-  for(const z of [902,912])block(steel,z,1.7,-126,.3,3.4,.3)
-  block(0x3d83a8,907,3.5,-125.8,12.4,.3,3.2)
-  block(0x8a6644,907,.8,-126.4,8,.3,1)
-  boards.sign('渡輪碼頭','#1f5f8a',-124,4.4,907,1.5,north)
+  for(const [i,z] of [828,846,864,882].entries())townTruck(place,i+1,z,-98,east,0)
+  ferryStop(block,boards)
   pools.push([-120,907,13,0])
   for(const z of [830,852,874])pools.push([-45,z,16,.4],[-108,z,15,0])
 
   // Tyre shop and service bays outside the pit lane.
-  lot(550,368,640,402,.4,0x949da6)
-  for(const z of [565,578,591])sized('pitsGarage',z,-map.station.x+14,12,north)
+  pitBays({lot},sized,-map.station.x+14)
   boards.sign('輪胎行','#14806a',map.station.x-9,14.2,578,3.2,north)
   boards.sign('快速補胎','#c9771b',-381.8,4.2,628,2,north)
   boards.sign('輪胎行','#14806a',-394.2,4.2,628,2.4,south)
@@ -199,7 +196,6 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   block(red,628,6.3,-388,17,.7,13)
 
   // District A's yards, sheds and factory row continue across the shared edge of the map.
-  const place=(name:string,z:number,x:number,size:number,yaw=0)=>sized(name,z,-x,size,yaw)
   const approach=blockBatch(()=>yardHeight),before=fixtures.length
   buildApproach(approach.block,place)
   parts.push(...approach.parts)
@@ -216,45 +212,20 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
       quayKerb(block,a,b,c,d)
       continue
     }
-    boulders(block,a,b,c,d,i)
+    boulders(rocks.rock,a,b,c,d)
   }
   // Breakwaters, rooted in the shore, with the entrance lights: red to starboard on leaving, green to port.
   for(const [z0,y0,z1,y1,lamp] of [[658,-60,727,-98,0xe5402e],[882,-30,797,-98,0x27a36f]]){
-    breakwater(block,z0,y0,z1,y1)
+    breakwater(block,rocks.rock,z0,y0,z1,y1)
     lighthouse(world,glow.block,z1,y1,lamp)
   }
   // Fishing boats and a timber jetty along the park.
-  function boat(z:number,y:number,yaw:number,color:number){
-    const at=(along:number,up:number,l:number,h:number,w:number,c:number)=>
-      block(c,z+along*Math.cos(yaw),up,-y+along*Math.sin(yaw),l,h,w,0,yaw)
-    at(0,.8,10,1.6,3.6,color)
-    at(5.4,1,1.8,1.6,2.4,color)
-    at(0,1.7,10.4,.25,3.8,white)
-    at(-2,3,3.4,2.4,2.6,white)
-    at(-2,4.4,4,.3,3.1,color)
-    at(1.6,4.2,.22,5,.22,steel)
-    at(3.2,6.4,3.6,.16,.16,steel)
-  }
-  ;[704,720,737,812,829,846,863].forEach((z,i)=>boat(z,251.6,i%2?0:Math.PI,[0x2f6da8,0xc7462f,0x2c8f77][i%3]))
-  ;[846,866].forEach((z,i)=>boat(z,132.6,i%2?Math.PI:0,[0xc7462f,0x2f6da8,0xe0a030][i%3]))
-  boat(905,-88,.5,0x2f6da8)
-  boat(985,-118,2.7,0xc7462f)
+  [704,720,737,812,829,846,863].forEach((z,i)=>fishingBoat(place,i%3,z,251.6,i%2?0:Math.PI))
+  ;[846,866].forEach((z,i)=>fishingBoat(place,1-i,z,132.6,i%2?Math.PI:0))
+  seaBoats(place)
   for(let i=0;i<12;i++)block(i%2?0x9a7450:0x8a6644,780,.9,-254+i*1.6,3.4,.3,1.5)
-  // Fishing harbour: floating pontoons, nets drying on the quay and an ice house.
-  for(const [n,z] of [580,612,644,674].entries()){
-    const length=n===3?22:32
-    block(0x9a7450,z,.8,-288+length/2,3,.5,length)
-    for(let y=290-length;y<288;y+=9)block(navy,z+1.7,1.6,-y,.4,3.2,.4)
-    for(let i=0;i<(n===3?2:3);i++)for(const side of [-1,1]){
-      if((n+i+side)%5===0)continue
-      boat(z+side*8,282-i*9,side<0?0:Math.PI,[0x2f6da8,0xc7462f,0x2c8f77,0xe0a030][(n+i+(side>0?1:0))%4])
-    }
-  }
-  for(let i=0;i<8;i++){
-    const z=562+i*7
-    for(const dz of [-2.6,2.6])block(0x8a6644,z+dz,1.5,-294,.2,3,.2)
-    block([0x2f9e79,0x3a74c4,0xe07b4a][i%3],z,1.7,-294,5.2,2,.1)
-  }
+  // Fishing harbour, with an ice house.
+  fishingHarbour(block,place)
   block(white,638,3.4,-295,20,6.8,7)
   block(0x3d83a8,638,7.1,-295,21,.7,8)
   boards.sign('製冰廠','#1f5f8a',-291.2,4.8,638,2.2,north)
@@ -269,7 +240,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   const isle={z:884,y:188}
   for(let i=0;i<34;i++){
     const angle=i*Math.PI/17,s=3+1.8*noise(i+60),r=17+1.2*noise(i+90)
-    block([0x8d9696,0xa7aca5,0x747f82][i%3],isle.z+r*Math.cos(angle),s*.3,-isle.y+r*Math.sin(angle),s*1.3,s,s,0,noise(i)*3)
+    rocks.rock(isle.z+r*Math.cos(angle),s*.25,-isle.y+r*Math.sin(angle),s*1.7,s)
   }
   const lawn=new T.Mesh(new T.CylinderGeometry(16.5,17.5,1.6,34),new T.MeshLambertMaterial({color:0x89b775}))
   lawn.position.set(-isle.y,.8,isle.z)
@@ -316,18 +287,14 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   block(white,ferry.z+6,8,-ferry.y,6,3,6)
   block(0x315472,ferry.z+6.4,8.4,-ferry.y,5.6,1.1,6.2)
   block(red,ferry.z-5,8.2,-ferry.y,2.4,3.4,2.4)
-  const tug={z:790,y:247}
-  block(0x243d54,tug.z,1.2,-tug.y,14,2.4,6)
-  block(0xe07b4a,tug.z,2.6,-tug.y,14.6,.5,6.5)
-  block(white,tug.z+1,4.6,-tug.y,5,3.6,4)
-  block(yellow,tug.z-2.6,5.4,-tug.y,1.8,4,1.8)
+  place('boat-tow-b',790,-247,15.5).position.y=-.55
   for(const [z,y,color,light] of [[708,216,0x27a36f,0x8dffc8],[742,232,0x27a36f,0x8dffc8],[806,148,0xe5402e,0xff8a6b],[812,196,0xe5402e,0xff8a6b]]){
     block(color,z,.9,-y,2.4,1.8,2.4)
     block(color,z,2.8,-y,.9,2.4,.9)
     glow.block(light,z,4.4,-y,.9,.9,.9)
   }
 
-  // Scooters: rows on the car park, clusters beside the market.
+  // Scooters in clusters beside the market.
   const paints=[0xd8402f,0x2f6da8,0xf0f0e8,0x2c8f77,0xe0a030,0x30343c]
   function scooter(z:number,y:number,yaw:number,n:number){
     const at=(along:number,up:number,l:number,h:number,w:number,c:number)=>
@@ -341,23 +308,28 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     at(.58,.85,.18,.95,.46,color)
     at(.52,1.36,.14,.12,.8,0x22272e)
   }
-  for(let i=0;i<44;i++)if(i%7!==5)scooter(595.2+i*2.4,124,north,i)
   for(let i=0;i<26;i++)scooter(694+i*1.6,386.6,north,i*5+1)
   for(let i=0;i<20;i++)scooter(792+i*1.6,386.6,north,i*5+2)
-  for(let i=0;i<20;i++)if(i%5!==2)sized('raceCar'+['Red','White','Green','Orange'][i%4],596.5+i*5,98.5,4.5,i%2?north:south)
+  // Two rows of parked cars, either side of the aisle.
+  for(let i=0;i<20;i++){
+    if(i%5!==2)staffCar(place,i*3,596.5+i*5,-98.5,i%2?north:south)
+    if(i%7!==5&&i%4!==3)staffCar(place,i*2+1,596.5+i*5,-125.5,i%3?south:north)
+  }
 
   // Trees fill what is left of the grass.
   const tree=(z:number,y:number,size:number)=>{
-    if((z>940&&z<974&&y>105&&y<260)||inWater(z,y)||!offRoad(z,y,2.5)||floorAt(z,y)>plateauHeight(z,-y)+.01)return
+    if(inStrip('ac',z)||inStrip('bc',z)||picnics.some(([a,b])=>Math.hypot(a-z,b-y)<4.5)||(z>940&&z<974&&y>105&&y<260)||inWater(z,y)||!offRoad(z,y,2.5)||floorAt(z,y)>plateauHeight(z,-y)+.01)return
     sized('treeLarge',z,y,size)
   }
   for(let i=0;i<52;i++)tree(698+noise(i)*232,261+noise(i+500)*22,2.4+1.4*noise(i+900))
-  for(let i=0;i<9;i++)put('commercial/detail-parasol-'+'ab'[i%2],712+i*26,266,9)
+  for(const [z,y,name] of picnics)put(name,z,y,9)
   scatter([[900,30,935,112,18],[720,392,835,398,10],
     [552,304,650,322,12],
     [850,290,940,312,8],[545,-165,640,-84,26],[395,-165,540,-115,30],[850,290,940,325,8]],tree)
   scatter(southTrees,tree)
   scatter(eastTrees,tree)
+  for(const strip of ['ac','bc'] as const)for(const [z,y,size] of sharedTrees(strip))sized('treeLarge',z,y,size)
+  buildBuoys(place)
   // Cones close the links that this lap leaves out.
   // Each row stands just clear of the race road.
   for(const row of [coneRow(closed.bendToB,73),coneRow(closed.bendFromB,76),coneRow(closed.toB,64),coneRow(closed.fromB,141),
@@ -370,12 +342,13 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   const deck=buildDecks(world,crossings)
   const ship=buildShip(world,place)
   world.updateMatrixWorld(true)
-  const lampPosts=lampsAlong({
+  const ownLamps=lampsAlong({
     roads:Object.values(roads),shift,bridges,
     chains:[[roads.grid,roads.harbour,roads.shore,roads.east,roads.eastBridge,roads.landing,roads.ring,
       roads.merged,roads.main,roads.west,roads.westBridge,roads.north],[closed.shopStreet],[closed.driveStart],[closed.driveEast],[closed.driveLanding],[closed.driveSoutheast],
       [closed.driveSouthwest],[closed.toB],[closed.fromB],[closed.fromA],[closed.toA]]
   },[...Object.values(closed),dockAccess],(x,z)=>z<area.left+2||inWater(z,-x)||solids.some(b=>x>b.min.x-1&&x<b.max.x+1&&z>b.min.z-1&&z<b.max.z+1))
+  const lampPosts=[...sharedLamps('ac'),...sharedLamps('bc'),...ownLamps.filter(({z})=>!inStrip('ac',z)&&!inStrip('bc',z))]
   for(const [i,lamp] of lampPosts.entries()){
     // Two chains that meet can each put a lamp at the joint.
     if(lampPosts.slice(0,i).some(other=>Math.hypot(other.x-lamp.x,other.z-lamp.z)<6))continue
@@ -387,6 +360,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   }
   const moving=new Set(ship.cargo)
   instanceFixtures(world,fixtures.filter(group=>!moving.has(group)))
+  rocks.addTo(world)
   const solid=new T.Mesh(mergeGeometries(parts),new T.MeshLambertMaterial({vertexColors:true}))
   solid.castShadow=solid.receiveShadow=true
   const bulbs=new T.Mesh(mergeGeometries(glow.parts),new T.MeshBasicMaterial({vertexColors:true}))
@@ -407,7 +381,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
     world.add(group)
     return group
   })
-  const driveTrucks=buildTraffic(world),discs=lightPools(world,pools)
+  const driveTrucks=buildTraffic(world,models),discs=lightPools(world,pools)
   const {animateHarbour,anchor}=animateShip(ship.vessel,deck)
   if(mode==='race'){
     // Both bridges stay down for the race, with the ship between them in the basin.
@@ -421,7 +395,7 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
 }
 
 // Trucks shuttle between the city and the fish market on a fixed timetable.
-function buildTraffic(world:T.Group){
+function buildTraffic(world:T.Group,models:Map<string,T.Group>){
   const road=closed.freight,route:{x:number,z:number}[]=[]
   // Keep right in both directions, and stay a truck's length inside the map.
   const lane=(d:number,side:number)=>{
@@ -438,13 +412,21 @@ function buildTraffic(world:T.Group){
     return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t}
   }
   const speed=10,unloading=6,cycle=route.length/speed+unloading
-  const trucks=[0x3d83a8,0xe07b4a,white].map(color=>{
-    const {parts,block}=blockBatch()
-    truck(block,0,0,0,color)
-    const mesh=new T.Mesh(mergeGeometries(parts),new T.MeshLambertMaterial({vertexColors:true}))
-    mesh.castShadow=mesh.receiveShadow=true
-    world.add(mesh)
-    return mesh
+  const trucks=[1,0,2].map(i=>{
+    const rig=new T.Group()
+    townTruck((name,z,x,size,yaw=0)=>{
+      const group=new T.Group(),model=models.get(name)!.clone(),bounds=new T.Box3().setFromObject(model),dim=bounds.getSize(new T.Vector3())
+      model.position.sub(bounds.getCenter(new T.Vector3()))
+      model.position.y=-bounds.min.y
+      group.add(model)
+      group.scale.setScalar(size/Math.max(dim.x,dim.z))
+      group.position.set(x,0,z)
+      group.rotation.y=yaw
+      rig.add(group)
+      return group
+    },i,0,0,0,0)
+    world.add(rig)
+    return rig
   })
   return (time:number)=>trucks.forEach((mesh,i)=>{
     const t=(time+i*cycle/trucks.length)%cycle,stop=arrive/speed

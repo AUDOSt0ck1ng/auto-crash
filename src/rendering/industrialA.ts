@@ -14,11 +14,13 @@ import {blockBatch,type Place} from './feeder'
 import {staffCar} from './freight'
 import {coneRow,coneSize} from './cones'
 import {signBoards} from './signBoards'
-import {addPalettes,createTown,modelName,noise,scatter,southBlock,southLot,southTrees} from './town'
+import {inStrip,sharedLamps,sharedTrees,strips} from './overlaps'
+import {fishingHarbour,harbourKerbs,pitBays,startBlock} from './sharedEdge'
+import {addPalettes,createTown,modelName,noise,southBlock,southLot} from './town'
 import {joins,nightMarket} from '../game/nightMarket'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/building-{a,b,c,e,i,j,k,l,m,n}.glb,industrial/*.glb,roads/construction-cone.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,train/*.glb,watercraft/*.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/building-{a,b,c,e,g,h,i,j,k,l,m,n}.glb,industrial/*.glb,roads/construction-cone.glb,car/{delivery,delivery-flat,sedan,suv,hatchback-sports,van,taxi}.glb,train/*.glb,watercraft/*.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
 const factoryStreet=section([65,-269],[
   [[65,-284],[65,-306],[65,-321]],
@@ -31,7 +33,10 @@ const [tankStreet,tankLink]=freightRoads
 const terminalStreet:Road={...tankStreet,length:tankStreet.length+quayRoad.length,
   sample:(d,x)=>d<tankStreet.length?tankStreet.sample(d,x):quayRoad.sample(d-tankStreet.length,x)}
 
-const southDrive=nightMarket.closed.driveSouthwest
+const southDrive=nightMarket.closed.driveSouthwest,startDrive=nightMarket.closed.driveStart
+// District C's pit lane and streets that show at this edge.
+const links=[...joins,nightMarket.roads.pit]
+const edge=strips.ac[1]
 
 export {previewPoint}
 function pavement(){
@@ -52,8 +57,8 @@ function pavement(){
   ctx.strokeStyle='#efcf83'
   ctx.lineWidth=.45
   for(const z of [189,237,285])ctx.strokeRect(z,47,43,25)
-  const serviceRoads=[terminalStreet,tankLink,factoryStreet,parkingEntry,dockAccess,truckCourt,southDrive]
-  const roads=[...serviceRoads,...joins,...Object.values(map.closed),...Object.values(map.roads)].filter(road=>road!==map.roads.bridge)
+  const serviceRoads=[terminalStreet,tankLink,factoryStreet,parkingEntry,dockAccess,truckCourt,southDrive,startDrive]
+  const roads=[...serviceRoads,...links,...Object.values(map.closed),...Object.values(map.roads)].filter(road=>road!==map.roads.bridge)
   function line(road:Road,width:number,color:string,offset=0){
     ctx.beginPath()
     const count=Math.ceil(road.length)
@@ -107,7 +112,7 @@ export async function buildIndustrialA(scene:T.Scene,mode: 'tour'|'race'='tour')
   const world=new T.Group()
   scene.add(world)
   world.add(pavement())
-  buildRaceSurface(world,[factoryStreet,freightRoads[0],dockAccess,southDrive],joins)
+  buildRaceSurface(world,[factoryStreet,freightRoads[0],dockAccess,southDrive,startDrive],links)
   const models=await loadModels(assets,modelName)
   await addPalettes(models)
   const fixtures:T.Group[]=[]
@@ -149,7 +154,7 @@ export async function buildIndustrialA(scene:T.Scene,mode: 'tour'|'race'='tour')
   })
   for(const z of [-42,-14,14,42])place('lightPostModern',z,-349,2.5,Math.PI/2)
   for(let i=-2;i<=2;i++)place('construction-cone',65+i*2,-282,1.6)
-  buildSouth(world,models,place)
+  const paved=buildSouth(world,models,place)
   for(let i=-2;i<=2;i++)place('construction-cone',-32,-freightY+i*2,1.6)
   const {vessel,cargo,structures}=buildHarbor(world,place)
   const moving=new Set(cargo)
@@ -168,15 +173,17 @@ export async function buildIndustrialA(scene:T.Scene,mode: 'tour'|'race'='tour')
   world.updateMatrixWorld(true)
   const solids=fixtures.map(group=>new T.Box3().setFromObject(group).expandByScalar(.8))
   const down=new T.Raycaster()
-  const lamps=roadLamps([...Object.values(map.closed),...freightRoads,factoryStreet,parkingEntry,dockAccess,quayRoad,southDrive,...joins],(x,z)=>{
+  const ownLamps=roadLamps([...Object.values(map.closed),...freightRoads,factoryStreet,parkingEntry,dockAccess,quayRoad,southDrive,...joins],(x,z)=>{
     if(solids.some(b=>x>b.min.x&&x<b.max.x&&z>b.min.z&&z<b.max.z))return true
     down.set(new T.Vector3(x,60,z),new T.Vector3(0,-1,0))
     const hit=down.intersectObject(structures)[0]
     return !!hit&&hit.point.y>yardLevel(z,x)+.3
   })
-  for(const lamp of lamps){
+  for(const lamp of [...ownLamps.filter(({z})=>!inStrip('ac',z)),...sharedLamps('ac')]){
     // The lifting bridge has lights in its deck instead.
-    if(lamp.height===undefined)place('lightPostModern',lamp.z,lamp.x,2.8,lamp.yaw)
+    if(lamp.height!==undefined)continue
+    const post=place('lightPostModern',lamp.z,lamp.x,2.8,lamp.yaw)
+    post.position.y=Math.max(post.position.y,paved(lamp.z,-lamp.x))
   }
   // Rows of cones close the roads that leave the circuit, each just clear of the race road.
   function closeRoad(...row:Parameters<typeof coneRow>){
@@ -198,7 +205,8 @@ export async function buildIndustrialA(scene:T.Scene,mode: 'tour'|'race'='tour')
 function buildSouth(world:T.Group,models:Map<string,T.Group>,place:Place){
   const {parts,block}=blockBatch(),boards=signBoards(),floor=.4
   const extent=(name:string)=>new T.Box3().setFromObject(models.get(name)!).getSize(new T.Vector3())
-  const town=createTown({extent,block,boards,floors:[],solids:[],floorAt:()=>floor,
+  const floors:[number,number,number,number,number][]=[]
+  const town=createTown({extent,block,boards,floors,solids:[],floorAt:()=>floor,
     put(name,z,y,scale,yaw){
       const size=extent(name),group=place(name,z,-y,scale*Math.max(size.x,size.z),yaw)
       group.position.y=floor
@@ -206,6 +214,10 @@ function buildSouth(world:T.Group,models:Map<string,T.Group>,place:Place){
     }
   })
   southBlock(town)
+  startBlock(town,edge)
+  pitBays(town,(name,z,y,size,yaw)=>{place(name,z,-y,size,yaw).position.y=floor},14-nightMarket.station.x,edge)
+  harbourKerbs(block,edge)
+  fishingHarbour(block,place,edge)
   const mesh=new T.Mesh(mergeGeometries(parts),new T.MeshLambertMaterial({vertexColors:true}))
   mesh.castShadow=mesh.receiveShadow=true
   world.add(mesh)
@@ -215,13 +227,16 @@ function buildSouth(world:T.Group,models:Map<string,T.Group>,place:Place){
   }))
   const [z0,y0,z1,y1]=southLot
   const tree=(z:number,y:number,size:number)=>{
-    if(z>573||y>437||(z>z0&&z<z1&&y>y0&&y<y1)||yardLevel(z,-y)>0)return
+    if(inStrip('ac',z)||y>437||(z>z0&&z<z1&&y>y0&&y<y1)||yardLevel(z,-y)>0)return
     if(paved.some(({clear,points})=>points.some(p=>Math.hypot(p.z-z,-p.x-y)<clear)))return
     place('treeLarge',z,-y,size)
   }
-  scatter(southTrees,tree)
+  // District C's ground reaches further south than this one.
+  for(const [z,y,size] of sharedTrees('ac'))if(Math.abs(y-140)<297)place('treeLarge',z,-y,size)
   // A thin belt closes off the rest of the southern edge.
   for(let i=0;i<70;i++)tree(-60+i*6.5+4*noise(i),401+noise(i+300)*34,3+2.2*noise(i+600))
+  // Height of the paved lots, for whatever else stands on them.
+  return (z:number,y:number)=>floors.reduce((h,[a,b,c,d,top])=>z>=a&&z<=c&&y>=b&&y<=d?Math.max(h,top):h,0)
 }
 
 // The ship passes under the raised leaves and returns on a 96 second cycle.
@@ -235,7 +250,7 @@ function buildCrossing(world:T.Group,vessel:T.Group){
     const closed=smooth(phase,19,21)-smooth(phase,41,43)
       +smooth(phase,56,59)-smooth(phase,75,77)
     pose(lift,closed,(phase>=14&&phase<43)||(phase>=50&&phase<77),time)
-    vessel.position.set(feederBerth.x+22.5*smooth(t,7,15),0,feederBerth.z+221*smooth(t,15,40))
+    vessel.position.set(feederBerth.x+19.8*smooth(t,7,15),0,feederBerth.z+221*smooth(t,15,40))
     return lift
   }
 }
