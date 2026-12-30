@@ -22,7 +22,7 @@
 | flagCheckers.glb | 高 4 m |
 | lightPostModern.glb | 高 7 m |
 
-[car](car/) 使用 Kenney Car Kit 3.1 的輪胎、零件、紙箱、三角錐、救護車、拖吊車與廂型車，附共用貼圖及 [CC0 授權](car/License.txt)，用於點綴維修區，統一放大 1.7 倍。
+[car](car/) 使用 Kenney Car Kit 3.1 的輪胎、零件、紙箱、三角錐、救護車、拖吊車、貨車與轎車，附共用貼圖及 [CC0 授權](car/License.txt)，用於三寶森林的維修區、A 工業港的貨車與停車場。
 
 [nature](nature/) 使用 Kenney Nature Kit 2.1 的灌木、草叢、花與石頭，附 [CC0 授權](nature/License.txt)，用於賽道旁的花叢。草與石頭的顏色在程式中調整。
 
@@ -48,6 +48,10 @@
 [shop](shop/) 使用 Kenney Mini Shop 2.1 的攤位商品與人物，附共用貼圖及 [CC0 授權](shop/License.txt)。攤位、燈籠、牌樓、機車、漁船與燈塔由程式產生。
 
 [roads](roads/) 使用 Kenney City Kit Roads 2.2 的直路、彎道、丁字路口、行人穿越道與道路終點，附共用貼圖及 [CC0 授權](roads/License.txt)。
+
+[train](train/) 使用 Kenney Train Kit 1.1 的柴油機車、貨櫃與油罐車廂及鐵軌，附共用貼圖及 [CC0 授權](train/License.txt)，用於 A 工業港的調度軌道。
+
+[watercraft](watercraft/) 使用 Kenney Watercraft Kit 2.1 的貨船、拖船與浮標，附共用貼圖及 [CC0 授權](watercraft/License.txt)，用於 A 工業港與 C 港邊夜市的港池。
 
 ## 動物駕駛
 

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {bridgeProfile,rampLength,industrialLoop as map} from '../game/industrialLoop'
 import {box} from './primitives'
+import {at,deckLift,deckPoint,kerbEdge,kerbHeight,type Along} from './bridgeEnds'
 
 // The A–C bascule bridge at its own coordinates. Other crossings move the group it is built in.
 export function buildBridge(world:T.Group){
@@ -19,17 +20,17 @@ export function buildBridge(world:T.Group){
   })
   const spans=[0,rampLength,mid,length-rampLength,length]
   // Sweep a cross section along the same elevation curve used by the cars.
-  function strip(a:number,b:number,y1:number,y2:number,color:number){
+  function strip(a:Along,b:Along,y1:Along,y2:Along,color:number){
     for(let i=0;i<4;i++)panel(i,a,b,y1,y2,color)
   }
-  function panel(index:number,a:number,b:number,y1:number,y2:number,color:number){
+  function panel(index:number,a:Along,b:Along,y1:Along,y2:Along,color:number){
     const vertices:number[]=[],indices:number[]=[]
     const count=index===0||index===3?Math.ceil(rampLength):1
     for(let i=0;i<=count;i++){
       const d=T.MathUtils.lerp(spans[index],spans[index+1],i/count)
       const {height}=bridgeProfile(d)
-      const p=bridge.sample(d,a),q=bridge.sample(d,b)
-      vertices.push(p.x,height+y1,p.z,q.x,height+y2,q.z)
+      const p=deckPoint(bridge,d,at(a,d)),q=deckPoint(bridge,d,at(b,d))
+      vertices.push(p.x,height+at(y1,d),p.z,q.x,height+at(y2,d),q.z)
       const n=2*i
       if(i)indices.push(n-2,n,n-1,n-1,n,n+1)
     }
@@ -38,15 +39,15 @@ export function buildBridge(world:T.Group){
     geometry.setIndex(indices)
     geometry.computeVertexNormals()
     const surface=new T.Mesh(geometry,new T.MeshLambertMaterial({color,side:T.DoubleSide}))
-    surface.castShadow=y1!==y2||y1<0
+    surface.castShadow=y1!==y2||at(y1,mid)<0
     surface.receiveShadow=true
     const parent=leaves[index-1]??world
     surface.position.copy(parent.position).negate()
     parent.add(surface)
   }
-  strip(-half,half,0,0,0x38495b)
+  strip(-half,half,deckLift,deckLift,0x38495b)
   strip(-9,9,-1.6,-1.6,0x253b52)
-  strip(-.12,.12,.025,.025,0xffca50)
+  strip(-.12,.12,.055,.055,0xffca50)
   for(const [i,leaf] of leaves.entries()){
     const tip=(i?1:-1)*(mid-rampLength)
     box(leaf,0x263f55,tip,-.8,0,.22,1.58,18)
@@ -54,10 +55,11 @@ export function buildBridge(world:T.Group){
   }
   for(const side of [-1,1]){
     const edge=side*9
-    strip(edge,edge,-1.6,1,0x315574)
-    strip(side*half,side*half,0,1,0x526d7d)
-    strip(side*half,edge,1,1,0xe9eada)
-    strip(side*3.2-.1,side*3.2+.1,.025,.025,0xd8e4eb)
+    const outer=kerbEdge(bridge,side),top=kerbHeight(bridge)
+    strip(outer,outer,-1.6,top,0x315574)
+    strip(side*half,side*half,0,top,0x526d7d)
+    strip(side*half,outer,top,top,0xe9eada)
+    strip(side*3.2-.1,side*3.2+.1,.055,.055,0xd8e4eb)
     for(const d of [rampLength,length-rampLength]){
       const {x,z}=bridge.sample(d,edge)
       const top=bridgeProfile(d).height+28
@@ -81,6 +83,20 @@ export function buildBridge(world:T.Group){
         box(leaf,0x516d81,2.6*Math.cos(a),2.6*Math.sin(a),side*10.6,.75,.72,1.4).rotation.z=a
       }
     }
+  }
+  // Lamp posts would swing with the leaves, so lights set in the deck line both kerbs and lift with it.
+  const glow=new T.MeshBasicMaterial({color:0xfff0b0})
+  for(let index=0;index<4;index++){
+    const parent=leaves[index-1]??world,studs:T.BufferGeometry[]=[]
+    const from=spans[index]+3,to=spans[index+1]-3,gaps=Math.round((to-from)/5)
+    for(let i=0;i<=gaps;i++)for(const side of [-1,1]){
+      const d=T.MathUtils.lerp(from,to,i/gaps),p=bridge.sample(d,side*(half-.45))
+      const ahead=bridge.sample(d+.5,0),behind=bridge.sample(d-.5,0)
+      const slope=Math.atan2(bridgeProfile(d+.5).height-bridgeProfile(d-.5).height,ahead.x-behind.x)
+      studs.push(new T.BoxGeometry(.8,.14,.4).rotateZ(Math.abs(slope)>Math.PI/2?slope+Math.PI:slope)
+        .translate(p.x-parent.position.x,bridgeProfile(d).height+deckLift+.07-parent.position.y,p.z-parent.position.z))
+    }
+    parent.add(new T.Mesh(mergeGeometries(studs),glow))
   }
   const lamps=new T.MeshBasicMaterial()
   const gates=hinges.map((d,i)=>{

@@ -1,16 +1,16 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {bridgeRise} from '../game/industrialLoop'
 import {nightMarket as map,bridges,fairway,freightLane,freightTurn} from '../game/nightMarket'
 import {pairOffset} from '../../rulesets/v26/cityCourse'
 import {batchClosedBridge,buildBridge} from './bascule'
 import {instanceFixtures,loadModels} from './cityKit'
 import {blockBatch,buildFeeder} from './feeder'
-import {decalSheet,finishLine,jumpArrows,paveRoads} from './industrialSurface'
+import {decalSheet,finishLine,forkPatch,jumpArrows,paveRoads} from './industrialSurface'
 import {lampsAlong} from './industrialLights'
 import {plateauHeight} from './industrialTerrain'
 import {area,buildGround,inWater,shore} from './nightMarketGround'
 import {yardHeight,yardLevel} from './industrialYards'
+import {coneRow,coneSize} from './cones'
 import {buildApproach,dockAccess,factoryPlot,quayKerb} from './portApproach'
 import {boulders,breakwater,lighthouse} from './coastline'
 import {buildViaduct} from './viaduct'
@@ -19,7 +19,7 @@ import {signBoards} from './signBoards'
 import {addPalettes,createTown,east,inks,modelName,noise,north,scatter,south,southBlock,southTrees,truck} from './town'
 import type {Road} from './road'
 
-const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,shop/{clothing-rack,display-*,freezer,gacha-machine,shelf-boxes}.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
+const assets=import.meta.glob<string>('../../assets/art/{commercial/*.glb,car/{delivery,delivery-flat}.glb,watercraft/ship-cargo-a.glb,shop/{clothing-rack,display-*,freezer,gacha-machine,shelf-boxes}.glb,industrial/{building-*,chimney-large,water-tower,detail-tank-large,shipping-container-*}.glb,roads/construction-cone.glb,racing-kit/{treeLarge,raceCarRed,raceCarOrange,raceCarGreen,raceCarWhite,pitsGarage,lightPostModern}.glb}',{eager:true,import:'default',query:'?url'})
 
 const navy=0x243d54,steel=0x435869,white=0xf6f4df,yellow=0xffac18,red=0xc74432
 const {roads,closed}=map
@@ -42,7 +42,9 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   const world=new T.Group()
   scene.add(world)
   world.add(buildGround())
-  paveRoads(world,{connections:[dockAccess],west:area.left,height:plateauHeight,point:marketPoint,
+  const raced=new Set<Road>(Object.values(roads))
+  const {driveStart,driveEast,driveLanding,driveSoutheast,driveSouthwest,driveTowers,shopStreet}=closed
+  paveRoads(world,{connections:[dockAccess,driveStart,driveEast,driveLanding,driveSoutheast,driveSouthwest,driveTowers,shopStreet],patches:forkPatch,closed:road=>!raced.has(road),west:area.left,height:plateauHeight,point:marketPoint,
     roads:allRoads.filter(road=>!bridges.some(bridge=>bridge===road)),
     service:road=>road===roads.pit||road===closed.serviceA,wide:road=>road===closed.serviceA||road===closed.bridgeA||road===closed.fromA
   })
@@ -81,10 +83,11 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   const pools:[number,number,number,number][]=[]
 
   const {lot,terrace,yardLane}=createTown({extent,put,block,boards,floors,solids,floorAt})
-  southBlock({lot,terrace,yardLane,block})
+  southBlock({lot,terrace,yardLane,put})
   yardLane(545.8,637,-44)
-  yardLane(660,895,452.5,7)
+  yardLane(660,895,452.5,7,false)
   block(0x38495b,781.5,.42,-437.8,8,.1,22.4)
+  block(0x38495b,781.5,.205,-425.4,8,.1,2.83,-.152)
   for(const [z,y,yaw,color] of [[600,-46,east,0x3d83a8],[845,454.2,east,0xe07b4a]] as const)truck(block,z,y,yaw,color,.45)
   // Start-line shops, the harbour street and the blocks beyond the closed links.
   lot(545,-78,641,-19)
@@ -356,13 +359,11 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   scatter(southTrees,tree)
   scatter(eastTrees,tree)
   // Cones close the links that this lap leaves out.
-  for(const [road,d] of [[closed.bendToB,75],[closed.bendFromB,50]] as const)for(let i=-3;i<=3;i++){
-    const p=road.sample(d,i*2.2)
-    put('construction-cone',p.z,-p.x,10)
-  }
-  for(const [z,x,across] of [[470,0,0],[900,0,0],[925,-336,0],[455,-336,0]]){
-    for(let i=-3;i<=3;i++)put('construction-cone',z+across,-x+i*2.2,10,0,plateauHeight(z,x+i*2.2))
-  }
+  // Each row stands just clear of the race road.
+  for(const row of [coneRow(closed.bendToB,73),coneRow(closed.bendFromB,76),coneRow(closed.toB,64),coneRow(closed.fromB,141),
+    coneRow(closed.fromA,105),coneRow(closed.bridgeA,85),coneRow(closed.toA,76),
+    coneRow(driveStart,9,-3,3),coneRow(shopStreet,9,-3,3),coneRow(driveSouthwest,15,-3,3),coneRow(driveTowers,8,-3,3),coneRow(dockAccess,8,-2,2)])
+    for(const {x,z} of row)sized('construction-cone',z,-x,coneSize)
 
   const crossings=new T.Group()
   world.add(crossings)
@@ -378,8 +379,8 @@ export async function buildNightMarket(scene:T.Scene,mode:'tour'|'race'='tour'){
   for(const [i,lamp] of lampPosts.entries()){
     // Two chains that meet can each put a lamp at the joint.
     if(lampPosts.slice(0,i).some(other=>Math.hypot(other.x-lamp.x,other.z-lamp.z)<6))continue
-    // Lamps cannot stand on the leaves that open.
-    if(lamp.height===bridgeRise+1&&lamp.z<940)continue
+    // The two lifting bridges have lights in their decks. Only the viaduct, further on, carries posts.
+    if(lamp.height!==undefined&&lamp.z<940)continue
     const post=sized('lightPostModern',lamp.z,-lamp.x,2.8,lamp.yaw)
     if(lamp.height!==undefined)post.position.y=lamp.height
     else pools.push([lamp.x+3*Math.sin(lamp.yaw),lamp.z+3*Math.cos(lamp.yaw),15,plateauHeight(lamp.z,lamp.x)])
@@ -519,9 +520,6 @@ function buildShip(world:T.Group,place:Parameters<typeof buildFeeder>[0]){
   const {vessel:hull,cargo}=buildFeeder(place)
   hull.updateMatrixWorld(true)
   instanceFixtures(hull,cargo)
-  // Centre the hull on its keel so that it turns about amidships.
-  hull.scale.z=.75
-  hull.position.set(202,0,-232*.75)
   const vessel=new T.Group()
   vessel.add(hull)
   world.add(vessel)

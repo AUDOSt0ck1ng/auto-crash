@@ -3,7 +3,7 @@ import {nightMarket} from '../game/nightMarket'
 import {shapeGround} from './industrialTerrain'
 import {addYards,approachYards,paintYards} from './industrialYards'
 import {paintEastTown} from './eastTown'
-import {dockAccess,freightRoads,loadingLanes,paintApproach} from './portApproach'
+import {dockAccess,freightRoads,paintApproach,paintBays,truckCourt} from './portApproach'
 
 // Painted ground and water. Coordinates are [z, y] metres with y pointing south, as on the plan.
 export const area={left:373,right:1085,top:-175,bottom:490}
@@ -63,7 +63,7 @@ function paint(c:CanvasRenderingContext2D){
   c.clip(yards)
   paintYards(c)
   paintApproach(c)
-  const lanes=[freightRoads[0],dockAccess,...loadingLanes]
+  const lanes=[freightRoads[0],dockAccess,truckCourt]
   for(const [extra,color] of [[5,'#778895'],[4,'#d3d4c8'],[1,'#f9f5db'],[0,'#38495b']] as const)for(const road of lanes){
     c.beginPath()
     for(let d=0;d<=road.length;d++){
@@ -74,6 +74,7 @@ function paint(c:CanvasRenderingContext2D){
     c.strokeStyle=color
     c.stroke()
   }
+  paintBays(c)
   c.restore()
   // Harbour park with a winding path.
   c.fillStyle='#7fae6c'

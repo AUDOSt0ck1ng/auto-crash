@@ -6,13 +6,16 @@ export const yardHeight=2.4
 export const dockLane=507
 export const dockWidth=6
 const rampHalf=dockWidth/2+2.5
+// The ramp starts beyond the rounded corners of the lane's mouth.
+const rampFoot=13
 const left=dockLane-rampHalf,right=dockLane+rampHalf
-const ramp=[[left,9],[right,9],[right,27],[left,27]]
+const ramp=[[left,rampFoot],[right,rampFoot],[right,27],[left,27]]
 export const freightY=81
 const westRamp=[[-33,freightY-6.5],[-11,freightY-6.5],[-11,freightY+6.5],[-33,freightY+6.5]]
 const lots=[
   [-13,-85,144,-29],[144,-156,373,-108],[373,-108,527,-46],
-  [right,16,575,27],[493,27,575,141],[467,99,493,141],
+  // The dock yard ends flush with the truck lane's kerb.
+  [right,16,575,27],[left,27,575,141],[467,99,left,141],
   [-57,350,128,393],[76,290,128,349]
 ] as const
 
@@ -47,7 +50,7 @@ const outlines=[wharf,factory,ramp,westRamp,...lots.map(([a,b,c,d])=>[[a,b],[c,b
 
 export function yardLevel(z:number,x:number){
   if(z>=-33&&z<=-11&&Math.abs(-x-freightY)<=6.5)return yardHeight*(z+33)/22
-  if(z>=left&&z<=right&&-x>=9&&-x<=27)return yardHeight*(-x-9)/18
+  if(z>=left&&z<=right&&-x>=rampFoot&&-x<=27)return yardHeight*(-x-rampFoot)/(27-rampFoot)
   for(const polygon of outlines){
     let inside=false
     for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
@@ -98,7 +101,7 @@ export function addYards(terrain:T.BufferGeometry,shapes:Outline[]=outlines,area
   for(const corners of shapes){
     function vertex(i:number,h:number,shade:number){
       const [z,y]=corners[i%corners.length]
-      if(corners===ramp&&y===9)h=0
+      if(corners===ramp&&y===rampFoot)h=0
       if(corners===westRamp&&z===-33)h=0
       positions.push(z-(area.left+area.right)/2,(area.top+area.bottom)/2-y,h)
       colors.push(shade,shade,shade)

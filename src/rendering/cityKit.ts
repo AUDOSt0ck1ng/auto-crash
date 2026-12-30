@@ -2,7 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 // The kits keep their palette beside the GLB. A packaged build renames both, so point each kit at its own.
-const palettes=import.meta.glob<string>('../../assets/art/{car,commercial,industrial,roads,shop}/Textures/colormap.png',{eager:true,import:'default',query:'?url'})
+const palettes=import.meta.glob<string>('../../assets/art/{car,commercial,industrial,roads,shop,train,watercraft}/Textures/colormap.png',{eager:true,import:'default',query:'?url'})
 
 export async function loadModels(assets:Record<string,string>,name=(path:string)=>path.split('/').pop()!.slice(0,-4)){
   const models=new Map<string,T.Group>()

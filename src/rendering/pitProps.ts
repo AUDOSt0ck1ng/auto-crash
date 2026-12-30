@@ -2,7 +2,7 @@ import * as T from 'three'
 import {instanceFixtures,loadModels} from './cityKit.ts'
 import {garageFloor,garageStep,officeFront} from './raceOffice.ts'
 
-const assets=import.meta.glob<string>('../../assets/art/car/*.glb',{eager:true,query:'?url',import:'default'})
+const assets=import.meta.glob<string>('../../assets/art/car/{ambulance,box,cone,debris-*,delivery-flat,van,wheel-*}.glb',{eager:true,query:'?url',import:'default'})
 // Kit cars are about 3 m long. This brings them, and their wheels, to the size of the racing cars.
 const scale=1.7,wheelWidth=.4*scale,wheelRadius=.3*scale,ground=.05,west=-Math.PI/2
 // Racing cars drive through the pit lane. Nothing may stand closer to the track than this.

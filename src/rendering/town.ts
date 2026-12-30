@@ -91,23 +91,27 @@ export function createTown({extent,put,block,boards,floors,solids,floorAt,shops=
       z+=w+gap
     })
   }
-  // A paved lane through the yard behind the shops, where a drive ends.
-  function yardLane(z0:number,z1:number,y:number,width=8){
+  // A paved lane through the yard behind the shops. A drive that ends at its west end climbs a ramp over the lot's rim.
+  function yardLane(z0:number,z1:number,y:number,width=8,drive=true){
+    if(drive){
+      const run=2.8,rise=.43
+      block(0x38495b,z0+.2-run/2,.42-rise/2,-y,width,.1,Math.hypot(run,rise),Math.atan2(rise,run),-Math.PI/2)
+    }
     block(0x38495b,(z0+z1)/2,.42,-y,z1-z0,.1,width)
     for(let z=z0+4;z<z1-3;z+=7)block(0xffca50,z,.44,-y,3,.1,.23)
   }
-  return {lot,terrace,yardLane}
+  return {lot,terrace,yardLane,put}
 }
-type Town=Pick<ReturnType<typeof createTown>,'lot'|'terrace'|'yardLane'>&{block:Block}
+type Town=Pick<ReturnType<typeof createTown>,'lot'|'terrace'|'yardLane'|'put'>
 
 // The block south of the A–C bridge lies in both districts.
 export const southLot=[398,356,530,424] as const
-export function southBlock({lot,terrace,yardLane,block}:Town){
+export function southBlock({lot,terrace,yardLane,put}:Town){
   lot(...southLot)
   terrace(400,528,360,north,['k','c','e','i','b','a'])
   terrace(400,528,422,south,['l','j','n','m'],false)
   yardLane(398.8,526,387)
-  truck(block,470,385,Math.PI,0x3d83a8,.45)
+  put('delivery',470,385,2.6,Math.PI)
 }
 type Grove=readonly [number,number,number,number,number]
 export const southTrees:Grove[]=[

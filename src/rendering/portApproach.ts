@@ -1,6 +1,7 @@
 import {section} from '../game/cityRoad'
+import {boxTruck,containerTruck} from './freight'
 import {stackContainers,type blockBatch,type Place} from './feeder'
-import {yardHeight,yardLevel,dockLane,dockWidth,freightY} from './industrialYards'
+import {approachYards,yardHeight,yardLevel,dockLane,dockWidth,freightY} from './industrialYards'
 
 // District A's side of the A–C bridge. District C shows the same yards, so both build them here.
 type Block=ReturnType<typeof blockBatch>['block']
@@ -10,8 +11,8 @@ const bays=Array.from({length:5},(_,i)=>34+i*14)
 export const dockAccess=section([dockLane,-5],[
   [[dockLane,-30],[dockLane,-70],[dockLane,-111]]
 ],dockWidth)
-export const loadingLanes=bays.map(y=>
-  section([dockLane,-y+6],[[[dockLane+3,-y],[516,-y],[522,-y]]],4.5))
+// One open court where trucks turn in from the lane and back up to any bay.
+export const truckCourt=section([dockLane,-62],[[[518,-62],[529,-62],[540,-62]]],66)
 // Ordinary streets: one through the tank farm, one linking it to the terminal.
 export const freightRoads=[
   section([-38,-freightY],[
@@ -49,33 +50,39 @@ function paintTruckParking(c:CanvasRenderingContext2D){
 
 export function paintApproach(c:CanvasRenderingContext2D){
   // Bridge approach: fuel depot on the inside, freight shed on the outside.
+  // Only the raised yards are paved. The ground below them stays grass.
   c.save()
+  c.beginPath()
+  for(const outline of approachYards){
+    outline.forEach(([z,y],i)=>{if(i)c.lineTo(z,y);else c.moveTo(z,y)})
+    c.closePath()
+  }
+  c.clip()
   c.fillStyle='#829194'
-  c.fillRect(467,99,108,42)
-  c.fillRect(493,46,82,53)
-  c.fillRect(493,11,82,67)
-  c.strokeStyle='#f2cd70'
-  c.lineWidth=.55
+  c.fillRect(467,9,108,132)
   c.fillStyle='#697981'
   c.fillRect(392,66,43,47)
-  c.fillRect(521,20,52,87)
   c.strokeStyle='#efdb99'
   c.strokeRect(393,67,41,45)
-  for(const y of bays)c.strokeRect(522,y-5,18,10)
   c.fillStyle='#fece54'
   c.font='bold 6px sans-serif'
   c.fillText('FUEL  03',393,64)
-  c.fillText('DOCK  04',539,109)
   paintTruckParking(c)
   c.restore()
 }
 
-export function truck(block:Block,z:number,x:number,direction=1){
-  block(navy,z,1,x,10,2,4)
-  block(white,z+5*direction,2,x,3.5,4,3.8)
-  block(0x315472,z+5*direction,2.8,x,3.6,1.2,3.9)
-  block(z%3?red:yellow,z-2*direction,3,x,9,3.4,3.8)
-  for(const wheel of [-4,0,5])block(navy,z+wheel*direction,.8,x,1.6,1.6,4.4)
+// Bay lines go on top of the paved court.
+export function paintBays(c:CanvasRenderingContext2D){
+  c.save()
+  c.strokeStyle='#f2cd70'
+  c.lineWidth=.4
+  c.beginPath()
+  for(const y of bays)for(const edge of [y-5,y+5]){
+    c.moveTo(523,edge)
+    c.lineTo(540,edge)
+  }
+  c.stroke()
+  c.restore()
 }
 
 // One plot of the factory row north of the main road.
@@ -84,7 +91,8 @@ export function factoryPlot(place:Place,side:number,i:number){
   const z=8+i*38,row=z>140&&z<381?124:side===1&&z>380?76:52
   place('building-'+types[(i*3+side+1)%7],z,side*row,32,side*Math.PI/2)
   if(i%3===0)place('chimney-large',z+8,side*(row+(side<0?19:23)),5)
-  for(let j=0;j<4;j++)place('treeLarge',z+j*8,side*(row-21),4+j%3)
+  // Trees stand in front of the gap to the next plot, not of the factory's door.
+  for(let j=0;j<3;j++)place('treeLarge',z+13+j*6,side*(row-21),4+j%3)
 }
 
 // Black and yellow kerb blocks along a quay. They sit on the yard where one meets the water.
@@ -101,7 +109,11 @@ export function quayKerb(block:Block,z0:number,y0:number,z1:number,y1:number){
 export function buildApproach(block:Block,place:Place){
   const stack=(z:number,x:number,count:number,base:number,size:number)=>stackContainers(place,z,x,count,base+yardHeight,size)
   for(const {y,centres} of truckRows){
-    centres.forEach((z,i)=>{if(i%2===0)truck(block,z,-y,y<122?-1:1)})
+    centres.forEach((z,i)=>{
+      const yaw=y<122?Math.PI:0
+      if(i%2===0)containerTruck(place,z,-y,yaw,yardHeight,i===2?undefined:y<122?'a':'c')
+      else if(i===1)boxTruck(place,z,-y,yaw,yardHeight)
+    })
   }
   // Raised service pipes and containment wall around the tank farm.
   for(const z of [403,424])for(const x of [-78,-100]){
@@ -123,10 +135,8 @@ export function buildApproach(block:Block,place:Place){
     block(navy,540,4,x,2,8,9)
     block(yellow,539,8,x,4,.8,10)
     if(i===1||i===3){
-      stack(532,x,1,1,12)
-      block(navy,532,.6,x,13,1.2,4.3)
-      block(white,524,2,x,4,4,4.5)
-      block(steel,524,2.9,x,4.1,1.3,4.6)
+      if(i===1)containerTruck(place,533.5,x,Math.PI,yardHeight,'b')
+      else boxTruck(place,533.5,x,Math.PI,yardHeight)
     }
   }
   for(let i=0;i<4;i++)stack(476+i*8,-106,1+i%2,0,7)

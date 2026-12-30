@@ -43,7 +43,9 @@ export async function buildCoast(scene:T.Scene,mode:'tour'|'race'='tour'){
   const world=new T.Group()
   scene.add(world)
   world.add(buildGround())
-  paveRoads(world,{connections:[],west:area.left,height:flat,point:coastPoint,
+  const raced=new Set<Road>(Object.values(roads))
+  const {viewpointLane,streetEast,streetLanding,streetSoutheast,guestDrive}=closed
+  paveRoads(world,{connections:[viewpointLane,streetEast,streetLanding,streetSoutheast,guestDrive],closed:road=>!raced.has(road),west:area.left,height:flat,point:coastPoint,
     roads:paved,service:road=>road===roads.pit,wide:()=>false})
   paintDecals(world)
   for(const bridge of bridges)buildViaduct(world,bridge)
