@@ -1,9 +1,10 @@
-import {browseCasters} from '../garage/community'
+import {openCommunity} from '../garage/community'
+import {importCard} from '../garage/importCard'
+import type {Outcome} from '../garage/cardPane'
 import {directShare} from '../garage/github'
 import {discussions} from '../garage/post'
-import type {Card,Status} from './broadcast'
-import {casterBytes,casterJson,casterPost,readCaster,type CasterText} from './casterText'
-import {keepCaster} from './keepCaster'
+import type {Card} from './broadcast'
+import {casterJson,casterPost,type CasterText} from './casterText'
 
 function download(card:CasterText){
   const a=document.createElement('a')
@@ -44,56 +45,21 @@ function publish(card:Card){
   d.showModal()
 }
 
-export function casterSharing(parent:HTMLDialogElement,status:()=>Status|null|undefined,current:()=>Card|undefined,
+export function casterSharing(parent:HTMLDialogElement,current:()=>Card|undefined,
   imported:()=>void){
   const bar=parent.querySelector<HTMLElement>('.casterSharing')!
-  bar.innerHTML=`<button>匯入 JSON</button><button>瀏覽社群</button><button>匯出 JSON</button><button>分享主播</button>
-    <input type="file" accept=".json,application/json" hidden><small role="status"></small>`
+  bar.innerHTML=`<button>匯入檔案</button><button>瀏覽社群</button><button>匯出 JSON</button><button>分享主播</button><small role="status"></small>`
   const [open,browse,save,share]=bar.querySelectorAll('button')
-  const input=bar.querySelector('input')!,message=bar.querySelector('small')!
-  function preview(profile:CasterText){
+  const message=bar.querySelector('small')!
+  function took({kept}:Outcome){
     if(!parent.open)return
-    const d=sheet('預覽主播卡')
-    d.insertAdjacentHTML('beforeend',`<h3></h3><p class="profile"></p><strong>招牌台詞</strong><ol></ol>
-      <p>使用主播時，人設與台詞會交給本機 AI。請先讀完，僅匯入可信的內容。會建立新卡，沿用本機配音與經紀公司，不會開啟實況。</p>
-      <small role="status"></small><div class="paintRow"><button>下載 JSON</button><button class="go">確認匯入</button></div>`)
-    d.querySelector('h3')!.textContent=profile.name
-    d.querySelector('.profile')!.textContent=profile.persona||'未設定人設'
-    const list=d.querySelector('ol')!
-    for(const line of profile.gags){
-      const li=document.createElement('li')
-      li.textContent=line
-      list.append(li)
-    }
-    if(!profile.gags.length)list.textContent='未設定'
-    const [get,confirm]=d.querySelectorAll<HTMLButtonElement>('.paintRow button')
-    get.onclick=()=>download(profile)
-    const note=d.querySelector('small')!
-    if(!status()){confirm.disabled=true;note.textContent='請用 npm run dev 或 preview 匯入本機。'}
-    confirm.onclick=async()=>{
-      confirm.disabled=true
-      d.inert=true
-      try{
-        const made=await keepCaster(profile)
-        imported()
-        message.textContent='已新增「'+made.name+'」，請自行選用。'
-        d.close()
-      }catch(error){note.textContent=String(error);confirm.disabled=false}
-      finally{d.inert=false}
-    }
-    d.showModal()
+    imported()
+    message.textContent=kept.type==='caster'?'已新增「'+kept.card.name+'」，請自行選用。':'已收藏。'
   }
-  browse.onclick=()=>browseCasters(preview)
-  open.onclick=()=>input.click()
-  input.onchange=async()=>{
-    const file=input.files?.[0]
-    input.value=''
-    if(!file)return
-    message.textContent=''
-    try{
-      if(file.size>casterBytes)throw Error('主播卡上限為 24 KiB')
-      preview(readCaster(JSON.parse(await file.text())))
-    }catch(error){message.textContent=error instanceof SyntaxError?'無法讀取主播卡 JSON':String(error)}
+  browse.onclick=()=>openCommunity({type:'caster',done:took})
+  open.onclick=async()=>{
+    const outcome=await importCard()
+    if(outcome)took(outcome)
   }
   function action(run:(card:Card)=>void){
     const card=current()

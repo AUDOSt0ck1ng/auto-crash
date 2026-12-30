@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {IDBFactory,IDBObjectStore} from 'fake-indexeddb'
 import {modelLooks} from '../src/garage/looks.ts'
 import {loadSkins,writeSkin} from '../src/garage/skinStorage.ts'
-import {parseSkinCard,restoreSkins,installSkin,installed,stageSkin,savePreview,clearPreview,uninstallSkin} from '../src/garage/skinCard.ts'
+import {parseSkinCard,restoreSkins,installSkin,installed,uninstallSkin} from '../src/garage/skinCard.ts'
 
 const key='auto-crash.skinCards'
 const card=id=>parseSkinCard({...modelLooks.duck,id,name:id,model:'duck',version:1,revision:1})
@@ -17,16 +17,13 @@ function setup(data){
   return storage
 }
 
-test('legacy migration, source updates, preview and deletion survive reopening',async()=>{
+test('legacy migration, source updates and deletion survive reopening',async()=>{
   const first=card('first'),second=card('second')
   const storage=setup([first])
   await restoreSkins()
   assert.deepEqual(installed(first.id),first)
   assert.equal(storage.has(key),false)
-  stageSkin(second)
-  assert.deepEqual(await read(),[first])
-  await savePreview()
-  clearPreview()
+  await installSkin(second)
   assert.deepEqual(installed(second.id),second)
   const updated={...first,sourceUrl:'https://github.com/example/skins'}
   await installSkin(updated)

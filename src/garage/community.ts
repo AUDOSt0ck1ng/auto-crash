@@ -1,138 +1,238 @@
-import {readAnimalPost} from './animalPost'
-import type {AnimalCard} from './animalCard'
-import {readCaster,type CasterText} from '../commentary/casterText'
+import {readAnyPost,type Found} from './anyCard'
+import {cardAbout,cardCover,cardPane,type Outcome,type Seat} from './cardPane'
 import {community,directShare} from './github'
-import {discussions,readPost,threadNumber,thumbnail,type Post} from './post'
-import {unpackCar,type CarCard} from './carCard'
+import {pickFile,readPicked,recognised} from './importCard'
+import {ownedCheck} from './keepCard'
+import {modelCatalog,type Model} from './looks'
+import {discussions,threadNumber,thumbnail,type Post} from './post'
 import {modelIds} from '../game/modelIds'
-import {modelCatalog} from './looks'
 
-export function browse(useCar:(card:CarCard)=>void){
-  gallery({useCar})
+type Kind='car'|'animal'|'caster'
+type Options={
+  // The kind shown first. Everything when left out.
+  type?:Kind,
+  // The seat an animal would take.
+  seat?:Seat,
+  // Something was kept. Return true to close the gallery.
+  done?:(outcome:Outcome)=>boolean|void
 }
-export function browseCasters(useCaster:(card:CasterText)=>void){
-  gallery({useCaster})
+type Work={found:Found,title:string,number?:number,picture?:string,by?:string,words:string}
+const kinds:[Kind|'',string][]=[['','全部'],['car','車輛'],['animal','動物'],['caster','主播']]
+const labels={car:'車輛',animal:'動物',caster:'主播',skin:'造型'}
+
+// A post that holds no card, or a damaged one, gives nothing. Skins come with their cars.
+function read({number,title,body,author}:Post):Work|undefined{
+  let found:Found
+  try{found=readAnyPost(body)}catch{return}
+  if(found.type==='skin')return
+  const by=author?.login??'匿名'
+  const more=found.type==='caster'?[found.card.persona,...found.card.gags]:[found.card.description,found.type==='car'?found.card.skin.name:'']
+  return {found,title,number,by,picture:found.type==='caster'?undefined:thumbnail(body),
+    words:[title,found.card.name,cardAbout(found,by),...more].join(' ').toLowerCase()}
 }
-export function browseAnimals(useAnimal:(card:AnimalCard)=>void){
-  gallery({useAnimal})
-}
-function gallery(options:{useAnimal:(card:AnimalCard)=>void}|{useCar:(card:CarCard)=>void}|{useCaster:(card:CasterText)=>void}){
-  const caster='useCaster' in options
-  const animal='useAnimal' in options
-  const type=caster?'主播卡':animal?'動物卡':'車輛卡'
-  function describe(body:string){
-    if('useAnimal' in options){
-      const card=readAnimalPost(body)
-      return {name:card.name+' ｜ 第 '+card.revision+' 版',detail:card.description,keywords:[card.author,card.id],
-        model:'',open:()=>options.useAnimal(card)}
-    }
-    const raw=readPost(body)
-    if('useCaster' in options){
-      const card=readCaster(raw)
-      return {name:card.name,detail:card.persona,keywords:card.gags,model:'',open:()=>options.useCaster(card)}
-    }
-    const {card}=unpackCar(raw)
-    const model=modelCatalog[card.model].spec.name
-    return {name:card.name+' ｜ '+model,detail:raw.description??'',keywords:[card.author,card.skin.name],
-      model:card.model,open:()=>options.useCar(raw)}
-  }
+
+// Everything people share, and the way in for any file or link.
+export function openCommunity({type,seat,done}:Options={}){
   const dialog=document.createElement('dialog')
-  dialog.className='exportSummary gallery'
+  dialog.className='gallery'
   dialog.setAttribute('aria-labelledby','galleryTitle')
   dialog.innerHTML=`<div class="galleryHead">
-      <strong id="galleryTitle">社群${type}</strong>
+      <strong id="galleryTitle">社群圖鑑</strong>
       <a href="${discussions}" target="_blank" rel="noopener noreferrer">GitHub 討論區 ↗</a>
-      <button aria-label="關閉" title="關閉">×</button>
+      <button type="button" class="close" aria-label="關閉" title="關閉">×</button>
     </div>
     <form>
-      <label>搜尋作品或貼上討論串網址
-        <input type="search" placeholder="名稱、作者、車款或 GitHub 網址">
-      </label>
-      <select aria-label="車款"><option value="">全部車款</option></select>
-      <button class="go">搜尋</button>
+      <input type="search" enterkeyhint="search" placeholder="搜尋，或貼上 GitHub 討論串網址" aria-label="搜尋作品或貼上討論串網址">
+      <button type="button" class="importFile">匯入檔案</button>
     </form>
-    <small role="status"></small><div class="works"></div>
-    <button hidden>載入更多</button>`
-  const [close,,more]=dialog.querySelectorAll('button')
-  const form=dialog.querySelector('form')!,input=form.querySelector('input')!,kind=form.querySelector('select')!
-  if(caster||animal){
-    kind.hidden=true
-    input.placeholder=animal?'名稱、作者或 GitHub 網址':'名字、人設、台詞或 GitHub 網址'
-    form.className='casterSearch'
-  }
-  for(const id of modelIds)kind.add(new Option(modelCatalog[id].spec.name,id))
-  const status=dialog.querySelector('small')!,list=dialog.querySelector<HTMLElement>('.works')!
-  let posts:Post[]=[],cursor='',serial=0
-  function draw(){
-    list.replaceChildren()
-    const q=threadNumber(input.value.trim())?'':input.value.trim().toLowerCase()
-    for(const post of posts){
-      try{
-        const work=describe(post.body)
-        const by=post.author?.login??'匿名'
-        if(kind.value&&work.model!==kind.value||![post.title,work.name,...work.keywords,by,work.detail].join(' ').toLowerCase().includes(q))continue
-        const item=document.createElement('article'),url=discussions+'/'+post.number
-        const image=!caster&&thumbnail(post.body)
-        if(image){
-          const img=new Image()
-          img.src=image
-          img.alt='作者提供的作品預覽'
-          item.append(img)
-        }
-        const heading=document.createElement('strong'),detail=document.createElement('p')
-        heading.textContent=work.name
-        detail.textContent='@'+by+' · '+work.detail
-        const link=document.createElement('a'),save=document.createElement('button')
-        link.href=url
-        link.target='_blank'
-        link.rel='noopener noreferrer'
-        link.textContent='原文 ↗'
-        save.textContent='預覽'+type
-        save.onclick=()=>{
-          try{
-            work.open()
-            dialog.close()
-          }catch(error){status.textContent=String(error)}
-        }
-        item.append(heading,detail,save,link)
-        list.append(item)
-      }catch{ /* Skip unrelated posts and invalid attachments. */ }
+    <div class="workKinds" role="group" aria-label="類型"></div>
+    <div class="workModels" role="group" aria-label="車款"></div>
+    <small role="status"></small>
+    <div class="workBody"><div class="works"></div>
+      <section class="workSide" aria-label="預覽"><button type="button" class="closeSide" aria-label="關閉預覽">×</button><p class="paneNote good" hidden></p><div class="cardPane"></div></section>
+    </div>`
+  const el=<E extends HTMLElement>(selector:string)=>dialog.querySelector<E>(selector)!
+  const input=el<HTMLInputElement>('input'),status=el('[role=status]'),list=el('.works'),side=el('.workSide'),heard=el('.workSide > .paneNote')
+  const narrow=matchMedia('(max-width:560px)')
+  const more=document.createElement('button')
+  more.type='button'
+  more.className='moreWorks'
+  more.textContent='載入更多'
+  let kind:Kind|''=type??'',model:Model|''='',works:Work[]=[],cursor='',serial=0,picked:Work|undefined
+  let stop:(()=>void)|undefined,owned:(found:Found)=>boolean=()=>false
+  const fresh=new Set<Found>()
+  const has=(found:Found)=>fresh.has(found)||owned(found)
+
+  function pick(work?:Work){
+    stop?.()
+    stop=undefined
+    picked=work
+    side.classList.toggle('empty',!work)
+    for(const tile of list.querySelectorAll<HTMLElement>('.workTile'))
+      tile.setAttribute('aria-pressed',String(!!work&&tile.dataset.number===String(work.number)))
+    heard.hidden=!work||!!work.number
+    if(!work){
+      const hint=document.createElement('p')
+      hint.className='sideHint'
+      hint.textContent='點一張卡看看'
+      el('.workSide .cardPane').replaceChildren(hint)
+      return
     }
-    status.textContent=list.childElementCount?'已載入 '+posts.length+' 篇，符合 '+list.childElementCount+' 件':'沒有符合的作品'+(cursor?'，可載入更多。':'')
+    heard.textContent=recognised(work.found)
+    stop=cardPane(el('.workSide .cardPane'),work.found,{picture:work.picture,by:work.by,seat,owned:has(work.found),
+      link:work.number?discussions+'/'+work.number:undefined,
+      done(outcome){
+        fresh.add(work.found)
+        if(done?.(outcome)){dialog.close();return}
+        draw()
+        if(picked===work)pick(work)
+      }})
+  }
+  const wanted=()=>{
+    const text=threadNumber(input.value.trim())?'':input.value.trim().toLowerCase()
+    return works.filter(({found,words})=>(!kind||found.type===kind)&&(!model||found.type==='car'&&found.card.model===model)&&words.includes(text))
+  }
+  function tile(work:Work){
+    const button=document.createElement('button'),tag=document.createElement('span'),name=document.createElement('strong'),about=document.createElement('small')
+    button.type='button'
+    button.className='workTile'
+    button.dataset.number=String(work.number)
+    button.setAttribute('aria-pressed',String(work===picked))
+    tag.className='workTag'
+    tag.textContent=labels[work.found.type]
+    name.textContent=work.found.card.name
+    about.textContent=cardAbout(work.found,work.by)
+    button.append(cardCover(work.found,work.picture),tag,name,about)
+    if(has(work.found)){
+      const own=document.createElement('small')
+      own.className='workOwned'
+      own.textContent='✓ 已收藏'
+      button.append(own)
+    }
+    button.onclick=()=>{
+      pick(work)
+      if(narrow.matches)el('.closeSide').focus()
+    }
+    return button
+  }
+  function draw(){
+    el('.workKinds').querySelectorAll('button').forEach((button,i)=>button.setAttribute('aria-pressed',String(kinds[i][0]===kind)))
+    const models=el('.workModels')
+    models.hidden=kind!=='car'
+    models.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.model===model)))
+    const shown=wanted()
+    list.replaceChildren(...shown.map(tile))
+    if(!shown.length){
+      const none=document.createElement('p')
+      none.className='noWorks'
+      none.textContent='沒有符合的作品'
+      list.append(none)
+    }
+    if(cursor)list.append(more)
+    status.textContent=shown.length+' 件'
+    return shown
+  }
+  // The preview follows the list, unless it shows something that is still there.
+  function filter(){
+    const shown=draw()
+    if(picked&&(shown.includes(picked)||!picked.number))return
+    pick(narrow.matches?undefined:shown[0])
   }
   async function load(append=false){
-    const id=++serial
     const value=input.value.trim(),number=threadNumber(value)
-    if(number)kind.value=''
     if(/^https?:/i.test(value)&&!number){status.textContent='請貼上本專案的 GitHub 討論串網址';return}
+    const id=++serial
     status.textContent='載入中…'
-    more.hidden=true
-    if(!append){posts=[];cursor='';list.replaceChildren()}
+    more.disabled=true
+    if(!append){
+      works=[]
+      cursor=''
+      list.replaceChildren()
+      pick()
+    }
+    if(number)kind=model=''
     try{
-      const repo=await community(number,cursor)
+      const found=await community(number,cursor)
       if(id!==serial||!dialog.open)return
       if(number){
-        if(!repo.discussion)throw Error('找不到討論串')
-        describe(repo.discussion.body)
-        posts=[repo.discussion]
+        if(!found.discussion)throw Error('找不到討論串')
+        const work=read(found.discussion)
+        if(!work)throw Error('這篇討論沒有可以匯入的卡片')
+        works=[work]
       }else{
-        posts.push(...repo.discussions.nodes)
-        const page=repo.discussions.pageInfo
+        // Posts move between pages while people write.
+        const known=new Set(works.map(work=>work.number))
+        works.push(...found.discussions.nodes.flatMap(post=>known.has(post.number)?[]:read(post)??[]))
+        const page=found.discussions.pageInfo
         cursor=page.hasNextPage?page.endCursor??'':''
       }
-      more.hidden=!cursor
-      draw()
-    }catch(error){if(id===serial)status.textContent=error instanceof Error?error.message:String(error)}
+      more.disabled=false
+      if(number){
+        draw()
+        pick(works[0])
+      }else filter()
+    }catch(error){
+      if(id!==serial||!dialog.open)return
+      more.disabled=false
+      status.textContent=error instanceof Error?error.message:String(error)
+    }
   }
-  form.onsubmit=e=>{e.preventDefault();void load()}
-  input.oninput=()=>{if(!input.value.includes('://'))draw()}
-  kind.onchange=draw
+  for(const [value,label] of kinds){
+    const button=document.createElement('button')
+    button.type='button'
+    button.textContent=label
+    button.onclick=()=>{kind=value;model='';filter()}
+    el('.workKinds').append(button)
+  }
+  for(const id of ['',...modelIds] as const){
+    const button=document.createElement('button')
+    button.type='button'
+    button.dataset.model=id
+    button.textContent=id?modelCatalog[id].spec.name:'全部車款'
+    button.onclick=()=>{model=id;filter()}
+    el('.workModels').append(button)
+  }
+  el('form').onsubmit=e=>{e.preventDefault();void load()}
+  input.oninput=()=>{if(!input.value.includes('://'))filter()}
+  // A pasted link needs no Enter.
+  input.onpaste=()=>setTimeout(()=>{if(threadNumber(input.value.trim()))void load()})
   more.onclick=()=>void load(true)
-  close.onclick=()=>dialog.close()
-  dialog.onclose=()=>dialog.remove()
-  dialog.onkeydown=e=>e.stopPropagation()
+  el('.importFile').onclick=async()=>{
+    const file=await pickFile()
+    if(!file)return
+    try{
+      const found=await readPicked(file)
+      if(dialog.open)pick({found,title:'',words:''})
+    }catch(error){status.textContent=error instanceof Error?error.message:String(error)}
+  }
+  el('.closeSide').onclick=()=>{
+    const from=picked?.number
+    pick()
+    list.querySelector<HTMLElement>(`[data-number="${from}"]`)?.focus()
+  }
+  el('.close').onclick=()=>dialog.close()
+  dialog.onkeydown=e=>{
+    e.stopPropagation()
+    // On a phone the preview lies on top, so Escape closes that first.
+    if(e.key!=='Escape'||!narrow.matches||!picked)return
+    e.preventDefault()
+    el('.closeSide').click()
+  }
+  dialog.onclose=()=>{
+    serial++
+    stop?.()
+    dialog.remove()
+  }
   document.body.append(dialog)
   dialog.showModal()
   directShare(dialog,'','','',{onLogin:()=>void load()})
   void load()
+  const mark=(check:(found:Found)=>boolean)=>{
+    owned=check
+    if(!dialog.open||!works.length)return
+    draw()
+    if(picked&&has(picked.found))pick(picked)
+  }
+  // Asking about casters can take a while, so the rest does not wait for it.
+  void ownedCheck(false).then(mark).then(()=>ownedCheck()).then(mark)
 }

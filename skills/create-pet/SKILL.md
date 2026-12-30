@@ -60,6 +60,6 @@ CHROMIUM_PATH=<Chrome 路徑> node tools/pets/preview.mjs <id> fox dog
 
 重新執行第 3 步，讓動物卡包含最後的模型，再執行 `npx eslint tools`。
 
-把 `.cache/pets/` 的兩張圖複製到 `example/animals/<id>/`，與 GLB、動物卡放在一起。此資料夾不納入 Git。把圖給使用者看，並說明匯入方式：「格納庫 → 外觀造型 → 新增動物 → 匯入動物」，選擇 `<id>.json`。
+把 `.cache/pets/` 的兩張圖複製到 `example/animals/<id>/`，與 GLB、動物卡放在一起。此資料夾不納入 Git。把圖給使用者看，並說明匯入方式：「格納庫 → 外觀造型 → 新增動物 → 匯入檔案」，選擇 `<id>.json`。
 
 修改內建動物時，GLB 會寫回 `public/pets/`。改完執行 `node tools/pets/thumbs.mjs` 更新縮圖，再跑 `npm test`。

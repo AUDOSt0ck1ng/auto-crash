@@ -72,7 +72,7 @@ try{
     const chooser=page.waitForEvent('filechooser')
     await page.click('.animalAdd')
     await (await chooser).setFiles({name:ids[0]+'.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(card))})
-    await page.click('.animalPreview .go')
+    await page.click('.cardImport .go')
   }
   for(let i=0;i<3;i++)await page.click('[aria-label=放大]')
   await page.waitForTimeout(1500)

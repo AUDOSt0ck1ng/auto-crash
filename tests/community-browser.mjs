@@ -1,0 +1,315 @@
+// The community gallery and the one way in for files of every kind.
+// node tests/community-browser.mjs [chromium|webkit] [folder for pictures] [part of a step's name]
+import assert from 'node:assert/strict'
+import {writeFileSync} from 'node:fs'
+import {constants,setPriority} from 'node:os'
+import * as playwright from 'playwright-core'
+import {createServer} from 'vite'
+import {animalPost} from '../src/garage/animalPost.ts'
+import {casterJson,casterPost} from '../src/commentary/casterText.ts'
+import {animal} from './animalFixture.mjs'
+import {skipTours} from './skipTours.mjs'
+
+const [kind='chromium',shots,only='']=process.argv.slice(2)
+setPriority(constants.priority.PRIORITY_LOW)
+const site='https://github.com/AUDOSt0ck1ng/auto-crash/discussions/'
+const skin=(id,name)=>({version:1,revision:1,id,name,model:'duck',body:'duck',description:'湯還是熱的。',
+  paintable:['body','rim','bill'],defaults:{body:'#ffcc08',rim:'#ffffff',bill:'#ff5519'}})
+const evil='<img src=x onerror=window.hacked=1>'
+const cards={
+  car:{version:2,name:'當歸鴨',author:'阿明',description:'請於湯汁耗盡前抵達。',model:'duck',skin:skin('soup','湯碗')},
+  skin:skin('ginger','薑母鴨'),
+  animal:await animal({name:'柯基',author:'小美'}),
+  caster:JSON.parse(casterJson({name:'深夜阿伯',persona:evil,gags:['又撞了','先進廣告']}))
+}
+const block=data=>'```json\n'+JSON.stringify(data)+'\n```'
+const post=(number,body,login='tester')=>({number,title:'作品 '+number,body,author:{login}})
+const posts=[
+  post(1,block(cards.car)+'\n\n<!-- auto-crash-preview data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA -->'),
+  post(2,animalPost(cards.animal,'')),
+  post(3,casterPost(cards.caster).body),
+  post(4,'```json\n{oops\n```'),
+  post(5,'```json\nnull\n```'),
+  post(6,'大家好，只是閒聊'),
+  post(7,block(cards.skin)),
+  post(8,block({...cards.car,name:'綠吉普',model:'jeep',skin:{id:'starter-jeep'}}))
+]
+const page1={discussions:{nodes:posts,pageInfo:{hasNextPage:true,endCursor:'next'}},discussion:null,discussionCategories:{nodes:[]}}
+const page2={...page1,discussions:{nodes:[posts[0],post(9,block({...cards.car,name:'第二頁的車'}))],pageInfo:{hasNextPage:false,endCursor:null}}}
+
+const server=await createServer({server:{port:0},logLevel:'error'})
+await server.listen()
+const browser=await playwright[kind].launch(kind==='chromium'&&process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']}:kind==='chromium'&&process.platform==='win32'?{args:['--enable-gpu','--use-angle=d3d11']}:{})
+// home: there is a dev server with casters behind the page.
+async function open({size={width:1280,height:800},theme='pitwall',home=false,answer}={}){
+  const context=await browser.newContext({viewport:size,acceptDownloads:true}),page=await context.newPage(),errors=[],asked=[]
+  const people=[{id:'old',avatar:null,name:'老前輩',persona:'',gags:[],agent:'codex',dub:'windows',voice:null,simplify:false}]
+  page.setDefaultTimeout(15000)
+  page.on('pageerror',error=>errors.push(error.message))
+  await skipTours(page)
+  await page.addInitScript(theme=>{if(globalThis.location.host)localStorage.setItem('autoCrash.theme',theme)},theme)
+  await page.route('**/api/**',async route=>{
+    const url=new URL(route.request().url()),path=url.pathname
+    if(path==='/api/github/community'){
+      const number=url.searchParams.get('number'),after=url.searchParams.get('after')
+      asked.push(number?'#'+number:after||'first')
+      const json=await answer?.(asked.at(-1))??(number?{...page1,discussion:posts.find(p=>p.number===Number(number))??null}:after?page2:page1)
+      return route.fulfill({json}).catch(()=>{})
+    }
+    if(home&&path==='/api/commentary/status')return route.fulfill({json:{enabled:true,tts:true,prompt:true,
+      agents:[{name:'codex',found:true}],dubs:[{name:'windows',provider:'edge',found:true}],cards:people}})
+    if(home&&path==='/api/commentary/cards'){
+      const made={id:'new',avatar:null,...route.request().postDataJSON()}
+      people.push(made)
+      return route.fulfill({json:made})
+    }
+    return route.fulfill({status:404})
+  })
+  await page.goto(server.resolvedUrls.local[0])
+  await page.getByText('開始玩',{exact:true}).click()
+  return Object.assign(page,{asked,people,done:async()=>{
+    assert.deepEqual(errors,[])
+    assert.equal(await page.evaluate(()=>globalThis.hacked),undefined)
+    await context.close()
+  }})
+}
+const menu=async page=>{
+  await page.click('#menuButton')
+  await page.click('#community')
+  await page.locator('.workTile').first().waitFor()
+}
+const hangar=async(page,tab)=>{
+  await page.click('#paint')
+  if(tab)await page.getByRole('button',{name:tab,exact:true}).click()
+}
+const file=(data,name='card.json')=>({name,mimeType:'application/json',buffer:Buffer.from(typeof data==='string'?data:JSON.stringify(data))})
+async function choose(page,selector,data,name){
+  const waiting=page.waitForEvent('filechooser')
+  await page.click(selector)
+  await (await waiting).setFiles(file(data,name))
+}
+const names=page=>page.locator('.workTile strong').allTextContents()
+const side=page=>page.locator('.workSide')
+const stored=page=>page.evaluate(async()=>{
+  const {indexedDB}=globalThis
+  const count=(name,store)=>new Promise(resolve=>{
+    const request=indexedDB.open(name)
+    request.onsuccess=()=>{
+      const db=request.result
+      if(!db.objectStoreNames.contains(store)){db.close();return resolve(0)}
+      const all=db.transaction(store).objectStore(store).count()
+      all.onsuccess=()=>{db.close();resolve(all.result)}
+    }
+  })
+  const dbs=(await indexedDB.databases()).map(d=>d.name)
+  const find=async word=>{
+    const name=dbs.find(n=>n.includes(word))
+    if(!name)return 0
+    const store=await new Promise(resolve=>{const r=indexedDB.open(name);r.onsuccess=()=>{const s=r.result.objectStoreNames[0];r.result.close();resolve(s)}})
+    return store?count(name,store):0
+  }
+  return {cars:JSON.parse(localStorage.getItem('auto-crash.carCards.v2')??'[]').length,skins:await find('skin'),animals:await find('animals')}
+})
+const snap=async(page,name)=>{if(shots)writeFileSync(`${shots}/${kind}-community-${name}.png`,await page.screenshot())}
+async function step(name,run){
+  if(!name.includes(only))return
+  const from=performance.now()
+  await run()
+  console.log(`✔ ${name} (${((performance.now()-from)/1000).toFixed(1)} s)`)
+}
+try{
+  await step('one file button takes every kind',async()=>{
+    const page=await open({home:true})
+    await hangar(page,'車輛卡')
+    const none=await stored(page)
+    for(const [type,label,keep] of [['car','車輛卡','收進車輛圖鑑'],['skin','造型','收進造型圖鑑'],['animal','動物卡','收進動物圖鑑'],['caster','主播卡','加入主播名單']]){
+      const before=await stored(page)
+      if(!await page.isVisible('.cardTools'))await page.getByRole('button',{name:'車輛卡',exact:true}).click()
+      await page.click('.cardTools summary')
+      await choose(page,'#importCar',cards[type])
+      await page.locator('.cardImport [role=status]',{hasText:'認出來了：'+label}).waitFor()
+      const button=page.locator('.cardImport').getByRole('button',{name:keep})
+      await button.waitFor()
+      assert.deepEqual(await stored(page),before,type+': stored before anybody agreed')
+      await page.waitForFunction(()=>!globalThis.document.querySelector('.paneActions').inert)
+      if(type==='caster')assert.equal(await page.textContent('.paneWords'),evil)
+      // Twice, as fast as a hand can.
+      await button.evaluate(b=>{b.click();b.click()})
+      await page.waitForSelector('.cardImport',{state:'detached'})
+      if(type==='car')assert.equal(await page.textContent('.bayLabel strong'),'當歸鴨')
+      if(type==='skin')assert.match(await page.textContent('.bayLabel small'),/薑母鴨/)
+    }
+    assert.deepEqual(none,{cars:0,skins:0,animals:0})
+    assert.deepEqual(await stored(page),{cars:1,skins:2,animals:1})
+    assert.deepEqual(page.people.map(p=>p.name),['老前輩','深夜阿伯'])
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('auto-crash.commentary')).caster),'old')
+    await page.done()
+  })
+
+  await step('files that cannot come in say why',async()=>{
+    const page=await open()
+    await hangar(page,'外觀造型')
+    await choose(page,'#importLook','{oops','broken.json')
+    const status=page.locator('.cardImport [role=status].bad')
+    await status.waitFor()
+    assert.match(await status.textContent(),/^無法匯入「broken\.json」：檔案內容不是 JSON/)
+    for(const [data,why] of [[{version:1,config:{},results:[]},/比賽紀錄/],[{hello:1},/認不出/],[{...cards.animal,glb:'A'.repeat(82000)},/動物卡.*80 KB/]]){
+      await choose(page,'.cardImport .another',data,'x.json')
+      await page.waitForFunction(why=>new RegExp(why).test(globalThis.document.querySelector('.cardImport .bad')?.textContent),why.source)
+      assert.equal(await page.locator('.paneActions button').count(),0)
+    }
+    // The public site has nowhere to keep a caster.
+    await choose(page,'.cardImport .another',cards.caster)
+    const waiting=page.waitForEvent('download')
+    await page.getByRole('button',{name:'下載 JSON'}).click()
+    assert.equal((await waiting).suggestedFilename(),'深夜阿伯.caster.json')
+    assert.match(await page.textContent('.cardPane .warn'),/線上版不能存主播/)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.cardImport',{state:'detached'})
+    assert.ok(await page.isVisible('#paintEditor'))
+    await page.done()
+  })
+
+  await step('a full browser keeps nothing of a car',async()=>{
+    const page=await open()
+    await hangar(page,'車輛卡')
+    await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')}})
+    await page.click('.cardTools summary')
+    await choose(page,'#importCar',cards.car)
+    await page.getByRole('button',{name:'收進車輛圖鑑'}).click()
+    await page.locator('.paneError:not(:empty)').waitFor()
+    assert.deepEqual(await stored(page),{cars:0,skins:0,animals:0})
+    await page.done()
+  })
+
+  await step('the gallery shows, filters and keeps',async()=>{
+    const page=await open({home:true})
+    await menu(page)
+    const all=['當歸鴨','柯基','深夜阿伯','綠吉普']
+    assert.deepEqual(await names(page),all)
+    assert.equal(await page.getAttribute('.workKinds button:first-child','aria-pressed'),'true')
+    // The first one is open already.
+    assert.equal(await side(page).locator('h3').textContent(),'當歸鴨')
+    assert.equal(await side(page).locator('a').getAttribute('href'),site+'1')
+    await page.getByRole('button',{name:'主播',exact:true}).click()
+    assert.deepEqual(await names(page),['深夜阿伯'])
+    assert.equal(await side(page).locator('.paneWords').textContent(),evil)
+    assert.equal(await page.isVisible('.workModels'),false)
+    await page.getByRole('button',{name:'車輛',exact:true}).click()
+    assert.deepEqual(await names(page),['當歸鴨','綠吉普'])
+    await page.click('.workModels [data-model=jeep]')
+    assert.deepEqual(await names(page),['綠吉普'])
+    await page.getByRole('button',{name:'全部',exact:true}).click()
+    await page.fill('.gallery input','又撞了')
+    assert.deepEqual(await names(page),['深夜阿伯'])
+    // Nothing here, but there may be on the next page.
+    await page.fill('.gallery input','第二頁')
+    assert.deepEqual(await names(page),[])
+    assert.ok(await page.isVisible('.noWorks'))
+    assert.deepEqual(page.asked,['first'])
+    await page.click('.moreWorks')
+    await page.locator('.workTile',{hasText:'第二頁的車'}).waitFor()
+    assert.deepEqual(page.asked,['first','next'])
+    assert.equal(await page.locator('.moreWorks').count(),0)
+    await page.fill('.gallery input','')
+    assert.deepEqual(await names(page),[...all,'第二頁的車'])
+    // Kept, and the gallery stays for the next one.
+    await page.locator('.workTile',{hasText:'當歸鴨'}).click()
+    await side(page).getByRole('button',{name:'收進車輛圖鑑'}).click()
+    await page.locator('.workTile',{hasText:'當歸鴨'}).locator('.workOwned').waitFor()
+    assert.match(await side(page).textContent(),/已經在你的收藏裡/)
+    await page.locator('.workTile',{hasText:'柯基'}).click()
+    await side(page).locator('canvas').waitFor()
+    await side(page).getByRole('button',{name:'收進動物圖鑑'}).click()
+    await page.locator('.workTile',{hasText:'柯基'}).locator('.workOwned').waitFor()
+    await page.locator('.workTile',{hasText:'深夜阿伯'}).click()
+    await side(page).getByRole('button',{name:'加入主播名單'}).click()
+    await page.locator('.workTile',{hasText:'深夜阿伯'}).locator('.workOwned').waitFor()
+    // A file goes in the same preview.
+    await choose(page,'.importFile',cards.skin)
+    await side(page).getByRole('button',{name:'收進造型圖鑑'}).waitFor()
+    assert.match(await side(page).textContent(),/認出來了：造型/)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.gallery',{state:'detached'})
+    // The card kept without the hangar is there, and the gallery remembers what is owned.
+    await hangar(page,'車輛卡')
+    await page.waitForFunction(()=>globalThis.document.querySelector('#openCars b').textContent==='1')
+    await page.click('#browseWorks')
+    await page.locator('.workOwned').first().waitFor()
+    assert.deepEqual(await names(page),['當歸鴨','綠吉普'])
+    // From the hangar a car goes straight on the turntable.
+    await page.locator('.workTile',{hasText:'綠吉普'}).click()
+    await side(page).getByRole('button',{name:'收進車輛圖鑑'}).click()
+    await page.waitForSelector('.gallery',{state:'detached'})
+    assert.equal(await page.textContent('.bayLabel strong'),'綠吉普')
+    await page.click('#editCar')
+    assert.ok(await page.isDisabled('#browseWorks'))
+    await page.click('#cancelCar')
+    assert.equal(await page.isDisabled('#browseWorks'),false)
+    // Choosing for a seat starts with the animals.
+    await page.getByRole('button',{name:'外觀造型',exact:true}).click()
+    await page.locator('.crew:visible .crewAdd').click()
+    await page.click('.browseAnimals')
+    await page.locator('.workTile').waitFor()
+    assert.deepEqual(await names(page),['柯基'])
+    await side(page).getByRole('button',{name:'上車',exact:true}).click()
+    await page.waitForFunction(()=>!globalThis.document.querySelector('.gallery,.animalGallery'))
+    assert.deepEqual(await page.locator('.crew:visible .crewName').allTextContents(),['柯基'])
+    await page.done()
+  })
+
+  await step('late answers do not replace newer ones',async()=>{
+    let release
+    const held=new Promise(resolve=>{release=resolve})
+    const page=await open({answer:async asked=>{if(asked==='first')await held}})
+    await page.click('#menuButton')
+    await page.click('#community')
+    await page.fill('.gallery input',site+'8')
+    await page.keyboard.press('Enter')
+    await page.locator('.workTile').waitFor()
+    release()
+    await page.waitForTimeout(300)
+    assert.deepEqual(await names(page),['綠吉普'])
+    for(const [link,why] of [[site+'6',/沒有可以匯入/],[site+'99',/找不到討論串/],['https://example.com/1',/本專案/]]){
+      await page.fill('.gallery input',link)
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(why=>new RegExp(why).test(globalThis.document.querySelector('.gallery > [role=status]').textContent),why.source)
+    }
+    // Closed while it loads.
+    await page.fill('.gallery input',site+'2')
+    await page.keyboard.press('Enter')
+    await page.click('.gallery .close')
+    await page.waitForTimeout(300)
+    await page.done()
+  })
+
+  await step('it fits every theme and a phone',async()=>{
+    for(const theme of ['pitwall','paddock','toybox'])for(const [name,size] of [['wide',{width:1280,height:800}],['phone',{width:390,height:800}]]){
+      const page=await open({size,theme})
+      await menu(page)
+      if(name==='phone'){
+        assert.equal(await side(page).isVisible(),false)
+        await snap(page,theme+'-list')
+        await page.locator('.workTile',{hasText:'當歸鴨'}).click()
+      }
+      await side(page).locator('h3').waitFor()
+      await page.waitForTimeout(400)
+      await snap(page,theme+'-'+name)
+      assert.deepEqual(await page.evaluate(()=>[...globalThis.document.querySelectorAll('.gallery,.works,.workSide,.workKinds,.cardPane')]
+        .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className)),[],`${theme} ${name}: scrolls sideways`)
+      const box=await side(page).boundingBox()
+      assert.ok(box.x>=0&&box.x+box.width<=size.width+1&&box.y+box.height<=size.height+1,`${theme} ${name}: preview off screen`)
+      if(name==='phone'){
+        await page.keyboard.press('Escape')
+        assert.equal(await side(page).isVisible(),false)
+        assert.ok(await page.isVisible('.gallery'))
+        await page.keyboard.press('Escape')
+        await page.waitForSelector('.gallery',{state:'detached'})
+      }
+      await page.done()
+    }
+  })
+}finally{
+  await browser.close()
+  await server.close()
+}

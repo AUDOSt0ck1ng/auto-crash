@@ -56,7 +56,7 @@ async function output(dialog:HTMLDialogElement,event:SubmitEvent,data:CarCard,pr
     const ref=data.skin
     const details=['造型 · '+clean(ref?.name??findSkin(data.skin.id)!.name),ref?.author&&'造型作者 · '+clean(ref.author),ref?.sourceUrl,ref?.downloadUrl]
     const text=['適用車款 · '+model,'作者 · '+clean(data.author||'未署名'),...details,clean(data.description??''),
-      '在格納庫的「瀏覽社群」貼上本篇網址即可匯入，也可將下方 JSON 存成檔案。',
+      '在遊戲的「☰ → 社群與匯入」貼上本篇網址即可預覽及收藏，也可將下方 JSON 存成檔案。',
       '歡迎在留言附上車輛照片。',
       '<details><summary>作品 JSON</summary>','```json\n'+json.replaceAll('`','\\u0060')+'\n```','</details>'].filter(Boolean).join('\n\n')
     const body=addPreview(text,(size,quality)=>lookThumbnail(preview,preview,size,quality))

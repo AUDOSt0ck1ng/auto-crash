@@ -15,6 +15,7 @@ import {openDialog} from '../ui/dialog'
 import {moveSeat,names,soloLineup,teamNames} from '../game/lineup'
 import {rememberedStory} from './carStory'
 import type {StartRace} from '../game/raceController'
+import {openCommunity} from './community'
 import {casterMenu,casterDialog} from '../commentary/casterDialog'
 import {historyDialog} from '../history/historyDialog'
 
@@ -216,7 +217,7 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   readyPage({
     bar:`<button id="friends" aria-haspopup="dialog">${ui.friends}<span><span class="wideOnly">和朋友</span>一起玩</span></button>`,
     settings:`<div class="toggleRow broadcast"><small>實況轉播</small><button id="casterOpen" class="rowTool" aria-haspopup="dialog" aria-label="實況轉播設定" title="實況轉播設定">${ui.gear}</button><button id="casterToggle" aria-pressed="false" aria-label="實況轉播開關">關</button></div>`,
-    tools:`<button id="preview">${ui.camera}預覽鏡頭</button><button id="tour" aria-haspopup="dialog">${ui.eye}導覽</button>`,
+    tools:`<button id="community" aria-haspopup="dialog">${ui.friends}社群與匯入</button><button id="preview">${ui.camera}預覽鏡頭</button><button id="tour" aria-haspopup="dialog">${ui.eye}導覽</button>`,
     model:switchModel,records:()=>historyDialog(start),grid:()=>false
   })
   main.querySelector('.label strong')!.innerHTML='<span class="wideOnly">改你的車</span><span class="phoneOnly">零件三選一</span>'
@@ -312,6 +313,10 @@ export function showGarage(preview:Race,start:StartRace,previewCamera:()=>void){
   for(const button of main.querySelectorAll<HTMLButtonElement>('[data-team]'))button.onclick=()=>{
     team=button.dataset.team==='1'?1:0
     updateGrid()
+  }
+  main.querySelector<HTMLButtonElement>('#community')!.onclick=()=>{
+    closeMenu()
+    openCommunity()
   }
   main.querySelector<HTMLButtonElement>('#tour')!.onclick=()=>{
     closeMenu()

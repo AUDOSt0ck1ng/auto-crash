@@ -41,6 +41,12 @@ function dashboard(page){
 const placed={speed:true,above:true,clear:true,inside:true,events:'none'}
 // Switches between racing and chaos mode and starts a race in each.
 const names=['赤焰','海浪','芒果','葡萄','薄荷','櫻花','墨魚','薯條']
+// Picks a file with a button that opens the file dialog.
+async function pickFile(page,button,data){
+  const waiting=page.waitForEvent('filechooser')
+  await button.click()
+  await (await waiting).setFiles({name:'card.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))})
+}
 async function chaosFlow(browser,errors){
   const page=await browser.newPage({viewport:{width:1280,height:700}})
   await skipTours(page)
@@ -460,15 +466,15 @@ try{
       await bar.getByText('分享主播').click()
       assert.doesNotMatch(await page.inputValue('.casterSheet textarea'),/local-only|private-voice/)
       await page.click('.casterSheet [aria-label=關閉]')
-      await bar.locator('input').setInputFiles({name:'guest.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(incoming))})
-      assert.equal(await page.textContent('.casterSheet .profile'),incoming.persona)
-      await page.click('.casterSheet [aria-label=關閉]')
+      await pickFile(page,bar.getByText('匯入檔案'),incoming)
+      assert.equal(await page.textContent('.cardImport .paneWords'),incoming.persona)
+      await page.click('.cardImport .close')
       assert.equal(created.length,0)
       await bar.getByText('瀏覽社群').click()
       // Software rendering takes about nine seconds here.
-      await page.getByText('預覽主播卡',{exact:true}).click({timeout:20000})
-      await page.click('.casterSheet .go')
-      await page.waitForSelector('.casterSheet',{state:'detached'})
+      await page.getByRole('button',{name:'加入主播名單'}).click({timeout:20000})
+      await page.locator('.workOwned').waitFor()
+      await page.click('.gallery .close')
       assert.deepEqual(created,[{...kit,name:incoming.name,persona:incoming.persona,gags:incoming.gags}])
       assert.equal(await page.textContent('#casterSettings .hostName'),caster.name)
       assert.equal(await page.locator('#casterSettings .miniCard').count(),3)
@@ -534,6 +540,14 @@ try{
     assert.equal(await page.locator('#downloadLook').count(),0)
     const duckLook={version:1,revision:1,id:'sunny',name:'Sunny',model:'duck',body:'duck',
       paintable:['body','rim','bill'],defaults:{body:'#ffcc08',rim:'#ffffff',bill:'#ff5519'}}
+    const importLook=async data=>{
+      await pickFile(page,page.locator('#importLook'),data)
+      await page.locator('.cardImport .paneActions,.cardImport .paneNote.good').last().waitFor({state:'attached'})
+      const keep=page.getByRole('button',{name:'收進造型圖鑑'})
+      if(await keep.count())await keep.click()
+      else await page.click('.cardImport .close')
+      await page.waitForSelector('.cardImport',{state:'detached'})
+    }
     const previousLook=await page.inputValue('#lookChoice')
     await page.click('#inspectLook')
     await page.setInputFiles('#inspectFile',{name:'check.json',mimeType:'application/json',
@@ -545,7 +559,7 @@ try{
     await page.click('.skinReview [autofocus]')
     assert.equal(await page.inputValue('#lookChoice'),previousLook)
     assert.equal(await storedSkin(page,duckLook.id),undefined)
-    await page.setInputFiles('#lookFile',{name:'sunny.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(duckLook))})
+    await importLook(duckLook)
     await page.locator('#lookChoice option[value=sunny]').waitFor({state:'attached'})
     assert.equal(await page.inputValue('#lookChoice'),'sunny')
     assert.equal(await page.textContent('.fleet [aria-pressed=true]'),'橡皮鴨')
@@ -557,7 +571,7 @@ try{
       await page.waitForFunction(([selector,opacity])=>globalThis.getComputedStyle(globalThis.document.querySelector(selector),'::after').opacity===opacity,[selector,opacity])
     }
     const collectionHint='.cardTools .helpHint'
-    assert.match(await page.getAttribute(collectionHint,'aria-label'),/匯入車輛卡.*存成車輛卡/)
+    assert.match(await page.getAttribute(collectionHint,'aria-label'),/匯入檔案.*存成車輛卡/)
     await page.hover(collectionHint)
     await checkHint(collectionHint,'1')
     await page.hover('.views')
@@ -616,7 +630,7 @@ try{
     await page.hover('.looks .helpHint')
     await checkHint('.looks .helpHint','1')
     const custom={version:1,revision:1,id:'test-agile',name:'Test Agile',model:'agile',...modelLooks.agile}
-    await page.setInputFiles('#lookFile',{name:'custom.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(custom))})
+    await importLook(custom)
     await page.selectOption('#lookChoice','test-agile')
     await page.click('#editPaint')
     assert.equal(await page.locator('.workshop textarea').count(),0)
@@ -729,10 +743,9 @@ try{
     await receiver.waitForSelector('.collection:not([inert])',{timeout:30000})
     if(Date.now()-opened>5000)console.warn(`Slow: the car cards took ${Date.now()-opened} ms to open.`)
     assert.equal(await receiver.isVisible('#openCars'),false)
-    await receiver.setInputFiles('.collection input[type=file]',{
-      name:'cloud.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(publicCar))
-    })
-    await receiver.click('#storeCar')
+    await receiver.click('.cardTools summary')
+    await pickFile(receiver,receiver.locator('#importCar'),publicCar)
+    await receiver.getByRole('button',{name:'收進車輛圖鑑'}).click()
     await receiver.waitForSelector('.carNow.chosen')
     assert.deepEqual((await storedSkin(receiver,publicSkin.id)).shell,publicSkin.shell)
     await receiver.close()
@@ -826,18 +839,19 @@ try{
     await page.click('.views button:nth-child(2)')
     const shared={...vehicle,skin:skinCard}
     const importShared=async()=>{
-      await page.setInputFiles('.collection input[type=file]',{name:'car.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(shared))})
-      await page.waitForSelector('#storeCar')
+      await page.click('.cardTools summary')
+      await pickFile(page,page.locator('#importCar'),shared)
+      await page.getByRole('button',{name:'收進車輛圖鑑'}).waitFor()
     }
     const countSkin=async id=>Number(!!await storedSkin(page,id))
     await importShared()
-    assert.match(await page.textContent('.bayLabel small'),/星塵/)
-    await page.click('#cancelCar')
+    await page.click('.cardImport .close')
     assert.equal(await countSkin(skinCard.id),0)
     await importShared()
+    await page.getByRole('button',{name:'收進車輛圖鑑'}).click()
+    await page.waitForSelector('.cardImport',{state:'detached'})
+    assert.match(await page.textContent('.bayLabel small'),/星塵/)
     assert.equal(await page.inputValue('.collection [name=description]'),description)
-    await page.click('#storeCar')
-    await page.waitForSelector('#storeCar',{state:'hidden'})
     assert.equal(await countSkin(skinCard.id),1)
     assert.deepEqual(await exportCard(),shared)
     await page.click('.views button:last-child')
@@ -848,8 +862,7 @@ try{
     const copy=await storedSkin(page,await page.inputValue('#lookChoice'))
     assert.notEqual(copy.id,skinCard.id)
     assert.equal(copy.downloadUrl,undefined)
-    await page.setInputFiles('#lookFile',{name:'look.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(skinCard))})
-    await page.locator('.catalog > [role=status]').filter({hasText:'本機收藏'}).waitFor()
+    await importLook(skinCard)
     await page.click('.views button:nth-child(2)')
     assert.equal(await page.textContent('.garage #modelName'),'標準型')
     await page.getByRole('button',{name:'橡皮鴨'}).click()
@@ -878,16 +891,14 @@ try{
     assert.match(await page.textContent('.bayLabel small'),/檸檬黃/)
     assert.equal(await page.locator('#lookChoice option[value=test-agile]').count(),0)
     await page.click('#browseWorks')
-    await page.locator('.works article').waitFor()
+    await page.locator('.workTile').waitFor()
     await page.fill('.gallery input','no-match')
-    assert.equal(await page.locator('.works article').count(),0)
+    assert.equal(await page.locator('.workTile').count(),0)
     await page.fill('.gallery input',community+'/51')
-    await page.click('.gallery form button')
-    await page.click('.works button')
-    await page.waitForSelector('#storeCar')
-    assert.equal(await page.inputValue('.collection [name=name]'),'Cloud Racer')
-    await page.click('#storeCar')
-    await page.waitForSelector('#storeCar',{state:'hidden'})
+    await page.keyboard.press('Enter')
+    await page.getByRole('button',{name:'收進車輛圖鑑'}).click()
+    await page.waitForSelector('.gallery',{state:'detached'})
+    assert.equal(await page.textContent('.bayLabel strong'),'Cloud Racer')
     assert.equal((await savedCard()).skin.id,'shared-bird')
     assert.equal(await countSkin('shared-bird'),1)
     await page.click('.views button:last-child')
@@ -908,7 +919,7 @@ try{
     await page.click('.garageRemoval [value=remove]')
     await page.locator('#lookChoice option[value=sunny]').waitFor({state:'detached'})
     assert.equal((await savedCard()).skin.id,'starter-duck')
-    await page.setInputFiles('#lookFile',{name:'sunny.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(duckLook))})
+    await importLook(duckLook)
     await page.selectOption('#lookChoice','sunny')
     await saveLook('小黃二號')
     await page.click('.views button:nth-child(2)')

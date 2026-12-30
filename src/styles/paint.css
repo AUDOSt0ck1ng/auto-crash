@@ -204,26 +204,14 @@ dialog.carGallery{width:min(860px,95vw);max-width:none;color:var(--text)}
 .exportSummary ul{padding-left:20px;line-height:1.7}
 .exportSummary .paintRow{margin-top:18px}
 .exportSummary .paintRow button{flex:1}
-.gallery article{padding:12px 0;border-top:var(--edge)}
-.gallery article strong,.exportSummary img{display:block}
-.gallery article a{margin-left:12px}
+.exportSummary img{display:block}
 .exportSummary img{width:100%;max-height:200px;object-fit:contain;background:#121925;border-radius:8px;margin:8px 0}
-/* Community browser */
-.exportSummary.gallery{width:min(460px,92vw);max-width:92vw;padding:clamp(16px,4vw,24px)}
 .galleryHead,.gallery>section{display:flex;align-items:center;gap:12px}
 .galleryHead strong{display:flex;align-items:center;gap:10px;font-size:22px;margin-right:auto}
 .galleryHead strong:before{content:"";width:5px;height:21px;transform:skew(-14deg);background:var(--accent)}
 .galleryHead a{font-size:13px;text-decoration:none}
 .galleryHead a:hover{text-decoration:underline}
 .galleryHead button{display:grid;place-items:center;flex:none;width:34px;height:34px;padding:0;font:24px/1 sans-serif}
-.gallery form{display:grid;grid-template-columns:minmax(0,1fr) minmax(96px,30%);gap:10px;margin:20px 0 16px}
-.gallery form label{grid-column:1/-1;margin:0;color:var(--muted);font-size:14px}
-.gallery form :is(input,select,button){height:42px;font-size:15px;padding:0 12px;box-shadow:none}
-.gallery form :is(input,select){width:100%;min-width:0;background:var(--solid);border:var(--btn-edge);border-radius:var(--radius-sm);color:var(--text);font-family:inherit}
-.gallery form input{margin-top:8px}
-.gallery select{justify-content:space-between;cursor:pointer}
-.gallery>small{display:block;color:var(--muted);line-height:1.6}
-.gallery>small:has(+ .works:empty){text-align:center;padding:26px 12px;border:1px dashed var(--line);border-radius:var(--radius-sm)}
 .gallery>section{margin-top:18px;padding-top:14px;border-top:var(--edge);flex-wrap:wrap;gap:8px}
 .gallery>section p{flex:1 1 130px;margin:0}
 .gallery>section button{font-size:13px;padding:7px 10px;box-shadow:none;margin:0}
@@ -232,9 +220,7 @@ dialog.carGallery{width:min(860px,95vw);max-width:none;color:var(--text)}
 .galleryHead{gap:8px}
 .galleryHead strong{font-size:18px;gap:6px}
 .galleryHead a{font-size:12px}
-.gallery form :is(input,select,button){font-size:14px;padding:0 8px}
 }
-.gallery .works{max-height:42dvh;overflow:auto}
 /* GitHub publishing */
 .exportSummary.shareSheet{width:min(836px,94vw);max-width:none;padding:clamp(16px,3vw,28px);max-height:92dvh}
 .shareGrid{display:grid;grid-template-columns:1.2fr 1fr;gap:26px;margin-top:20px}

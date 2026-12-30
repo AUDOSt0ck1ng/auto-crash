@@ -161,7 +161,7 @@ export function casterDialog(){
     showCasterToggle()
     if(failed)notice.textContent=failed.message
   }
-  const refreshSharing=casterSharing(dialog,()=>casterStatus,card,()=>{
+  const refreshSharing=casterSharing(dialog,card,()=>{
     show()
     showCasterToggle()
   })

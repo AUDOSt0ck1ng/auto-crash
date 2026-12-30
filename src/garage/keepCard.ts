@@ -45,15 +45,15 @@ export function keepCard(found:Found):Promise<Kept>{
 
 const carText=(card:CarCard)=>JSON.stringify(parseCarCard(nameAnimals(card)))
 const casterText=({name,persona,gags}:{name:string,persona:string,gags:string[]})=>JSON.stringify([name,persona,gags])
-// Reads the collections once and tells which cards are already there.
-export async function ownedCheck():Promise<(found:Found)=>boolean>{
-  const [cars,casters]=await Promise.all([
+// Reads the collections once and tells which cards are already there. Casters come from the dev server and can be left out.
+export async function ownedCheck(casters=true):Promise<(found:Found)=>boolean>{
+  const [cars,people]=await Promise.all([
     loadCars().then(({entries})=>new Set(entries.map(({card})=>carText(card))),()=>new Set<string>()),
-    casterHome().then(status=>new Set(status?.cards.map(casterText)))
+    casters?casterHome().then(status=>new Set(status?.cards.map(casterText))):new Set<string>()
   ])
   return found=>{
     if(found.type==='car')return cars.has(carText(found.card))
-    if(found.type==='caster')return casters.has(casterText(found.card))
+    if(found.type==='caster')return people.has(casterText(found.card))
     if(found.type==='skin'){
       const own=findSkin(found.card.id)
       return !!own&&sameSkin(own,found.card)
