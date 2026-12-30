@@ -6,6 +6,7 @@ import {confirmRemoval} from './confirmRemoval'
 import {openCommunity} from './community'
 import {importCard} from './importCard'
 import type {Outcome} from './cardPane'
+import {onKept} from './keepCard'
 import {discussions} from './share'
 import {uninstallSkin,installed} from './skinCard'
 import {collection} from './collection'
@@ -225,6 +226,12 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
   // A card being edited must not be replaced by one that comes in.
   const lockImports=()=>{for(const id of ['#browseWorks','#importLook'])(el(id) as HTMLButtonElement).disabled=cards.editing()}
   el('.collection').addEventListener('cardediting',lockImports)
+  // The lists follow whatever is stored, wherever that was asked for.
+  const deaf=onKept(kept=>{
+    if(kept.type==='car')void cards.add(kept.entry)
+    listLooks()
+  })
+  dialog.addEventListener('close',deaf)
   // Something came in, from a file or from the community. Cars and skins go straight on the turntable.
   function took({kept}:Outcome){
     if(!dialog.open)return
@@ -282,10 +289,14 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
     if(outcome)took(outcome)
   }
   const equip=dialog.querySelector<HTMLButtonElement>('#equip')!
+  function listLooks(){
+    select.replaceChildren(new Option('請選擇造型',''),...skinsFor(model).map(s=>new Option((s.shell?'模型':'塗裝')+' · '+s.name,s.id)))
+    select.value=draft?.skin??''
+  }
   function show(){
     model=tab===2?fleetModel:card?.model??fleetModel
     const skin=paint().skin!
-    const {spec,ratios,note}=modelCatalog[model],list=skinsFor(model),look=findSkin(skin)!
+    const {spec,ratios,note}=modelCatalog[model],look=findSkin(skin)!
     applyPaint(0,paint())
     el('.bayLabel small').textContent='NO. '+String(ids.indexOf(model)+1).padStart(2,'0')+'  —  '+look.name
     el('.bayLabel strong').textContent=tab===2?spec.name:card?.name||spec.name
@@ -310,8 +321,7 @@ export function openHangar(current:Model,finish:(choice:Model)=>void,tour=false)
       `<div><dt>${label}</dt><dd>${value}</dd><span style="--fill:${Number(ratio)*100}%"></span></div>`).join('')}</dl>`
     modelSelect.value=fleetModel
     modelSelect.disabled=cards.editing()
-    select.replaceChildren(new Option('請選擇造型',''),...list.map(s=>new Option((s.shell?'模型':'塗裝')+' · '+s.name,s.id)))
-    select.value=draft?.skin??''
+    listLooks()
     showCrew()
     const source=dialog.querySelector<HTMLAnchorElement>('#lookSource')!
     const custom=skin?installed(skin):undefined

@@ -31,12 +31,21 @@ async function keep(found:Found):Promise<Kept>{
   await installSkin(found.card)
   return {type:'skin',card:found.card}
 }
+const listeners=new Set<(kept:Kept)=>void>()
+// Heard for every card that is stored, also when whoever asked for it has closed since. Returns how to stop.
+export function onKept(listener:(kept:Kept)=>void){
+  listeners.add(listener)
+  return ()=>{listeners.delete(listener)}
+}
 const busy=new WeakMap<Found,Promise<Kept>>()
 // Puts a card in the collection it belongs to. Asking twice for the same one keeps it once.
 export function keepCard(found:Found):Promise<Kept>{
   let kept=busy.get(found)
   if(!kept){
-    kept=keep(found)
+    kept=keep(found).then(made=>{
+      for(const listener of listeners)listener(made)
+      return made
+    })
     busy.set(found,kept)
     kept.catch(()=>busy.delete(found))
   }

@@ -258,6 +258,45 @@ try{
     await page.done()
   })
 
+  await step('the hangar hears of everything that is kept',async()=>{
+    const page=await open(),count=n=>page.waitForFunction(n=>globalThis.document.querySelector('#openCars b').textContent===n,n)
+    let release
+    const held=new Promise(resolve=>{release=resolve}),saved=[]
+    // A slow server for the car cards.
+    await page.route('**/api/car-cards',async route=>{
+      if(route.request().method()==='GET')return route.fulfill({json:saved})
+      if(saved.length)await held
+      const entry={id:'car-'+saved.length,card:route.request().postDataJSON()}
+      saved.push(entry)
+      return route.fulfill({json:entry})
+    })
+    // Kept from the lobby, between two visits.
+    await hangar(page,'車輛卡')
+    await page.getByText('還沒有收藏',{exact:false}).waitFor()
+    await page.click('#leaveHangar')
+    await menu(page)
+    await side(page).getByRole('button',{name:'收進車輛圖鑑'}).click()
+    await page.locator('.workOwned').waitFor()
+    await page.click('.gallery .close')
+    await hangar(page,'車輛卡')
+    await count('1')
+    // Closed before the next one is stored.
+    await page.click('.cardTools summary')
+    await choose(page,'#importCar',{...cards.car,name:'慢郵件'})
+    await page.getByRole('button',{name:'收進車輛圖鑑'}).click()
+    await page.click('.cardImport .close')
+    await page.waitForSelector('.cardImport',{state:'detached'})
+    const shown=await page.textContent('.bayLabel strong')
+    release()
+    await count('2')
+    // It joins the list without taking the turntable.
+    assert.equal(await page.textContent('.bayLabel strong'),shown)
+    await page.getByRole('button',{name:'外觀造型',exact:true}).click()
+    await page.selectOption('#lookModel','duck')
+    assert.match((await page.locator('.looks option').allTextContents()).join(),/湯碗/)
+    await page.done()
+  })
+
   await step('late answers do not replace newer ones',async()=>{
     let release
     const held=new Promise(resolve=>{release=resolve})

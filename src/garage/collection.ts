@@ -211,6 +211,13 @@ export function collection(panel:HTMLElement,current:()=>Paint,preview:(card?:Ca
   const ensureLoaded=()=>loading??=run(load).finally(()=>{loading=undefined})
   return {
     animalUses,
+    // A card that was stored elsewhere joins the list. One that is not read yet will have it anyway.
+    add:async(entry:Entry)=>{
+      if(loading)await loading
+      if(!ready)return
+      entries=[entry,...entries.filter(({id})=>id!==entry.id)]
+      draw()
+    },
     // Puts a card that was just kept on the turntable.
     show:async(entry:Entry)=>{
       if(!ready)await ensureLoaded()
