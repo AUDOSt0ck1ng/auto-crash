@@ -2,8 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Group,Scene,Box3,Vector3} from 'three'
 import {parseSkinCard} from '../src/garage/skinCard.ts'
-import {buildShell} from '../src/rendering/inflatableShell.ts'
-import {birdTrail} from '../src/rendering/birdTrail.ts'
+import {buildShell} from '../src/rendering/vehicles/inflatableShell.ts'
+import {birdTrail} from '../src/rendering/effects/birdTrail.ts'
 
 const part={at:[.25,.2,0],rotate:[0,0,0],mirror:false,rings:[[-.2,0,0,0,'body'],[0,0,.1,.25,'rim'],[.2,0,0,0,'body']]}
 const motion={kind:'stride',pivot:[.25,.9,0],angle:.6,lift:.12,strideLength:6,phase:0}
@@ -75,7 +75,7 @@ test('one world-space stamp per touchdown, no stamps airborne, paused or rewindi
 })
 
 test('fast strides raise the visual cadence only for opted-in legs',async()=>{
-  const {treadStep}=await import('../src/rendering/vehicleChassis.ts')
+  const {treadStep}=await import('../src/rendering/vehicles/vehicleChassis.ts')
   const make=fast=>parseSkinCard({...card,shell:[part,{...left,motion:{...motion,strideLength:.8,fast}}]})
   assert.throws(()=>make('true'))
   for(const fast of [true,false,undefined]){

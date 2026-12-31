@@ -87,9 +87,9 @@ async function play({theme,size,mode,seat}){
   await go(page)
   await page.clock.fastForward(9000)
   await page.waitForTimeout(500)
-  // The small panel holds the own car, or the followed one for a spectator.
+  // The small panel only has the lap and place. The cars are listed while Tab is held.
   await tidy(page,'aside',`${name} race`)
-  assert.equal(await page.locator('aside .row').count(),1)
+  assert.equal(await page.locator('aside .row').count(),0)
   await page.keyboard.down('Tab')
   await page.waitForSelector('aside.full')
   await tidy(page,'aside',`${name} status panel`)

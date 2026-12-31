@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
-import {encodePet} from '../tools/pets/kit.mjs'
+import {encodePet} from '../tools/pets/petParts.mjs'
 import {humanoidParts} from '../tools/pets/humanoidParts.mjs'
 import {openAnimal,packAnimal} from '../src/garage/animalModel.ts'
 

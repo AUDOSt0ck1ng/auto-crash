@@ -5,7 +5,7 @@ import {encodeTexture} from '../tools/skinTexture.mjs'
 import {parseSkinCard,installSkin,maxSkinBytes} from '../src/garage/skinCard.ts'
 import {maxCarBytes,packCar,unpackCar} from '../src/garage/carCard.ts'
 import {inspectSkin} from '../src/garage/inspectSkin.ts'
-import {buildShell} from '../src/rendering/inflatableShell.ts'
+import {buildShell} from '../src/rendering/vehicles/inflatableShell.ts'
 
 const texture={width:2,height:2,palette:['#ff0000','#00ff00',...Array(14).fill('#000000')],pixels:'ARA='}
 const panel={at:[0,0,0],rotate:[0,0,0],mirror:true,texture:0,

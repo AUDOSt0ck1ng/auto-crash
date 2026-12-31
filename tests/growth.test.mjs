@@ -4,7 +4,7 @@ import {Race,solo,length} from '../src/game/race.ts'
 import {growthRules,models} from '../src/game/vehicles.ts'
 import {liveStatus} from '../src/game/telemetry.ts'
 import {growthShell,modelCatalog} from '../src/garage/looks.ts'
-import {buildShell} from '../src/rendering/inflatableShell.ts'
+import {buildShell} from '../src/rendering/vehicles/inflatableShell.ts'
 
 function train(laps=3,model='growth'){
   const config=solo(42,4,2,laps)

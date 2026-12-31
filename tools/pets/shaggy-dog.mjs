@@ -1,7 +1,7 @@
 // 白色長毛狗: shaggy cream coat, dark folded ears, tongue out and a watch on the collar.
 // Run with: node tools/pets/shaggy-dog.mjs
 import * as T from 'three'
-import {ball,chunk,clip,cube,hull,mirror,paint,tint,writePet} from './kit.mjs'
+import {ball,chunk,clip,cube,hull,mirror,paint,tint,writePet} from './petParts.mjs'
 
 const both=geometry=>[geometry,mirror(geometry)]
 

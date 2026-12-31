@@ -2,8 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Object3D,Texture,Vector3} from 'three'
 import {parseSkinCard} from '../src/garage/skinCard.ts'
-import {buildShell} from '../src/rendering/inflatableShell.ts'
-import {puffAt,skinSmoke} from '../src/rendering/skinSmoke.ts'
+import {buildShell} from '../src/rendering/vehicles/inflatableShell.ts'
+import {puffAt,skinSmoke} from '../src/rendering/effects/skinSmoke.ts'
 
 const part={at:[0,1,0],rotate:[0,0,0],mirror:false,rings:[[-1,0,0,0,'body'],[0,0,1,1,'rim'],[1,0,0,0,'body']]}
 const card={id:'saucer',name:'Saucer',version:1,revision:1,model:'motorcycle',body:'motorcycle',

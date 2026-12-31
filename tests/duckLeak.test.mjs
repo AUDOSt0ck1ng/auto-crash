@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {parseShell} from '../src/garage/shellSchema.ts'
-import {buildShell} from '../src/rendering/inflatableShell.ts'
+import {buildShell} from '../src/rendering/vehicles/inflatableShell.ts'
 
 const part={at:[0,1,0],rotate:[0,0,0],mirror:false,
   rings:[[-.1,0,0,0,'body'],[0,0,1,1,'body'],[.1,0,0,0,'body']]}

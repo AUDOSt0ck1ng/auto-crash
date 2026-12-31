@@ -75,7 +75,7 @@ export async function benchmark(rounds=25,screenshots){
         if(!id.includes('/src/rendering/'))return
         // Count the concrete builders, including calls from unused slots.
         code=code.replace(/function (carShell|duckBody|jeepBody|buildShell)\([^)]*\)(?:\s*:\s*VehicleVisual)?\s*\{/g,(header,name)=>{
-          const key={carShell:'model',duckBody:"'duck'",jeepBody:"'jeep'",buildShell:'globalThis.shellId(parts)'}[name]
+          const key={carShell:'model',duckBody:"'duck'",jeepBody:"'jeep'",buildShell:'globalThis.shellId(source)'}[name]
           return header+'globalThis.built.push('+key+');'
         })
         if(!id.endsWith('/src/rendering/scene.ts'))return code

@@ -5,7 +5,7 @@ import {createServer} from 'vite'
 
 const server=await createServer({configFile:false,server:{middlewareMode:true,ws:false,hmr:false,watch:null},optimizeDeps:{noDiscovery:true}})
 after(()=>server.close())
-const {bodyFactory,stockBodies}=await server.ssrLoadModule('/src/rendering/bodyFactory.ts')
+const {bodyFactory,stockBodies}=await server.ssrLoadModule('/src/rendering/vehicles/bodyFactory.ts')
 
 // Captured from d936130 plus the undersides, including child order and both initial and repainted buffers.
 const expected={
@@ -39,8 +39,8 @@ for(const model of ['standard','agile','jeep'])test(model+' stock appearance',()
 
 test('all stock sources resolve and use valid section, part and paint data',async()=>{
   const {bodyShell,modelLooks}=await server.ssrLoadModule('/src/garage/looks.ts')
-  const {default:base}=await import('../src/rendering/bodies/standard.json',{with:{type:'json'}})
-  const {default:jeep}=await import('../src/rendering/bodies/jeep.json',{with:{type:'json'}})
+  const {default:base}=await import('../src/rendering/vehicles/bodies/standard.json',{with:{type:'json'}})
+  const {default:jeep}=await import('../src/rendering/vehicles/bodies/jeep.json',{with:{type:'json'}})
   const agile=stockBodies.agile.spoiler
   assert.deepEqual(Object.keys(stockBodies).sort(),Object.keys(modelLooks).sort())
   for(const model of ['growth','motorcycle']){

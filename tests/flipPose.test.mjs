@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {demoClock,flipPose} from '../src/rendering/flipPose.ts'
+import {demoClock,flipPose} from '../src/rendering/vehicles/flipPose.ts'
 
 test('行駛展示先跑完原本八秒的動作，再翻一圈後重來',()=>{
   for(const time of [0,2,4,6,7.9])assert.deepEqual(demoClock(time),{drive:time,flip:0})

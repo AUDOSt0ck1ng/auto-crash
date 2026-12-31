@@ -105,14 +105,14 @@ export function cardPane(host:HTMLElement,found:Found,{picture,by,link,seat,owne
     void (async()=>{
       try{
         alreadyCollected(card)
-        const [{openAnimal},{animalModel}]=await Promise.all([import('./animalModel'),import('../rendering/rider')])
+        const [{openAnimal},{animalModel}]=await Promise.all([import('./animalModel'),import('../rendering/vehicles/rider')])
         await openAnimal(card)
         try{await animalModel(card)}catch(cause){throw Error('遊戲無法開啟這個動物模型。',{cause})}
       }catch(problem){fail(problem);return}
       actions.inert=false
       if(stopped)return
       try{
-        const {showAnimal}=await import('../rendering/animalThumbs')
+        const {showAnimal}=await import('../rendering/vehicles/animalThumbs')
         const close=await showAnimal(canvas,card)
         if(stopped)close()
         else stop=close

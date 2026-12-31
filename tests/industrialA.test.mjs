@@ -74,7 +74,7 @@ test('bridge deck meets level banks and vehicle pitch follows the slope',()=>{
   }
 })
 
-import {plateauHeight,plateauProfile} from '../src/rendering/industrialTerrain.ts'
+import {plateauHeight,plateauProfile} from '../src/rendering/maps/industrialTerrain.ts'
 
 test('the full width of each branch and the jump are on the plateau',()=>{
   for(const road of [...Object.values(a.branches),a.jump]){
@@ -91,7 +91,7 @@ test('the full width of each branch and the jump are on the plateau',()=>{
   assert.equal(plateauHeight(449,-112),0)
 })
 
-import {roadLamps} from '../src/rendering/industrialLights.ts'
+import {roadLamps} from '../src/rendering/maps/industrialLights.ts'
 import {portCourse} from '../rulesets/v26/portCourse.ts'
 
 test('street lamps line the whole circuit and reach over the road',()=>{

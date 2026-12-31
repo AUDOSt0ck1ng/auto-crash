@@ -2,11 +2,11 @@ import {test,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer} from 'vite'
 import * as T from 'three'
-import {sharedAsset,visualSlot} from '../src/rendering/vehicleVisual.ts'
+import {sharedAsset,visualSlot} from '../src/rendering/vehicles/vehicleVisual.ts'
 
 const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false,watch:null},optimizeDeps:{noDiscovery:true}})
 after(()=>server.close())
-const {bodyFactory,duckAsset}=await server.ssrLoadModule('/src/rendering/bodyFactory.ts')
+const {bodyFactory,duckAsset}=await server.ssrLoadModule('/src/rendering/vehicles/bodyFactory.ts')
 const {growthShell}=await server.ssrLoadModule('/src/garage/looks.ts')
 const red={body:'#ff0000',frame:'#000000',roof:'#000000',stripe:'#ffffff'}
 const blue={...red,body:'#0000ff'}

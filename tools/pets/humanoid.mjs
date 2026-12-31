@@ -7,7 +7,7 @@ import {packAnimal} from '../../src/garage/animalModel.ts'
 import {riders} from '../../src/garage/riders.ts'
 import {petFolder} from './folder.mjs'
 import {humanoidParts} from './humanoidParts.mjs'
-import {encodePet} from './kit.mjs'
+import {encodePet} from './petParts.mjs'
 
 const text={type:'string'},flag={type:'boolean'}
 const usage='npm run humanoid -- <id> --name 名稱 --face 臉圖.png [--outfit hoodie|penguin] [--color ink] [--revision 1] [--sway] [--no-preview]'

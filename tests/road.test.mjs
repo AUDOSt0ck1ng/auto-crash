@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Group} from 'three'
-import {buildRoad} from '../src/rendering/road.ts'
+import {buildRoad} from '../src/rendering/maps/road.ts'
 
 test('road uses supplied geometry, width and lane centres without a pit',()=>{
   const world=new Group()

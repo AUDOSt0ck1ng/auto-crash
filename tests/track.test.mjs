@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {sample,straight,length,half,gridPosition,validateOval,runway,progressScale} from '../src/game/track.ts'
 import definition from '../rulesets/v26/tracks/forest-circuit.json' with {type:'json'}
-import {record} from '../forest-review/replay.mjs'
-import original from '../forest-review/replay.json' with {type:'json'}
+import {record} from './fixtures/race-v13.mjs'
+import original from './fixtures/race-v13.json' with {type:'json'}
 
 test('ruleset 13 seed 42 keeps exact rankings, finish times, impacts and skill events',()=>{
   assert.deepEqual(record,original)

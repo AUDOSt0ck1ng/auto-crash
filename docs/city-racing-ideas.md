@@ -17,7 +17,7 @@
 
 ## A 區工業港預覽
 
-執行 `npm run dev` 後，在開發伺服器開啟 [A 區預覽](http://localhost:5173/industrial-a.html)。選「短跳」看白車跨過中路髮夾彎，選「跟車」跟著綠車進站停留兩秒。四車按固定路線示範，沒有套用比賽物理、碰撞或技能判定。要實際比賽，在車庫的賽道選「A 工業港」。
+執行 `npm run dev` 後，在開發伺服器開啟 [A 區預覽](http://localhost:5173/previews/industrial-a.html)。選「短跳」看白車跨過中路髮夾彎，選「跟車」跟著綠車進站停留兩秒。四車按固定路線示範，沒有套用比賽物理、碰撞或技能判定。要實際比賽，在車庫的賽道選「A 工業港」。
 
 ![工業區的上環、髮夾彎與南側補給站](images/industrial-a.png)
 
@@ -31,11 +31,11 @@
 
 A–C 大橋的水平跨度為 142 公尺，兩端各有 35 公尺引道，中間是高 8 公尺、長 72 公尺的水平橋面。預覽里程按水平投影計算。
 
-通往 B、C 的道路和北側補給站仍畫在場景裡，單跑時不使用，地圖邊緣以交通錐封住。道路來自[街區模組](../src/game/industrialA.ts)，場景由[場景模組](../src/rendering/industrialA.ts)繪製。
+通往 B、C 的道路和北側補給站仍畫在場景裡，單跑時不使用，地圖邊緣以交通錐封住。道路來自[街區模組](../src/game/industrialA.ts)，場景由[場景模組](../src/rendering/maps/industrialA.ts)繪製。
 
 ## C 區港邊夜市預覽
 
-執行 `npm run dev` 後開啟 [C 區預覽](http://localhost:5173/night-market-c.html)。車庫的賽道選單可以選「C 港邊夜市」比賽。
+執行 `npm run dev` 後開啟 [C 區預覽](http://localhost:5173/previews/night-market-c.html)。車庫的賽道選單可以選「C 港邊夜市」比賽。
 
 ![C 區全區，北側是外海與港口大橋，南側是夜市](images/night-market-c.png)
 
@@ -51,7 +51,7 @@ A–C 大橋兩端的彎道與 A 區共用。北岸往 C 區的連絡道會切�
 
 ## B 區海岸公路預覽
 
-B 區原本構想為商業區，改成白天的海岸公路。執行 `npm run dev` 後開啟 [B 區預覽](http://localhost:5173/coast-b.html)。車庫的賽道選單可以選「B 海岸公路」比賽。[比賽用的道路](../rulesets/v26/coastLoop.ts)放在規則資料夾，[不列入賽道的道路](../src/game/coast.ts)與場景分開。
+B 區原本構想為商業區，改成白天的海岸公路。執行 `npm run dev` 後開啟 [B 區預覽](http://localhost:5173/previews/coast-b.html)。車庫的賽道選單可以選「B 海岸公路」比賽。[比賽用的道路](../rulesets/v26/coastLoop.ts)放在規則資料夾，[不列入賽道的道路](../src/game/coast.ts)與場景分開。
 
 ![B 區漁村老街與小漁港，後方是外海](images/coast-b.png)
 
@@ -61,7 +61,7 @@ B 區原本構想為商業區，改成白天的海岸公路。執行 `npm run de
 
 兩條路長度相差約 7 公尺，六款車單獨跑兩條路，時間都只差 0.1 秒以內。漁港短跳長 60 公尺，單圈少 63 公尺，只在預覽示範，比賽沒有短跳。兩條路在匯流處都要朝東，和分岔前同向，否則比賽中的車輛位置會跳動。
 
-[漁村、漁港、休息站、沙灘、飯店與民宿街](../src/rendering/coastTown.ts)都是場景，不影響比賽。燈塔的車道只到觀景停車場，再往上是步行石階。B–C 陸橋東側的街區、巷子、冷凍廠、漁具倉庫和橋下貨車場由[共用模組](../src/rendering/eastTown.ts)繪製，B、C 兩區看到的是同一份。
+[漁村、漁港、休息站、沙灘、飯店與民宿街](../src/rendering/maps/coastTown.ts)都是場景，不影響比賽。燈塔的車道只到觀景停車場，再往上是步行石階。B–C 陸橋東側的街區、巷子、冷凍廠、漁具倉庫和橋下貨車場由[共用模組](../src/rendering/maps/eastTown.ts)繪製，B、C 兩區看到的是同一份。
 
 往 C 區的兩個路口沿用 C 區留下的接點。陸橋兩端通往 B 區的彎道也畫在 C 區預覽裡，用交通錐封閉；彎道半徑 40 公尺，從街區外側繞過。
 

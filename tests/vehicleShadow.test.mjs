@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {vehicleShadow} from '../src/rendering/vehicleShadow.ts'
+import {vehicleShadow} from '../src/rendering/vehicles/vehicleShadow.ts'
 
 test('shadow follows chassis yaw while body pitch and bounce leave it on the road',()=>{
   const chassis=new T.Group(),body=new T.Mesh(new T.BoxGeometry(1,1,4))

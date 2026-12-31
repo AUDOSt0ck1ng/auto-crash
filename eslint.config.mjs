@@ -4,7 +4,7 @@ import globals from 'globals'
 import ts from 'typescript-eslint'
 
 export default defineConfig([
-  globalIgnores(['balance_check/**','dist/**','.wrangler/**','data/**','origin/**','graft/**','.cache/**','.superpowers/**','.venv/**','rulesets/v*/**']),
+  globalIgnores(['balance_check/**','dist/**','.wrangler/**','data/**','origin/**','example/**','graft/**','.cache/**','.superpowers/**','.venv/**','rulesets/v*/**']),
   {
     files:['src/**/*.ts','rulesets/index.ts'],
     extends:[js.configs.recommended,ts.configs.recommended],
@@ -18,10 +18,6 @@ export default defineConfig([
     files:['**/*.mjs'],
     extends:[js.configs.recommended],
     languageOptions:{globals:globals.node}
-  },
-  {
-    files:['forest-review/*.mjs'],
-    languageOptions:{globals:globals.browser}
   },
   {
     files:['**/*.{ts,mjs}'],

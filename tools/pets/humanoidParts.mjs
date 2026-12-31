@@ -1,6 +1,6 @@
 import {CatmullRomCurve3,LatheGeometry,TubeGeometry,Vector2,Vector3} from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import {ball,chunk,colors,hull,mirror,paint,tint} from './kit.mjs'
+import {ball,chunk,colors,hull,mirror,paint,tint} from './petParts.mjs'
 
 colors.gold=[.656,.51,.72]
 

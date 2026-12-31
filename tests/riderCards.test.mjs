@@ -8,7 +8,7 @@ import {packAnimal} from '../src/garage/animalModel.ts'
 const server=await createServer({configFile:false,server:{middlewareMode:true},appType:'custom',logLevel:'error'})
 after(()=>server.close())
 const {setRiderSway}=await server.ssrLoadModule('/src/garage/riderSway.ts')
-const {crew,animalModel}=await server.ssrLoadModule('/src/rendering/rider.ts')
+const {crew,animalModel}=await server.ssrLoadModule('/src/rendering/vehicles/rider.ts')
 // Node has no pictures, and no server for the built-in animals.
 const pictures=[]
 T.ImageLoader.prototype.load=(url,done)=>{pictures.push(url);done({width:1,height:1})}
