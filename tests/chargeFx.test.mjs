@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,Group,Vector3} from 'three'
-import {chargeFx,mote,gathering,afterglow} from '../src/rendering/chargeFx.ts'
+import {chargeFx,mote,gathering,afterglow} from '../src/rendering/effects/chargeFx.ts'
 import {parseSkinCard} from '../src/garage/skinCard.ts'
 
 const card={id:'charged',name:'Charged',version:1,revision:1,model:'jeep',body:'jeep',

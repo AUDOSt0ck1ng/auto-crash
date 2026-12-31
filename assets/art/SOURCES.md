@@ -10,7 +10,7 @@
 
 ## 三寶森林素材
 
-[Kenney Racing Kit 2.0](https://kenney.nl/assets/racing-kit) 由使用者提供 kenney_racing-kit.zip，原包標記日期 07-11-2018，採 [CC0](racing-kit/License.txt)。保留 Models/GLTF format 中 112 個同名 GLB。模型未改寫，按實際包圍盒置中、貼地、等比縮放。三寶森林使用下表各種。A 工業港與 C 港邊夜市另外使用 raceCarRed、raceCarOrange、raceCarGreen、raceCarWhite、pitsGarage、treeLarge 與 lightPostModern（[industrialA.ts](../../src/rendering/industrialA.ts)、[nightMarket.ts](../../src/rendering/nightMarket.ts) 第 19 行）。其他模型供 [開發預覽](http://localhost:5173/previews/models.html) 使用。既有 duck.blend、duck.glb 為專案原有素材，不屬於此包。
+[Kenney Racing Kit 2.0](https://kenney.nl/assets/racing-kit) 由使用者提供 kenney_racing-kit.zip，原包標記日期 07-11-2018，採 [CC0](racing-kit/License.txt)。保留 Models/GLTF format 中 112 個同名 GLB。模型未改寫，按實際包圍盒置中、貼地、等比縮放。三寶森林使用下表各種。A 工業港與 C 港邊夜市另外使用 raceCarRed、raceCarOrange、raceCarGreen、raceCarWhite、pitsGarage、treeLarge 與 lightPostModern（[industrialA.ts](../../src/rendering/maps/industrialA.ts)、[nightMarket.ts](../../src/rendering/maps/nightMarket.ts) 第 19 行）。其他模型供 [開發預覽](http://localhost:5173/previews/models.html) 使用。既有 duck.blend、duck.glb 為專案原有素材，不屬於此包。
 
 | GLB 原名 | 目標尺寸 |
 |---|---|

@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Color,Group} from 'three'
-import {createVehicleChassis,createComparisonWheels,createJeepSpare,vehicleDynamics,treadStep} from '../src/rendering/vehicleChassis.ts'
+import {createVehicleChassis,createComparisonWheels,createJeepSpare,vehicleDynamics,treadStep} from '../src/rendering/vehicles/vehicleChassis.ts'
 
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-10,`${actual} != ${expected}`)
 

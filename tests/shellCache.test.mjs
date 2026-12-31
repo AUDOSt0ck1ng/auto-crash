@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {buildShell} from '../src/rendering/inflatableShell.ts'
+import {buildShell} from '../src/rendering/vehicles/inflatableShell.ts'
 
 const part={at:[1,.7,0],rotate:[0,0,0],rings:[[0,0,.2,.2,'body'],[.1,0,.2,.2,'rim']]}
 const parts=[part,{...part,motion:{kind:'wheel',radius:.5}},

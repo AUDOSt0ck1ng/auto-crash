@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {visualSlot,paintedBody} from '../src/rendering/vehicleVisual.ts'
+import {visualSlot,paintedBody} from '../src/rendering/vehicles/vehicleVisual.ts'
 
 test('visual changes release the previous mount exactly once before applying paint',()=>{
   const calls=[]

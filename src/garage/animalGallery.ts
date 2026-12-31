@@ -96,7 +96,7 @@ export function animalGallery({current,uses,removed}:Options):Promise<Rider|unde
       const card=findAnimal(id)
       if(!card)return
       try{
-        const picture=animalThumbOf(id)??await (await import('../rendering/animalThumbs')).animalThumb(card)
+        const picture=animalThumbOf(id)??await (await import('../rendering/vehicles/animalThumbs')).animalThumb(card)
         if(dialog.open)shareAnimal(card,picture)
       }catch{error.textContent='無法準備動物預覽，請再試一次。'}
     }

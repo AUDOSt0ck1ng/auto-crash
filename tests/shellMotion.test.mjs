@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,Vector3} from 'three'
 import {parseSkinCard} from '../src/garage/skinCard.ts'
-import {buildShell} from '../src/rendering/inflatableShell.ts'
+import {buildShell} from '../src/rendering/vehicles/inflatableShell.ts'
 
 const part={at:[1,.7,0],rotate:[0,0,0],mirror:true,rings:[[-.1,0,0,0,'body'],[0,0,.2,.2,'rim'],[.1,0,0,0,'body']]}
 const track={kind:'track',radius:.5,halfLength:1,count:20}

@@ -1,33 +1,33 @@
-import {bodyFactory,duckAsset} from './bodyFactory'
-import {lazy,visualSlot,type VehicleVisual} from './vehicleVisual'
-import {vehicleShadow} from './vehicleShadow'
-import {dashTrail,speedLines} from './dash'
-import {chargeFx,gathering,afterglow} from './chargeFx'
-import {birdTrail} from './birdTrail'
-import {skinSmoke} from './skinSmoke'
+import {bodyFactory,duckAsset} from './vehicles/bodyFactory'
+import {lazy,visualSlot,type VehicleVisual} from './vehicles/vehicleVisual'
+import {vehicleShadow} from './vehicles/vehicleShadow'
+import {dashTrail,speedLines} from './effects/dash'
+import {chargeFx,gathering,afterglow} from './effects/chargeFx'
+import {birdTrail} from './effects/birdTrail'
+import {skinSmoke} from './effects/skinSmoke'
 import * as T from 'three'
-import {carShell} from './carShell'
+import {carShell} from './vehicles/carShell'
 import type {Rider,Seat} from '../garage/riders'
 import {findAnimal,riderOf,type AnimalCard} from '../garage/animalCard'
-import {crew} from './rider'
+import {crew} from './vehicles/rider'
 import type {Paint} from '../garage/paint'
-import {portal} from './portal'
+import {portal} from './effects/portal'
 import {active as rules} from '../../rulesets/index.ts'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {createVehicleChassis,createJeepSpare,createComparisonWheels,vehicleDynamics,treadStep} from './vehicleChassis'
+import {createVehicleChassis,createJeepSpare,createComparisonWheels,vehicleDynamics,treadStep} from './vehicles/vehicleChassis'
 import {hz,type Race} from '../game/race'
 import {bodyShell,growthShell,findSkin,type ShellPart,type Skin,modelLooks,template,type Body} from '../garage/looks'
 import {currentTrack} from '../game/track'
 import {forestCourse,type Course} from '../../rulesets/v26/course'
 import {cityTracks,type TrackId} from '../game/cityTracks'
-import {buildMap} from './maps'
-import {chaosScene} from './chaosScene'
-import {airHeight,tumble,stamp} from './hitPose.ts'
-import {demoClock,flipPose,driveSeconds,flipSeconds} from './flipPose.ts'
-import {chaseFeel,surge,windStreaks,vignetteMax,clearRadius} from './speedFeel.ts'
-import {speedBlurPass} from './speedBlur.ts'
+import {buildMap} from './maps/buildMap'
+import {chaosScene} from './effects/chaosScene'
+import {airHeight,tumble,stamp} from './vehicles/hitPose.ts'
+import {demoClock,flipPose,driveSeconds,flipSeconds} from './vehicles/flipPose.ts'
+import {chaseFeel,surge,windStreaks,vignetteMax,clearRadius} from './effects/speedFeel.ts'
+import {speedBlurPass} from './effects/speedBlur.ts'
 import {speedBlur} from '../ui/speedBlur.ts'
-import {impactFx,chaseShake} from './impactFx.ts'
+import {impactFx,chaseShake} from './effects/impactFx.ts'
 import {impactFx as impactOn} from '../ui/impactSetting'
 const {straight,radius,gridPosition,isBend,runway}=currentTrack
 export const stockColors:readonly string[]=['#ff492f','#18c9ff','#ffbf16','#b578ff','#2fd6a3','#ff8ac2','#3d4663','#f2ead8']
@@ -101,9 +101,9 @@ function cityScene(build:City['build'],x:number,z:number,long:number,short:numbe
   return {scene,build,x,z,long,short}
 }
 const cities:Record<TrackId,City>={
-  'industrial-a':cityScene(async world=>(await import('./industrialA')).buildIndustrialA(world,'race'),-140,255,650,600),
-  'coast-b':cityScene(async world=>(await import('./coast')).buildCoast(world,'race'),-215,1300,800,810),
-  'night-market-c':cityScene(async world=>(await import('./nightMarket')).buildNightMarket(world,'race'),-157,729,722,675)
+  'industrial-a':cityScene(async world=>(await import('./maps/industrialA')).buildIndustrialA(world,'race'),-140,255,650,600),
+  'coast-b':cityScene(async world=>(await import('./maps/coast')).buildCoast(world,'race'),-215,1300,800,810),
+  'night-market-c':cityScene(async world=>(await import('./maps/nightMarket')).buildNightMarket(world,'race'),-157,729,722,675)
 }
 for(const {scene:world} of Object.values(cities))scene.add(world)
 let city:City|undefined,course:Course=forestCourse

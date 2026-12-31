@@ -3,12 +3,12 @@ import * as T from 'three'
 import {currentTrack} from '../game/track'
 import {cityTracks,cityIds,type TrackId} from '../game/cityTracks'
 import {forestCourse} from '../../rulesets/v26/course'
-import {buildMap} from '../rendering/maps'
+import {buildMap} from '../rendering/maps/buildMap'
 
 const builders:Record<TrackId,(scene:T.Scene)=>Promise<unknown>>={
-  'industrial-a':async scene=>(await import('../rendering/industrialA')).buildIndustrialA(scene,'race'),
-  'coast-b':async scene=>(await import('../rendering/coast')).buildCoast(scene,'race'),
-  'night-market-c':async scene=>(await import('../rendering/nightMarket')).buildNightMarket(scene,'race')
+  'industrial-a':async scene=>(await import('../rendering/maps/industrialA')).buildIndustrialA(scene,'race'),
+  'coast-b':async scene=>(await import('../rendering/maps/coast')).buildCoast(scene,'race'),
+  'night-market-c':async scene=>(await import('../rendering/maps/nightMarket')).buildNightMarket(scene,'race')
 }
 const element=<E extends HTMLElement>(id:string)=>document.getElementById(id) as E
 const info=element('info'),fogButton=element('fog'),copyButton=element('copy')

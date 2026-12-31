@@ -11,7 +11,7 @@ import {chaosConfig} from '../src/game/chaos.ts'
 import {createRecord} from '../src/history/history.ts'
 import {names} from '../src/game/names.ts'
 import {hz} from '../rulesets/v26/race.ts'
-import {hitWatcher} from '../src/rendering/impactFx.ts'
+import {hitWatcher} from '../src/rendering/effects/impactFx.ts'
 
 const folder=process.argv[2]??'docs/images/impact'
 // The hardest crash between two cars, well after the start and away from any disaster, in the first seeds.

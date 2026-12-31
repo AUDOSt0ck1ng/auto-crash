@@ -25,7 +25,7 @@ export function riderThumb(id:Rider):HTMLElement{
     thumb.classList.add('missing')
     thumb.textContent='?'
   }else if(kept?.startsWith('data:image/'))show(kept)
-  else void import('../rendering/animalThumbs').then(async({animalThumb})=>{
+  else void import('../rendering/vehicles/animalThumbs').then(async({animalThumb})=>{
     const url=await animalThumb(card)
     show(url)
     await keepThumb(id,url)

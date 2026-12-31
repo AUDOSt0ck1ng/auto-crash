@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {ShaderLib} from 'three'
-import {buildShell} from '../src/rendering/inflatableShell.ts'
+import {buildShell} from '../src/rendering/vehicles/inflatableShell.ts'
 
 const plate={at:[0,0,0],rotate:[0,0,0],mirror:false,
   rings:[[-.1,0,0,0,'body'],[-.1,0,1,1,'body'],[0,0,1,1,'body'],[0,0,0,0,'body']]}

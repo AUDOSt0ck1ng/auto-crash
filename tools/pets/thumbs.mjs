@@ -15,7 +15,7 @@ try{
   await page.route('**/pet-thumbs',route=>route.fulfill({contentType:'text/html',body:`<script type="module">
 import * as T from '/node_modules/three/build/three.module.js'
 import {GLTFLoader} from '/node_modules/three/examples/jsm/loaders/GLTFLoader.js'
-import {drawThumb,thumbSize} from '/src/rendering/animalThumbs.ts'
+import {drawThumb,thumbSize} from '/src/rendering/vehicles/animalThumbs.ts'
 window.draw=async cells=>{
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true}),loader=new GLTFLoader()
   renderer.setSize(thumbSize,thumbSize)

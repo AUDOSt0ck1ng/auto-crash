@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {chaseFeel,surge,clearRadius,dashClearRadius} from '../src/rendering/speedFeel.ts'
+import {chaseFeel,surge,clearRadius,dashClearRadius} from '../src/rendering/effects/speedFeel.ts'
 
 test('the faster the car, the wider and lower the view, and standing still shows nothing',()=>{
   const still=chaseFeel(0,0)

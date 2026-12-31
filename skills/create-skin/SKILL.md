@@ -29,7 +29,7 @@ node skills/create-skin/scripts/skin.mjs new agile midnight-lime "午夜青檸"
 
 ### 自訂外殼
 
-使用 `shell` 時，`model` 與 `body` 必須相同。橡皮鴨（`duck`）保留底盤與車輪，會漏氣變形。標準車（`standard`）、靈活型（`agile`）、越野吉普（`jeep`）、成長型（`growth`）與微型（`motorcycle`）取代整車，需自行建模底座和輪組或腿部，車頭朝 +Z。參照 [parseShell](../../src/garage/shellSchema.ts) 與 [buildShell](../../src/rendering/inflatableShell.ts)。先做主體輪廓，再加細節。每個部件沿局部 Y 軸依序排列截面，例如以下單一部件：
+使用 `shell` 時，`model` 與 `body` 必須相同。橡皮鴨（`duck`）保留底盤與車輪，會漏氣變形。標準車（`standard`）、靈活型（`agile`）、越野吉普（`jeep`）、成長型（`growth`）與微型（`motorcycle`）取代整車，需自行建模底座和輪組或腿部，車頭朝 +Z。參照 [parseShell](../../src/garage/shellSchema.ts) 與 [buildShell](../../src/rendering/vehicles/inflatableShell.ts)。先做主體輪廓，再加細節。每個部件沿局部 Y 軸依序排列截面，例如以下單一部件：
 
 ```json
 {"at":[0,0.8,0],"rotate":[0,0,0],"mirror":false,"rings":[[-0.6,0,0,0,"body"],[0,0,0.9,1.3,"body"],[0.6,0,0,0,"body"]]}

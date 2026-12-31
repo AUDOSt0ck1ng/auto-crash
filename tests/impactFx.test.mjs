@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {hardHit,topHit,hitStrength,holdSeconds,holdCooldown,mayHold,flashLevel,flashSeconds,gates,shakeScale,chaseShake,hitWatcher,sparkPool} from '../src/rendering/impactFx.ts'
+import {hardHit,topHit,hitStrength,holdSeconds,holdCooldown,mayHold,flashLevel,flashSeconds,gates,shakeScale,chaseShake,hitWatcher,sparkPool} from '../src/rendering/effects/impactFx.ts'
 import {bumperRules} from '../rulesets/v26/bumper.ts'
 import {flightRules} from '../rulesets/v26/flight.ts'
 import {hz} from '../src/game/race.ts'

@@ -9,7 +9,7 @@
 | 選車、零件、出賽準備 | [garage.ts](../src/garage/garage.ts) |
 | 塗裝、造型 | [paintEditor.ts](../src/garage/paintEditor.ts) 和 [looks.ts](../src/garage/looks.ts) |
 | 開始畫面、連線房間 | [room](../src/room/) 中的 session.ts（流程）、roomScreen.ts（畫面）、connection.ts（連線）和 room.ts（規則） |
-| 賽道、車體、攝影機與視覺特效 | [rendering](../src/rendering/) 中的 scene.ts、forest.ts 和各車體模型 |
+| 賽道、車體、攝影機與視覺特效 | [rendering](../src/rendering/) ：主場景 scene.ts，[maps](../src/rendering/maps/)（各賽道與布景）、[vehicles](../src/rendering/vehicles/)（車體、駕駛與動作）、[effects](../src/rendering/effects/)（技能、碰撞、速度感與車頂標示） |
 | 比賽結算、回放時間軸 | [results.ts](../src/game/results.ts) 和 [timeline.ts](../src/game/timeline.ts) |
 | 肇事報告（事件偵測、原因規則、報告模板） | [incidents.ts](../src/game/incidents.ts) 和 [incidentReport.ts](../src/game/incidentReport.ts) |
 | 肇事報告連動重播（跳轉時間、進度條標記、比賽中觸發提示） | [incidentHints.ts](../src/game/incidentHints.ts)，畫面接在 [raceController.ts](../src/game/raceController.ts) 和 [results.ts](../src/game/results.ts) |
@@ -17,11 +17,11 @@
 | 主播設定、頭像、配音播放 | [commentary](../src/commentary/) 中的 casterDialog.ts、casterEditor.ts 和 broadcast.ts |
 | 背景音樂、音效、語音混音 | [sound.ts](../src/audio/sound.ts) |
 | 惡搞模式 | [chaos.ts](../src/game/chaos.ts) 轉出規則給遊戲並算隊伍勝負，[chaosSettings.ts](../src/garage/chaosSettings.ts) 是比賽設定中的進階設定面板。規則檔在 rulesets/v26，見[規則版本指南](../rulesets/README.md#惡搞模式) |
-| A 工業港、B 海岸公路、C 港邊夜市地圖 | [cityTracks.ts](../src/game/cityTracks.ts) 列出可選的城市賽道，場景在 [industrialA.ts](../src/rendering/industrialA.ts)、[coast.ts](../src/rendering/coast.ts) 和 [nightMarket.ts](../src/rendering/nightMarket.ts) |
-| 維修站 | [pit.ts](../rulesets/v26/pit.ts)（進站判斷、路線與秒數），車頂看板的文字在 [pitSign.ts](../src/game/pitSign.ts)，畫面在 [pitScene.ts](../src/rendering/pitScene.ts) |
+| A 工業港、B 海岸公路、C 港邊夜市地圖 | [cityTracks.ts](../src/game/cityTracks.ts) 列出可選的城市賽道，場景在 [industrialA.ts](../src/rendering/maps/industrialA.ts)、[coast.ts](../src/rendering/maps/coast.ts) 和 [nightMarket.ts](../src/rendering/maps/nightMarket.ts) |
+| 維修站 | [pit.ts](../rulesets/v26/pit.ts)（進站判斷、路線與秒數），車頂看板的文字在 [pitSign.ts](../src/game/pitSign.ts)，畫面在 [pitScene.ts](../src/rendering/effects/pitScene.ts) |
 | 新手導覽 | [tours.ts](../src/garage/tours.ts)（車庫、格納庫的步驟與文字）和 [tour.ts](../src/ui/tour.ts)（遮罩、框選與已看過紀錄） |
 | 錄製與重播 | [recording](../src/recording/) 中的 record.ts（錄製）、pack.ts（壓縮與檢查）、playback.ts（播放）和 worker.ts（背景計算） |
-| 動物駕駛 | [riders.ts](../src/garage/riders.ts)（內建清單、座位與資料檢查）、[animalCard.ts](../src/garage/animalCard.ts)（動物卡與收藏）、[animalModel.ts](../src/garage/animalModel.ts)（檢查匯入的模型）、[animalGallery.ts](../src/garage/animalGallery.ts)（圖鑑）、[rider.ts](../src/rendering/rider.ts)（載入與擺放模型）和 [tools/pets](../tools/pets/)（自製動物的產生程式） |
+| 動物駕駛 | [riders.ts](../src/garage/riders.ts)（內建清單、座位與資料檢查）、[animalCard.ts](../src/garage/animalCard.ts)（動物卡與收藏）、[animalModel.ts](../src/garage/animalModel.ts)（檢查匯入的模型）、[animalGallery.ts](../src/garage/animalGallery.ts)（圖鑑）、[rider.ts](../src/rendering/vehicles/rider.ts)（載入與擺放模型）和 [tools/pets](../tools/pets/)（自製動物的產生程式） |
 | 主題、共用圖示、畫面樣式 | [ui](../src/ui/) 和 [樣式入口](../src/styles/style.css)，後者決定 CSS 載入順序 |
 
 ## 開發用的預覽頁

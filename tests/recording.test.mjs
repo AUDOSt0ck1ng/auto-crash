@@ -84,7 +84,7 @@ test('every car field is classified, and none the screens read is left out',()=>
   const known=new Set([...shown,...fixed,...hidden])
   for(const config of Object.values(races))for(const car of new Race(structuredClone(config)).cars)
     assert.deepEqual(Object.keys(car).filter(key=>!known.has(key)),[])
-  for(const folder of ['rendering','audio','game'])for(const file of readdirSync(`src/${folder}`).filter(f=>f.endsWith('.ts'))){
+  for(const folder of ['rendering','audio','game'])for(const file of readdirSync(`src/${folder}`,{recursive:true}).filter(f=>f.endsWith('.ts'))){
     const text=readFileSync(`src/${folder}/${file}`,'utf8')
     for(const key of hidden)assert.doesNotMatch(text,new RegExp(`\\b(c|car|old|front|o|followed|cars\\[\\w+\\])\\.${key}\\b`),`${file} reads ${key}`)
   }

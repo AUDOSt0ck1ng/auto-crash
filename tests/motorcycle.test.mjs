@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Race,solo} from '../src/game/race.ts'
 import {modelCatalog,bodyShell} from '../src/garage/looks.ts'
 import {carPaint,packCar,unpackCar} from '../src/garage/carCard.ts'
-import {buildShell} from '../src/rendering/inflatableShell.ts'
+import {buildShell} from '../src/rendering/vehicles/inflatableShell.ts'
 
 test('motorcycle is a distinct race model with a narrow body and two rolling wheels',()=>{
   const cfg=solo(42,0,4)
