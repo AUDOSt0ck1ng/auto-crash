@@ -24,6 +24,16 @@
 | 動物駕駛 | [riders.ts](../src/garage/riders.ts)（內建清單、座位與資料檢查）、[animalCard.ts](../src/garage/animalCard.ts)（動物卡與收藏）、[animalModel.ts](../src/garage/animalModel.ts)（檢查匯入的模型）、[animalGallery.ts](../src/garage/animalGallery.ts)（圖鑑）、[rider.ts](../src/rendering/rider.ts)（載入與擺放模型）和 [tools/pets](../tools/pets/)（自製動物的產生程式） |
 | 主題、共用圖示、畫面樣式 | [ui](../src/ui/) 和 [樣式入口](../src/styles/style.css)，後者決定 CSS 載入順序 |
 
+## 開發用的預覽頁
+
+[previews](../previews/) 裡的頁面只在 `npm run dev` 下開啟，不會進正式版，程式在 [src/dev](../src/dev/)。
+
+| 網址 | 用途 |
+| --- | --- |
+| `/previews/models.html` | 逐一檢視 Racing Kit 模型的尺寸與三角面數 |
+| `/previews/map-walk.html` | 自由視角走進任何一張地圖 |
+| `/previews/industrial-a.html`、`coast-b.html`、`night-market-c.html` | 各城市賽道的固定視角導覽 |
+
 ## 模擬與重播
 
 [規則版本索引](../rulesets/index.ts) 載入比賽紀錄指定的版本。新比賽使用最新版，遊戲透過 `src/game/` 中的 race.ts、vehicles.ts、track.ts 等檔案引用。重播用保存的設定和亂數種子重跑，已發布的 [rulesets](../rulesets/README.md) 必須維持相容。
@@ -35,5 +45,5 @@
 - 車輛卡、收藏、主播與 GitHub 登入只給在這台電腦開啟 `localhost` 的人，由 [owner.mjs](../server/owner.mjs) 判斷。其他人只能使用房間，資料存在自己的瀏覽器。
 - 公開網站放在 Cloudflare Pages，設定與轉接程式在 [worker/site](../worker/site/)，房間連線轉給上述的 Worker。合併到 `main` 不會自動部署；在 GitHub 的 Actions 執行 [Deploy](../.github/workflows/deploy.yml) 才會測試、建置並部署兩邊，需要 `CLOUDFLARE_API_TOKEN` 與 `CLOUDFLARE_ACCOUNT_ID` 兩個 secret。也可以在本機執行 `npx wrangler login` 後用 `npm run deploy`。
 - 直接提供 `dist/` 的靜態網站時，收藏使用瀏覽器儲存空間，沒有本機實況服務。最近比賽紀錄在兩種模式下都由瀏覽器保存。
-- [assets](../assets/) 存放程式引用的模型、貼圖與音訊。[public](../public/) 中的圖示、工作人員檔案與[動物駕駛模型](../public/pets/)會原樣複製到建置目錄。原始素材放在不入版控的 `origin/`。
-- [tools](../tools/) 收納平衡模擬、語音和音效工具。[tests](../tests/) 收納自動化測試與替身程式。[forest-review](../forest-review/) 保留賽道檢視工具與舊版重播基準。
+- [assets](../assets/) 存放程式引用的模型、貼圖與音訊。[public](../public/) 中的圖示、工作人員檔案與[動物駕駛模型](../public/pets/)會原樣複製到建置目錄。本專案的原始素材放在不入版控的 `origin/`，多個專案共用的素材包（Kenney 等）放在專案外的 `../asset-library/`，只複製用到的檔案進 `assets/art/`。
+- [tools](../tools/) 收納平衡模擬、語音和音效工具。[tests](../tests/) 收納自動化測試與替身程式。舊版規則的重播基準在 [tests/fixtures](../tests/fixtures/)。

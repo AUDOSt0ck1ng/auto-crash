@@ -17,7 +17,7 @@
 
 ## A 區工業港預覽
 
-執行 `npm run dev` 後，在開發伺服器開啟 [A 區預覽](http://localhost:5173/industrial-a.html)。選「短跳」看白車跨過中路髮夾彎，選「跟車」跟著綠車進站停留兩秒。四車按固定路線示範，沒有套用比賽物理、碰撞或技能判定。要實際比賽，在車庫的賽道選「A 工業港」。
+執行 `npm run dev` 後，在開發伺服器開啟 [A 區預覽](http://localhost:5173/previews/industrial-a.html)。選「短跳」看白車跨過中路髮夾彎，選「跟車」跟著綠車進站停留兩秒。四車按固定路線示範，沒有套用比賽物理、碰撞或技能判定。要實際比賽，在車庫的賽道選「A 工業港」。
 
 ![工業區的上環、髮夾彎與南側補給站](images/industrial-a.png)
 
@@ -35,7 +35,7 @@ A–C 大橋的水平跨度為 142 公尺，兩端各有 35 公尺引道，中�
 
 ## C 區港邊夜市預覽
 
-執行 `npm run dev` 後開啟 [C 區預覽](http://localhost:5173/night-market-c.html)。車庫的賽道選單可以選「C 港邊夜市」比賽。
+執行 `npm run dev` 後開啟 [C 區預覽](http://localhost:5173/previews/night-market-c.html)。車庫的賽道選單可以選「C 港邊夜市」比賽。
 
 ![C 區全區，北側是外海與港口大橋，南側是夜市](images/night-market-c.png)
 
@@ -51,7 +51,7 @@ A–C 大橋兩端的彎道與 A 區共用。北岸往 C 區的連絡道會切�
 
 ## B 區海岸公路預覽
 
-B 區原本構想為商業區，改成白天的海岸公路。執行 `npm run dev` 後開啟 [B 區預覽](http://localhost:5173/coast-b.html)。車庫的賽道選單可以選「B 海岸公路」比賽。[比賽用的道路](../rulesets/v26/coastLoop.ts)放在規則資料夾，[不列入賽道的道路](../src/game/coast.ts)與場景分開。
+B 區原本構想為商業區，改成白天的海岸公路。執行 `npm run dev` 後開啟 [B 區預覽](http://localhost:5173/previews/coast-b.html)。車庫的賽道選單可以選「B 海岸公路」比賽。[比賽用的道路](../rulesets/v26/coastLoop.ts)放在規則資料夾，[不列入賽道的道路](../src/game/coast.ts)與場景分開。
 
 ![B 區漁村老街與小漁港，後方是外海](images/coast-b.png)
 

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {loadModels} from './cityKit'
+import {loadModels} from './loadModels'
 import {noise} from './town'
 
 const assets=import.meta.glob<string>('../../assets/art/nature/stone_large*.glb',{eager:true,query:'?url',import:'default'})

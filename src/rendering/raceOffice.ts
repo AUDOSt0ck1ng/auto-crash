@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
-import {instanceFixtures} from './cityKit.ts'
+import {instanceFixtures} from './loadModels.ts'
 import {box} from './primitives.ts'
 
 const assets=import.meta.glob<string>('../../assets/art/racing-kit/{pitsGarage,pitsGarageClosed,pitsOffice,pitsOfficeRoof,radarEquipment}.glb',

@@ -8,7 +8,7 @@ import {buildHarbor,feederBerth,harborLines,paintHarbor,quayRoad,parkingEntry} f
 import {approachLines,dockAccess,factoryPlot,freightRoads,truckCourt,types} from './portApproach'
 import {addYards,paintYards,yardLevel,freightY} from './industrialYards'
 import {batchClosedBridge,buildBridge} from './bascule'
-import {instanceFixtures,loadModels} from './cityKit'
+import {instanceFixtures,loadModels} from './loadModels'
 import {roadLamps} from './industrialLights'
 import {blockBatch,type Place} from './feeder'
 import {staffCar} from './freight'

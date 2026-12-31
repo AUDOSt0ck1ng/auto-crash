@@ -10,7 +10,7 @@
 
 ## 三寶森林素材
 
-[Kenney Racing Kit 2.0](https://kenney.nl/assets/racing-kit) 由使用者提供 kenney_racing-kit.zip，原包標記日期 07-11-2018，採 [CC0](racing-kit/License.txt)。保留 Models/GLTF format 中 112 個同名 GLB。模型未改寫，按實際包圍盒置中、貼地、等比縮放。三寶森林使用下表各種。A 工業港與 C 港邊夜市另外使用 raceCarRed、raceCarOrange、raceCarGreen、raceCarWhite、pitsGarage、treeLarge 與 lightPostModern（[industrialA.ts](../../src/rendering/industrialA.ts)、[nightMarket.ts](../../src/rendering/nightMarket.ts) 第 19 行）。其他模型供 [開發預覽](http://localhost:5173/kit.html) 使用。既有 duck.blend、duck.glb 為專案原有素材，不屬於此包。
+[Kenney Racing Kit 2.0](https://kenney.nl/assets/racing-kit) 由使用者提供 kenney_racing-kit.zip，原包標記日期 07-11-2018，採 [CC0](racing-kit/License.txt)。保留 Models/GLTF format 中 112 個同名 GLB。模型未改寫，按實際包圍盒置中、貼地、等比縮放。三寶森林使用下表各種。A 工業港與 C 港邊夜市另外使用 raceCarRed、raceCarOrange、raceCarGreen、raceCarWhite、pitsGarage、treeLarge 與 lightPostModern（[industrialA.ts](../../src/rendering/industrialA.ts)、[nightMarket.ts](../../src/rendering/nightMarket.ts) 第 19 行）。其他模型供 [開發預覽](http://localhost:5173/previews/models.html) 使用。既有 duck.blend、duck.glb 為專案原有素材，不屬於此包。
 
 | GLB 原名 | 目標尺寸 |
 |---|---|
@@ -59,4 +59,4 @@
 
 [public/pets](../../public/pets/) 的動物取自 Kenney Cube Pets 3.0，採 [CC0](../../public/pets/License.txt)，模型已移除未使用的動畫。
 
-柴犬（shiba）、黑冠麻鷺（malayan-night-heron）與白色長毛狗（shaggy-dog）是仿照同一風格自製的，分別由 [shiba.mjs](../../tools/pets/shiba.mjs)、[malayan-night-heron.mjs](../../tools/pets/malayan-night-heron.mjs) 與 [shaggy-dog.mjs](../../tools/pets/shaggy-dog.mjs) 產生，共用部件在 [kit.mjs](../../tools/pets/kit.mjs)，沿用原包的調色盤。[Textures/colormap.png](../../public/pets/Textures/colormap.png) 已修改：黑冠麻鷺的毛色加在原本空白的第一列。說明見 [車輛卡文件](../../docs/skin-cards.md)。
+柴犬（shiba）、黑冠麻鷺（malayan-night-heron）與白色長毛狗（shaggy-dog）是仿照同一風格自製的，分別由 [shiba.mjs](../../tools/pets/shiba.mjs)、[malayan-night-heron.mjs](../../tools/pets/malayan-night-heron.mjs) 與 [shaggy-dog.mjs](../../tools/pets/shaggy-dog.mjs) 產生，共用部件在 [petParts.mjs](../../tools/pets/petParts.mjs)，沿用原包的調色盤。[Textures/colormap.png](../../public/pets/Textures/colormap.png) 已修改：黑冠麻鷺的毛色加在原本空白的第一列。說明見 [車輛卡文件](../../docs/skin-cards.md)。

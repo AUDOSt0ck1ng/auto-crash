@@ -1,7 +1,7 @@
 // 柴犬: orange coat, white cheeks and chest, pale eyebrows, open smile and a tail curled over the back.
 // Run with: node tools/pets/shiba.mjs
 import * as T from 'three'
-import {ball,chunk,clip,cube,hull,mirror,paint,tint,writePet} from './kit.mjs'
+import {ball,chunk,clip,cube,hull,mirror,paint,tint,writePet} from './petParts.mjs'
 
 const both=geometry=>[geometry,mirror(geometry)]
 

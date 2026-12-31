@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {random} from '../game/race'
-import {instanceFixtures,loadModels} from './cityKit.ts'
+import {instanceFixtures,loadModels} from './loadModels.ts'
 import {repaint} from './greenery.ts'
 
 const assets=import.meta.glob<string>('../../assets/art/nature/{plant_*,flower_*,grass_leafsLarge,stone_smallE}.glb',{eager:true,query:'?url',import:'default'})

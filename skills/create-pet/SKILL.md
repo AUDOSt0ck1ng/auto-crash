@@ -5,7 +5,7 @@ description: 為《全自動肇事》製作或修改 cube 風格的動物駕駛�
 
 # 製作 cube 動物
 
-動物由程式產生：共用零件在 [kit.mjs](../../tools/pets/kit.mjs)，每隻動物一份造型檔，範例是 [shiba.mjs](../../tools/pets/shiba.mjs)。在專案根目錄用 Node 24 執行指令。
+動物由程式產生：共用零件在 [petParts.mjs](../../tools/pets/petParts.mjs)，每隻動物一份造型檔，範例是 [shiba.mjs](../../tools/pets/shiba.mjs)。在專案根目錄用 Node 24 執行指令。
 
 ## 1. 抓特徵
 

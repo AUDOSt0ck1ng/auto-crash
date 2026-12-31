@@ -1,4 +1,4 @@
-import {Race,solo} from '../rulesets/v13/race.ts'
+import {Race,solo} from '../../rulesets/v13/race.ts'
 const cfg=solo(42,2,4,6)
 cfg.cars.forEach((c,i)=>{c.skill=i%2?'warp':'dash';c.model=['standard','duck','agile','standard'][i]})
 const r=new Race(cfg),events=[]

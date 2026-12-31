@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {loadModels} from './cityKit.ts'
+import {loadModels} from './loadModels.ts'
 import type {Place} from './feeder'
 import {noise} from './town'
 

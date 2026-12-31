@@ -3,8 +3,8 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {bridgeProfile} from '../game/industrialLoop'
 import {coastLoop as map} from '../game/coast'
 import {bridges} from '../game/coast'
-import {buildCoast,coastPoint} from './coast'
-import type {Road} from './road'
+import {buildCoast,coastPoint} from '../rendering/coast'
+import type {Road} from '../rendering/road'
 
 const renderer=new T.WebGLRenderer({antialias:true})
 renderer.setPixelRatio(Math.min(devicePixelRatio,2))

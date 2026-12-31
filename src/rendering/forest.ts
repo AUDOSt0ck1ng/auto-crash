@@ -35,7 +35,7 @@ export async function buildForest(scene:T.Scene,world:T.Group,track:Track){
   return updateGate
 }
 
-// Only these models are bundled. The complete catalogue is available in kit.html.
+// Only these models are bundled. The complete catalogue is available in previews/models.html.
 const sources=import.meta.glob<string>('../../assets/art/{racing-kit/{grandStandCovered,tent,flagCheckers,lightPostModern},nature/tree_{pine*,default,oak}}.glb',
   {eager:true,query:'?url',import:'default'})
 const forestTrees=[...pines,'tree_default','tree_oak']

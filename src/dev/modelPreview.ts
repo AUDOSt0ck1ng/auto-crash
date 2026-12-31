@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js'
-import {carShell} from './carShell'
+import {carShell} from '../rendering/carShell'
 const files=import.meta.glob<string>('../../assets/art/racing-kit/*.glb',{query:'?url',import:'default'})
 const select=document.querySelector('select')!,input=document.querySelector('input')!,info=document.querySelector('div')!
 for(const key of Object.keys(files))select.add(new Option(key.split('/').pop(),key))

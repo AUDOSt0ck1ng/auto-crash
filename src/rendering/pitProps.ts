@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {instanceFixtures,loadModels} from './cityKit.ts'
+import {instanceFixtures,loadModels} from './loadModels.ts'
 import {garageFloor,garageStep,officeFront} from './raceOffice.ts'
 
 const assets=import.meta.glob<string>('../../assets/art/car/{ambulance,box,cone,debris-*,delivery-flat,van,wheel-*}.glb',{eager:true,query:'?url',import:'default'})

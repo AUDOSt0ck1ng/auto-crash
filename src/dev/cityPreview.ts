@@ -1,9 +1,9 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {bridgeProfile,industrialLoop as map} from '../game/industrialLoop'
-import {plateauProfile} from './industrialTerrain'
-import {buildIndustrialA,previewPoint} from './industrialA'
-import type {Road} from './road'
+import {plateauProfile} from '../rendering/industrialTerrain'
+import {buildIndustrialA,previewPoint} from '../rendering/industrialA'
+import type {Road} from '../rendering/road'
 
 const renderer=new T.WebGLRenderer({antialias:true})
 renderer.setPixelRatio(Math.min(devicePixelRatio,2))

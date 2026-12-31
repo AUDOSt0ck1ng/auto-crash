@@ -1,6 +1,6 @@
 // 黑冠麻鷺: one warm brown coat, a black swept crest, folded dark wings and a big blunt bill with a frown.
 // Run with: node tools/pets/malayan-night-heron.mjs
-import {chunk,cube,hull,loft,mirror,paint,tint,writePet} from './kit.mjs'
+import {chunk,cube,hull,loft,mirror,paint,tint,writePet} from './petParts.mjs'
 
 const both=geometry=>[geometry,mirror(geometry)]
 const soft=(g,color,o={})=>paint(g,color,{crease:100,...o})

@@ -1,4 +1,4 @@
-import {ball,chunk,clip,colors,cube,hull,mirror,paint,tint,writePet} from './kit.mjs'
+import {ball,chunk,clip,colors,cube,hull,mirror,paint,tint,writePet} from './petParts.mjs'
 
 colors.gold=[.656,.51,.72]
 colors.cocoa=[.094,.17,.24]
